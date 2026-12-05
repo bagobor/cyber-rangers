@@ -60,6 +60,30 @@ bool goodContraband(Good g);
 
 using GoodArray = std::array<int, kGoods>;
 
+/// Attack suites. Purger spikes are the swarms' own and never fitted to a rig.
+enum class Weapon : uint8_t { Icebreaker, FragPacket, LogicBomb, PurgeSpike };
+constexpr int kWeapons = 4;
+
+struct WeaponSpec {
+	const char* name;
+	float range;		///< battle units
+	int damage;
+	float accuracy;		///< hit chance at point-blank range
+	bool homing;		///< no accuracy lost with range
+	float splash;		///< radius: hostiles near the target take half damage
+	int reload;			///< rounds it rests after a shot
+	float wearPerShot;
+};
+const WeaponSpec& weaponSpec(Weapon w);
+
+/// A weapon on a rig. Wear lowers accuracy and damage; at 1 the mount is broken.
+struct Mount {
+	Weapon weapon = Weapon::Icebreaker;
+	float wear = 0.f;
+	bool armed = true;	///< the player can switch a mount off to spare it
+	bool broken() const { return wear >= 1.f; }
+};
+
 // ---------------------------------------------------------------------------
 // the network
 // ---------------------------------------------------------------------------
@@ -110,7 +134,11 @@ struct Agent {
 	int docked = -1;			///< server index while docked
 
 	int hull = 100, maxHull = 100;
-	int attack = 10;
+	int attack = 10;			///< strength in fights the player does not join
+	std::vector<Mount> mounts;	///< attack suites, for battles
+	int maxFirewall = 0;		///< absorbs damage first; full at the start of a battle
+	float speed = 3.f;			///< battle units per round
+	float evasion = 0.f;		///< taken off every hit chance against it
 	int credits = 0;
 	GoodArray cargo{};
 	int capacity = 40;
@@ -180,6 +208,9 @@ struct World {
 	int swarmsDeleted = 0;
 	int subnetsLiberated = 0;
 	int nextSwarmNumber = 1;
+	/// Set by endTurn when hostiles engage the player: the subnet where the
+	/// player must fight a Battle (battle.h) before the next turn. -1 = none.
+	int pendingBattle = -1;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
@@ -212,7 +243,10 @@ void orderUndock(World& w, int agent);
 bool buy(World& w, int agent, Good g, int qty, std::string* why = nullptr);
 bool sell(World& w, int agent, Good g, int qty, std::string* why = nullptr);
 
-/// Patching a docked rig to full hull: 2 credits a point.
+/// Gives an agent the mounts, firewall and speed of its kind.
+void outfit(Agent& a, Rng& rng);
+
+/// Patching a docked rig: 2 credits a hull point, 120 credits a fully worn mount.
 int patchCost(const Agent& a);
 bool patch(World& w, int agent, std::string* why = nullptr);
 

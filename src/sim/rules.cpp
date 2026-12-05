@@ -1,6 +1,7 @@
 // The rules: names, prices, orders, and one turn of the whole network.
 
 #include "sim/world.h"
+#include "sim/internal.h"
 
 #include <algorithm>
 #include <cmath>
@@ -60,6 +61,50 @@ int goodBasePrice(Good g)
 }
 
 bool goodContraband(Good g) { return g == Good::ZeroDays || g == Good::NeuralStims; }
+
+const WeaponSpec& weaponSpec(Weapon w)
+{
+	//                          name               range dmg  acc  homing splash reload wear
+	static const WeaponSpec specs[kWeapons] = {
+		{ "Laser-icebreaker", 9.f, 8, 0.85f, false, 0.f, 0, 0.015f },
+		{ "Fragmentation packet", 5.f, 11, 0.7f, false, 2.f, 0, 0.02f },
+		{ "Homing logic-bomb", 12.f, 18, 0.9f, true, 0.f, 2, 0.04f },
+		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f },
+	};
+	return specs[int(w)];
+}
+
+void outfit(Agent& a, Rng& rng)
+{
+	a.mounts.clear();
+	switch (a.kind) {
+	case AgentKind::Player:
+		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket }, { Weapon::LogicBomb } };
+		a.maxFirewall = 30;
+		a.speed = 3.5f;
+		a.evasion = 0.12f;
+		break;
+	case AgentKind::Ranger:
+		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket } };
+		if (a.aggression > 0.6f) a.mounts.push_back({ Weapon::LogicBomb });
+		a.maxFirewall = 15 + rng.below(11);
+		a.speed = 3.2f;
+		a.evasion = 0.08f;
+		break;
+	case AgentKind::Pirate:
+		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket } };
+		a.maxFirewall = 15;
+		a.speed = 3.4f;
+		a.evasion = 0.1f;
+		break;
+	case AgentKind::Purger:
+		a.mounts = { { Weapon::PurgeSpike } };
+		a.maxFirewall = 0;
+		a.speed = 4.f;	// swarms outrun rigs: no kiting them forever
+		a.evasion = 0.f;
+		break;
+	}
+}
 
 int Agent::cargoUsed() const
 {
@@ -379,7 +424,9 @@ Side sideOf(const Agent& a)
 	return Side::Coalition;
 }
 
-void retreat(World& w, Agent& a, const std::string& by)
+} // namespace
+
+void detail::retreat(World& w, Agent& a, const std::string& by)
 {
 	w.events.push_back({ SimEvent::Type::RigCrashed, a.subnet, a.id });
 	const glm::vec2 at = w.subnets[size_t(a.subnet)].pos;
@@ -403,14 +450,45 @@ void retreat(World& w, Agent& a, const std::string& by)
 		w.say(NewsKind::Ranger, a.name + " was knocked offline by " + by + " and limps back to " + w.subnets[size_t(a.subnet)].name + ".");
 }
 
+void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
+{
+	const Subnet& sn = w.subnets[size_t(subnet)];
+	if (t.kind == AgentKind::Purger) {
+		t.alive = false;
+		w.events.push_back({ SimEvent::Type::SwarmDeleted, subnet, t.id });
+		++w.swarmsDeleted;
+		if (killer && killer->kind != AgentKind::Pirate) {
+			++killer->kills;
+			killer->credits += 150;
+		}
+		const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
+		w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
+			(killer && killer->kind == AgentKind::Player ? std::string("You delete ") : who + " deletes ") + t.name + " in " + sn.name +
+				(killer && killer->kind != AgentKind::Pirate ? ". Bounty: 150 credits." : "."));
+	} else if (t.kind == AgentKind::Pirate) {
+		t.alive = false;
+		w.events.push_back({ SimEvent::Type::RigCrashed, subnet, t.id });
+		if (killer && killer->kind != AgentKind::Purger) {
+			++killer->kills;
+			killer->credits += 200;
+		}
+		w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
+			(killer && killer->kind == AgentKind::Player ? std::string("You wipe black-hat ") : "Black-hat ") + t.name +
+				(killer && killer->kind == AgentKind::Player ? " in " + sn.name + ". Bounty: 200 credits." : " is wiped in " + sn.name + "."));
+	}
+}
+
+namespace {
+
 void fight(World& w, int subnet)
 {
 	Subnet& sn = w.subnets[size_t(subnet)];
 	std::vector<int> present;
 	for (int id : w.agentsIn(subnet)) {
 		const Agent& a = w.agents[size_t(id)];
-		// docked rigs sit behind the server's firewall; rebooting rigs are out
-		if (a.docked >= 0 || a.downTurns > 0) continue;
+		// docked rigs sit behind the server's firewall; rebooting rigs are out;
+		// the player fights only in a Battle
+		if (a.docked >= 0 || a.downTurns > 0 || a.kind == AgentKind::Player) continue;
 		present.push_back(id);
 	}
 	const bool purgers = std::any_of(present.begin(), present.end(), [&](int id) { return sideOf(w.agents[size_t(id)]) == Side::Purger; });
@@ -465,29 +543,10 @@ void fight(World& w, int subnet)
 		if (t.hull > 0) continue;
 		const auto hitBy = lastHit.find(id);
 		Agent* killer = hitBy != lastHit.end() ? &w.agents[size_t(hitBy->second)] : nullptr;
-		if (t.kind == AgentKind::Purger) {
-			t.alive = false;
-			w.events.push_back({ SimEvent::Type::SwarmDeleted, subnet, t.id });
-			++w.swarmsDeleted;
-			if (killer && killer->kind != AgentKind::Pirate) {
-				++killer->kills;
-				killer->credits += 150;
-			}
-			const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
-			w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
-				(killer && killer->kind == AgentKind::Player ? std::string("You delete ") : who + " deletes ") + t.name + " in " + sn.name +
-					(killer && killer->kind != AgentKind::Pirate ? ". Bounty: 150 credits." : "."));
-		} else if (t.kind == AgentKind::Pirate) {
-			t.alive = false;
-			w.events.push_back({ SimEvent::Type::RigCrashed, subnet, t.id });
-			if (killer && killer->kind != AgentKind::Purger) {
-				++killer->kills;
-				killer->credits += 200;
-			}
-			w.say(NewsKind::War, "Black-hat " + t.name + " is wiped in " + sn.name + ".");
-		} else {
-			retreat(w, t, killer ? killer->name : std::string("hostile code"));
-		}
+		if (t.kind == AgentKind::Purger || t.kind == AgentKind::Pirate)
+			detail::deleted(w, t, killer, subnet);
+		else
+			detail::retreat(w, t, killer ? killer->name : std::string("hostile code"));
 	}
 }
 
@@ -568,6 +627,7 @@ void spawn(World& w)
 		a.subnet = i;
 		a.hull = a.maxHull = 60 + std::min(60, w.cycle);
 		a.attack = 10 + std::min(10, w.cycle / 10);
+		outfit(a, w.rng);
 		w.agents.push_back(a);
 	}
 	// black-hats come back
@@ -587,6 +647,7 @@ void spawn(World& w)
 			a.subnet = fringe[size_t(w.rng.below(int(fringe.size())))];
 			a.hull = a.maxHull = 80;
 			a.attack = 9 + std::min(6, w.cycle / 15);
+			outfit(a, w.rng);
 			w.agents.push_back(a);
 			w.say(NewsKind::Info, "Black-hat chatter spikes near " + w.subnets[size_t(a.subnet)].name + ".");
 		}
@@ -635,23 +696,48 @@ void repairDocked(World& w)
 		const int fix = std::min({ 25, a.maxHull - a.hull, a.credits / 2 });
 		a.hull += fix;
 		a.credits -= fix * 2;
+		for (Mount& m : a.mounts) m.wear = std::max(0.f, m.wear - 0.2f);
 	}
 }
 
 } // namespace
 
-int patchCost(const Agent& a) { return (a.maxHull - a.hull) * 2; }
+namespace {
+constexpr float kMountPatchCost = 120.f;
+}
+
+int patchCost(const Agent& a)
+{
+	int cost = (a.maxHull - a.hull) * 2;
+	for (const Mount& m : a.mounts) cost += int(std::lround(std::min(m.wear, 1.f) * kMountPatchCost));
+	return cost;
+}
 
 bool patch(World& w, int id, std::string* why)
 {
 	Agent& a = w.agents[size_t(id)];
 	if (a.docked < 0) return fail(why, "dock at a server to patch");
-	if (a.hull >= a.maxHull) return fail(why, "hull already intact");
+	if (patchCost(a) <= 0) return fail(why, "rig already intact");
+	// hull first, then the mounts, as far as the credits go
 	const int points = std::min(a.maxHull - a.hull, a.credits / 2);
-	if (points <= 0) return fail(why, "not enough credits");
 	a.hull += points;
 	a.credits -= points * 2;
-	return true;
+	bool fixed = points > 0;
+	for (Mount& m : a.mounts) {
+		const float wear = std::min(m.wear, 1.f);
+		const int cost = int(std::lround(wear * kMountPatchCost));
+		if (cost <= 0) continue;
+		if (a.credits >= cost) {
+			a.credits -= cost;
+			m.wear = 0.f;
+			fixed = true;
+		} else if (a.credits > 0) {
+			m.wear = wear - float(a.credits) / kMountPatchCost;
+			a.credits = 0;
+			fixed = true;
+		}
+	}
+	return fixed || fail(why, "not enough credits");
 }
 
 void endTurn(World& w)
@@ -683,8 +769,19 @@ void endTurn(World& w)
 			w.say(NewsKind::Player, msg);
 		}
 	}
+	// hostiles in the player's subnet engage: that fight is a Battle the
+	// player plays out before the next turn
+	w.pendingBattle = -1;
+	{
+		const Agent& me = w.me();
+		if (me.alive && !me.travelling() && me.docked < 0 && me.downTurns == 0) {
+			if (w.countIn(me.subnet, AgentKind::Purger) > 0) w.pendingBattle = me.subnet;
+			else if (w.countIn(me.subnet, AgentKind::Pirate) > 0 && w.rng.chance(0.6f)) w.pendingBattle = me.subnet;
+		}
+	}
 	// fights
-	for (int i = 0; i < int(w.subnets.size()); ++i) fight(w, i);
+	for (int i = 0; i < int(w.subnets.size()); ++i)
+		if (i != w.pendingBattle) fight(w, i);
 	spreadAndHeal(w);
 	reinforce(w);
 	spawn(w);

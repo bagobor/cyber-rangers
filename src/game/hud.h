@@ -2,9 +2,12 @@
 
 // The HUD over the map: top bar, the selected subnet, the market while
 // docked, the Ranger leaderboard, the NetFeed and the End turn button.
+// During a battle: the units, the player's rig and its mounts, the combat
+// log and the Execute button.
 // Immediate mode: draw() lays out, paints and acts on the mouse in one go,
 // inside gamegui's On_Draw of the full-window Hud panel.
 
+#include "game/battle_view.h"
 #include "game/map_view.h"
 #include "sim/world.h"
 
@@ -30,6 +33,12 @@ public:
 
 	std::function<void()> onEndTurn;
 	std::function<void(int subnet)> onJump;
+	std::function<void()> onExecute;		///< battle: play the round (or leave when it is over)
+	std::function<void()> onAutopilot;		///< battle: let the AI plot the player's round
+
+	/// Set while a battle is on screen.
+	Battle* battle = nullptr;
+	const BattleView* battleView = nullptr;
 
 	int selected = -1;
 	bool busy = false;	///< a turn is animating: no orders
@@ -52,6 +61,14 @@ private:
 	void leaderPanel(fx::Painter& p, const fx::Box& b);
 	void feedPanel(fx::Painter& p, const fx::Box& b);
 	void turnPanel(fx::Painter& p, const fx::Box& b);
+
+	void drawBattle(fx::Painter& p, const fx::Box& area);
+	void battleLabels(fx::Painter& p, const fx::Box& area);
+	void unitsPanel(fx::Painter& p, const fx::Box& b);
+	void rigPanel(fx::Painter& p, const fx::Box& b);
+	void logPanel(fx::Painter& p, const fx::Box& b);
+	void executePanel(fx::Painter& p, const fx::Box& b);
+	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
 
 	World& m_w;
 	MapView& m_map;

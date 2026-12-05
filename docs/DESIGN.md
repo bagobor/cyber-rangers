@@ -31,7 +31,7 @@ fxforge, gamegui, vsd-render and slang-effects are fetched by CMake at pinned co
 against local checkouts pass `-DFETCHCONTENT_SOURCE_DIR_FXFORGE=../fxforge` (and the same for
 the others).
 
-## Milestone 1: the network map (this commit)
+## Milestone 1: the network map
 
 - A generated network: 18 subnets on a plane, jump links between them, 1 to 3 servers per
   subnet (hub, Ranger node, R&D sandbox, crypto-exchange, cyber-clinic, darknet relay), five
@@ -47,9 +47,41 @@ the others).
 - Headless runs: `--headless --frames N --screenshot out.png` and `--input` steps, as in
   fxforge, so scripts and agents can play and check the game.
 
-## Later milestones
+## Milestone 2: battles inside a subnet
 
-2. Turn-based combat inside a subnet: plotted moves, weapons with ranges, module wear.
+When Purgers (or raiding black-hats) share an open subnet with the player at the end of a turn,
+`endTurn` skips the off-screen fight there and sets `World::pendingBattle`. The game then opens
+a battle (`src/sim/battle.h`) and the network clock waits until it ends.
+
+- **The arena.** A circle of radius 12 battle units. The Coalition lines up on the left: the
+  player, Rangers in the subnet, and its security daemons when Purgers are there. Swarms line up
+  on the right. Black-hats face the player in a raid, and stand off to the side while Purgers
+  are present. A unit that ends a move past the ring has broken off (only the player can).
+- **A round.** The player plots a move (up to the rig's speed) and may lock a target; the AI
+  plots its units. All units move at once, then every armed mount fires at once: at the lock
+  when it is in range, else at the nearest hostile in range. Damage hits the firewall first,
+  then the hull. Firewalls recharge a tenth a round.
+- **Weapons.** Laser-icebreaker (range 9, accurate), fragmentation packet (range 5, splash),
+  homing logic-bomb (range 12, no falloff, rests 2 rounds), and the swarms' purge spike
+  (range 4.5). Accuracy falls with range, wear and the target's evasion.
+- **Wear.** Every shot wears its mount, and a hull hit can wear a random one. Wear lowers
+  accuracy and damage; a mount at full wear stops firing. Patching at a server pays for wear,
+  120 credits for a fully worn mount, on top of the hull.
+- **The AI.** Swarms (speed 4) outrun rigs (3.2 to 3.5) and close to half their reach,
+  leading the target by its last move. Rigs and daemons hold at three quarters of their longest
+  range. Black-hats pick the weakest target. The player's AUTOPILOT button plots the same way.
+- **The end.** Win, break off, or crash. `finishBattle` writes hull, wear, kills, bounties,
+  fallen daemons and news back to the World; a crash reboots the player at a safe hub, hold
+  wiped, as before.
+- **Balance check.** Against early swarms (70 hull; later ones grow to 120), the player on
+  autopilot and alone beats one or two every time, three nearly always, and four about two
+  times in five. With two security daemons, four swarms are a near-certain win.
+
+The screen is `src/game/battle_view.cpp` (arena, units, plot, shots) and the battle half of
+`src/game/hud.cpp` (units, rig and mounts, combat log, Execute). Hits throw `hit_spark`, kills
+`purge_burst` or `rig_crash`.
+
+## Later milestones
 3. Rig fitting: chassis, modules, attack suites, relics; shops and the clinic.
 4. Contracts and console text quests.
 5. Zero-Day Rifts: the real-time arcade mode.

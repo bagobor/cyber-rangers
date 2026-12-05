@@ -113,6 +113,10 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	frameMap();
 	m_hud.onEndTurn = [this] { endTurnAnimated(); };
 	m_hud.onJump = [this](int s) { jump(s); };
+	m_hud.onExecute = [this] { executeRound(); };
+	m_hud.onAutopilot = [this] {
+		if (m_battle && !m_battle->over() && !m_bview.animating()) aiPlot(*m_battle, m_battle->player);
+	};
 	return true;
 }
 
@@ -145,7 +149,7 @@ void GameApp::draw(const std::string& panel, const fx::Box& area)
 
 void GameApp::endTurnAnimated()
 {
-	if (m_map.animating()) return;
+	if (m_map.animating() || m_battle || m_world.pendingBattle >= 0) return;
 	m_map.beforeTurn(m_world);
 	endTurn(m_world);
 	// bursts where things happened, as the rigs get there
@@ -161,6 +165,62 @@ void GameApp::endTurnAnimated()
 	}
 	const Agent& me = m_world.me();
 	if (!me.travelling() && m_hud.selected == -1) m_hud.selected = me.subnet;
+}
+
+void GameApp::openBattle()
+{
+	const int s = m_world.pendingBattle;
+	if (s < 0) return;
+	m_battle = startBattle(m_world, s);
+	m_bview.reset();
+	m_hud.battle = &*m_battle;
+	m_hud.battleView = &m_bview;
+	frameBattle();
+	m_hud.toast(m_battle->raid ? "Black-hats engage you!" : "Purgers engage you!", true);
+}
+
+void GameApp::frameBattle()
+{
+	if (m_battle) m_bview.frame(*m_battle, view(), m_hud.mapArea(view()));
+}
+
+void GameApp::executeRound()
+{
+	if (!m_battle || m_bview.animating()) return;
+	if (m_battle->over()) {
+		leaveBattle();
+		return;
+	}
+	Battle& b = *m_battle;
+	m_bview.beforeRound(b);
+	battleRound(b);
+	// sparks where shots land, bursts where units fall
+	for (size_t i = 0; i < b.shots.size(); ++i) {
+		const Shot& s = b.shots[i];
+		if (!s.hit) continue;
+		const float delay = BattleView::kMove + BattleView::kFire * 0.35f + float(i % 5) * 0.06f;
+		m_effects.spawn("hit_spark", BattleView::toWorld(s.toPos), delay);
+	}
+	for (int u = 0; u < int(b.units.size()); ++u) {
+		const Combatant& c = b.units[size_t(u)];
+		if (c.alive || c.escaped || c.downedBy < 0) continue;
+		bool justNow = false;
+		for (const Shot& s : b.shots) justNow = justNow || (s.to == u && s.hit);
+		if (!justNow) continue;
+		m_effects.spawn(c.kind == AgentKind::Purger ? "purge_burst" : "rig_crash", BattleView::toWorld(c.pos),
+			BattleView::kMove + BattleView::kFire * 0.55f);
+	}
+	if (b.over()) finishBattle(m_world, b);
+}
+
+void GameApp::leaveBattle()
+{
+	if (!m_battle) return;
+	finishBattle(m_world, *m_battle);
+	m_battle.reset();
+	m_hud.battle = nullptr;
+	m_hud.battleView = nullptr;
+	m_hud.selected = m_world.me().subnet;
 }
 
 void GameApp::jump(int subnet)
@@ -189,6 +249,26 @@ void GameApp::onCursor(double x, double y)
 
 void GameApp::onButton(int button, bool down)
 {
+	if (m_battle) {
+		if (button == 0) {
+			m_ui.down = down;
+			if (down) {
+				m_ui.pressed = true;
+				m_ui.pressAt = m_ui.mouse;
+			} else {
+				m_ui.released = true;
+			}
+		}
+		// left click: lock a hostile, else plot a move; right click: plot a move
+		if ((button == 0 || button == 1) && down && !m_hud.overPanel(m_ui.mouse) && !m_battle->over() && !m_bview.animating()) {
+			const int u = button == 0 ? m_bview.pick(*m_battle, m_ui.mouse, view()) : -1;
+			glm::vec2 g;
+			if (u >= 0 && m_battle->hostile(m_battle->player, u)) plotTarget(*m_battle, m_battle->player, u);
+			else if (m_bview.ground(m_ui.mouse, view(), g)) plotMove(*m_battle, m_battle->player, g);
+		}
+		m_gui.mouseButton(button, down);
+		return;
+	}
 	if (button == 0) {
 		m_ui.down = down;
 		if (down) {
@@ -217,12 +297,27 @@ void GameApp::onButton(int button, bool down)
 
 void GameApp::onScroll(double dy)
 {
-	if (!m_hud.overPanel(m_ui.mouse)) m_map.camera.zoom(float(dy));
+	if (m_hud.overPanel(m_ui.mouse)) return;
+	if (m_battle) m_bview.camera.zoom(float(dy));
+	else m_map.camera.zoom(float(dy));
 }
 
 void GameApp::onKey(int key, bool down)
 {
 	if (!down) return;
+	if (m_battle) {
+		switch (key) {
+		case GLFW_KEY_SPACE:
+		case GLFW_KEY_ENTER: executeRound(); break;
+		case GLFW_KEY_A:
+			if (m_hud.onAutopilot) m_hud.onAutopilot();
+			break;
+		case GLFW_KEY_ESCAPE: m_battle->units[size_t(m_battle->player)].target = -1; break;
+		case GLFW_KEY_F: frameBattle(); break;
+		default: break;
+		}
+		return;
+	}
 	const float step = m_map.camera.distance * 0.04f;
 	switch (key) {
 	case GLFW_KEY_SPACE:
@@ -286,6 +381,26 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (s >= int(m_world.subnets.size())) return false;
 		m_map.camera.target = m_map.subnetPos(m_world, s);
 		m_map.camera.distance = d;
+	} else if (op == "battle") {	// battle [SUBNET]: (debug) put the rig there and fight now
+		int s = -1;
+		if (!(in >> s)) s = m_world.me().subnet;
+		if (s < 0 || s >= int(m_world.subnets.size()) || m_battle) return false;
+		if (m_world.countIn(s, AgentKind::Purger) + m_world.countIn(s, AgentKind::Pirate) == 0) return false;
+		Agent& me = m_world.me();
+		me.subnet = s;
+		me.destination = -1;
+		me.docked = -1;
+		me.downTurns = 0;
+		m_world.pendingBattle = s;
+		openBattle();
+	} else if (op == "plot") {	// plot X Y: battle units, the player's move
+		glm::vec2 to;
+		if (!m_battle || !(in >> to.x >> to.y)) return false;
+		plotMove(*m_battle, m_battle->player, to);
+	} else if (op == "target") {	// target UNIT: lock a battle unit
+		int u = -1;
+		if (!m_battle || !(in >> u)) return false;
+		if (!plotTarget(*m_battle, m_battle->player, u)) return false;
 	} else if (op == "select") {
 		if (!(in >> m_hud.selected)) return false;
 	} else {
@@ -381,14 +496,24 @@ void GameApp::frame(float dt, bool capture)
 		m_height = h;
 		m_gui.resize(w, h);
 		layout();
+		frameBattle();
 	}
 
 	m_map.update(dt);
+	m_bview.update(dt);
 	m_hud.tick(dt);
-	m_hud.busy = m_map.animating();
+	// hostiles engaged during the turn: fight once the rigs get there
+	if (!m_battle && m_world.pendingBattle >= 0 && !m_map.animating()) openBattle();
+	m_hud.busy = m_battle ? m_bview.animating() : m_map.animating();
 	m_list.clear();
 	m_lines.clear();
-	m_map.build(m_world, m_hud.selected, m_list, m_lines);
+	if (m_battle) {
+		glm::vec2 hover;
+		const bool hovering = !m_hud.overPanel(m_ui.mouse) && m_bview.ground(m_ui.mouse, view(), hover);
+		m_bview.build(m_world, *m_battle, hover, hovering, m_list, m_lines);
+	} else {
+		m_map.build(m_world, m_hud.selected, m_list, m_lines);
+	}
 	m_effects.update(dt);
 	m_effects.collect(m_list);
 
@@ -397,7 +522,7 @@ void GameApp::frame(float dt, bool capture)
 	fx::ViewportFrame vf;
 	vf.list = &m_list;
 	vf.assets = &m_assets;
-	vf.camera = &m_map.camera;
+	vf.camera = m_battle ? &m_bview.camera : &m_map.camera;
 	vf.lines = &m_lines;
 	vf.grid = false;	// our own floor: vsd's grid draws axis lines across the map
 	vf.background = glm::vec3(0.005f, 0.012f, 0.025f);

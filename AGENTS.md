@@ -8,7 +8,10 @@
 - Check what the screen shows with a headless run and look at the picture:
   `./build/game/cyber_rangers --headless --turns 25 --screenshot build/shots/map.png`.
   `--input` drives the mouse and keys; `effect NAME SUBNET` plays an effect without waiting for
-  one to happen.
+  one to happen, and `battle SUBNET` starts a fight there.
+- Combat rules live in `src/sim/battle.cpp` with tests in `tests/battle_test.cpp`. After a
+  balance change, play many battles on autopilot (as those tests do) and compare win rates with
+  the numbers in docs/DESIGN.md, Milestone 2.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

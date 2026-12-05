@@ -11,7 +11,7 @@ namespace cr {
 bool Effects::load(const std::string& dir, fx::AssetCache& assets, std::string& error)
 {
 	m_assets = &assets;
-	for (const char* name : { "purge_burst", "rig_crash", "liberation" }) {
+	for (const char* name : { "purge_burst", "rig_crash", "liberation", "hit_spark" }) {
 		auto e = std::make_unique<fx::Effect>();
 		if (!fx::loadEffect(dir + "/" + name + ".fxeffect", *e, error)) {
 			error = std::string(name) + ".fxeffect: " + error;

@@ -1,0 +1,103 @@
+#pragma once
+
+// Turn-based combat inside one subnet. When hostiles engage the player,
+// endTurn sets World::pendingBattle and the network clock waits while the
+// player plays rounds:
+//
+//   1. everyone plots: the player a move (up to its speed) and a target
+//      lock, the AI the same for its units;
+//   2. all units move at once;
+//   3. every armed mount fires at once, at the locked target when it is in
+//      range, else at the nearest hostile in range;
+//   4. damage lands: firewall first, then hull; firewalls recharge a little.
+//
+// Firing wears a mount, and hull hits can wear a random one; wear costs
+// accuracy and damage and a mount at full wear stops working. A unit that
+// ends a move outside the arena's ring has broken off. finishBattle writes
+// hull, wear, kills and bounties back to the World.
+
+#include "sim/world.h"
+
+#include <string>
+#include <vector>
+
+namespace cr {
+
+enum class BattleSide : uint8_t { Coalition, Purger, Pirate };
+
+struct Combatant {
+	std::string name;
+	int agent = -1;				///< -1: a Coalition security daemon
+	AgentKind kind = AgentKind::Ranger;
+	BattleSide side = BattleSide::Coalition;
+	glm::vec2 pos{ 0.f };		///< battle units, the arena centred on 0
+	glm::vec2 from{ 0.f };		///< where the last round started (for animation)
+	glm::vec2 plot{ 0.f };		///< where this round's move goes
+	int target = -1;			///< locked unit, or -1 for the nearest
+	int hull = 0, maxHull = 0;
+	int firewall = 0, maxFirewall = 0;
+	float speed = 3.f;
+	float evasion = 0.f;
+	std::vector<Mount> mounts;
+	std::vector<int> cooldown;	///< rounds each mount still rests (0 = ready)
+	bool alive = true;
+	bool escaped = false;
+	int downedBy = -1;			///< unit that dealt the last blow
+
+	bool active() const { return alive && !escaped; }
+};
+
+struct Shot {
+	int from = -1, to = -1;
+	int mount = -1;
+	Weapon weapon = Weapon::Icebreaker;
+	bool hit = false;
+	int damage = 0;				///< to the target, before splash
+	glm::vec2 fromPos{ 0.f }, toPos{ 0.f };
+};
+
+enum class BattleOutcome : uint8_t { Running, Won, Lost, Escaped };
+
+struct Battle {
+	int subnet = -1;
+	int round = 0;
+	float radius = 12.f;		///< the arena ring: past it, a unit breaks off
+	int player = 0;				///< the player's unit
+	bool raid = false;			///< black-hats attack the Coalition (no Purgers here)
+	Rng rng;
+	std::vector<Combatant> units;
+	std::vector<Shot> shots;	///< of the last round
+	std::vector<std::string> log;
+	BattleOutcome outcome = BattleOutcome::Running;
+	bool finished = false;		///< written back to the World
+
+	bool hostile(int a, int b) const;
+	bool over() const { return outcome != BattleOutcome::Running; }
+};
+
+/// Sets up the fight in `subnet`: the player, Rangers and security daemons
+/// against the Purgers (and black-hats) there. Uses the World's rng once.
+Battle startBattle(World& w, int subnet);
+
+/// Where a move toward `to` ends: no further than the unit's speed.
+glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to);
+void plotMove(Battle& b, int unit, glm::vec2 to);
+/// Locks a hostile; false if `target` is not one.
+bool plotTarget(Battle& b, int unit, int target);
+void toggleMount(Battle& b, int unit, int mount);
+/// The AI's plot for a unit (the player's autopilot too).
+void aiPlot(Battle& b, int unit);
+
+/// Chance that `mount` of unit `from` hits `to` from where they stand now.
+float hitChance(const Battle& b, int from, int to, int mount);
+/// Whom `mount` of `from` would fire at now, or -1.
+int fireTarget(const Battle& b, int from, int mount);
+
+/// Plays one round (the AI plots its units first).
+void battleRound(Battle& b);
+
+/// Writes the result back to the World: hull, wear, deaths, bounties,
+/// news; a lost battle reboots the player at a safe hub. Once.
+void finishBattle(World& w, Battle& b);
+
+} // namespace cr

@@ -9,13 +9,18 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 
 ![The network map at cycle 25](docs/map.png)
 
-## What works (milestone 1)
+## What works
 
 - A generated network of 18 subnets, five factions, servers with their own markets.
 - Trading: 8 data goods, prices that follow stock, contraband at darknet relays.
 - Jumps along links, one cycle per turn. AI Rangers trade and hunt; swarms infect and quarantine
   subnets; fleets and Rangers liberate them. The NetFeed reports it.
-- Effects from fxforge where swarms die, rigs crash and subnets come back.
+- Battles: when hostiles engage you in a subnet, you fight them round by round. Plot a move,
+  lock a target, and every unit moves and fires at once. Three attack suites with their own
+  ranges, a firewall, and mounts that wear out and cost credits to patch.
+- Effects from fxforge where shots land, swarms die, rigs crash and subnets come back.
+
+![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
 
 ## Build
 
@@ -51,7 +56,19 @@ cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./
 | Wheel | Zoom |
 | F | Frame the whole network |
 
-Dock at a hub to open its market. `--seed N` picks another network.
+Dock at a hub to open its market. Undocked in a subnet with Purgers (or black-hats looking for
+a score), the next turn starts a battle:
+
+| Input | Action |
+|---|---|
+| Click the arena | Plot this round's move (inside the dashed circle) |
+| Click a hostile, or its row | Lock it as the target |
+| A | Autopilot: let the AI plot your round |
+| Space | Execute the round; when it is over, back to the network |
+| ON / OFF | Switch a mount off to spare it |
+
+Cross the red ring to break off, then jump out before the next turn. `--seed N` picks another
+network.
 
 ## Scripted and headless runs
 
@@ -66,7 +83,12 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 ```
 
 `--help` lists the steps (`move`, `click`, `key`, `wait`, `shot`, `jump`, `select`, `effect`,
-`look`).
+`look`, and for battles `battle`, `plot`, `target`). `battle SUBNET` puts the rig in that
+subnet and starts the fight at once:
+
+```bash
+./build/game/cyber_rangers --headless --turns 40 --input "battle 6; key a; key space; wait 70; shot fight.png"
+```
 
 ## Assets
 

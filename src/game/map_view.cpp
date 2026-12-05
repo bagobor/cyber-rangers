@@ -44,29 +44,17 @@ glm::vec4 factionColor(Faction f)
 	return { 0.5f, 0.5f, 0.5f, 1.f };
 }
 
-void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free)
+void fitCamera(fx::OrbitCamera& camera, glm::vec3 mn, glm::vec3 mx, const fx::Box& vp, const fx::Box& free)
 {
-	glm::vec3 mn(1e9f), mx(-1e9f);
-	for (int i = 0; i < int(w.subnets.size()); ++i) {
-		mn = glm::min(mn, subnetPos(w, i));
-		mx = glm::max(mx, subnetPos(w, i));
-	}
-	// room for the platforms and their labels
-	mn -= glm::vec3(1.f, 0.f, 0.9f);
-	mx += glm::vec3(1.f, 0.f, 1.3f);
 	camera.target = (mn + mx) * 0.5f;
-	camera.yaw = 0.f;
-	camera.pitch = 60.f;
-	camera.fov = 38.f;
 	camera.distance = std::max(mx.x - mn.x, mx.z - mn.z) * 1.2f;
-	camera.farZ = 200.f;
 	// fit the box's screen rectangle to `free`: scale by distance, move by panning
 	const glm::vec3 corners[4] = { { mn.x, 0.f, mn.z }, { mx.x, 0.f, mn.z }, { mn.x, 0.f, mx.z }, { mx.x, 0.f, mx.z } };
 	for (int it = 0; it < 12; ++it) {
 		glm::vec2 lo(1e9f), hi(-1e9f);
 		for (const glm::vec3& c : corners) {
 			glm::vec2 s;
-			if (!project(c, vp, s)) continue;
+			if (!projectPoint(camera, c, vp, s)) continue;
 			lo = glm::min(lo, s);
 			hi = glm::max(hi, s);
 		}
@@ -84,6 +72,49 @@ void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free)
 		const float perPixel = 2.f * camera.distance * std::tan(glm::radians(camera.fov) * 0.5f) / std::max(vp.h(), 1.f);
 		camera.target += (-d.x * right + d.y * fwd * 1.15f) * perPixel;
 	}
+}
+
+bool projectPoint(const fx::OrbitCamera& camera, glm::vec3 p, const fx::Box& vp, glm::vec2& out)
+{
+	const float aspect = vp.w() / std::max(vp.h(), 1.f);
+	const glm::vec4 clip = camera.projection(aspect) * camera.view() * glm::vec4(p, 1.f);
+	if (clip.w <= 1e-4f) return false;
+	const glm::vec2 ndc = glm::vec2(clip) / clip.w;	// y down already (Vulkan)
+	out = { vp.x0 + (ndc.x * 0.5f + 0.5f) * vp.w(), vp.y0 + (ndc.y * 0.5f + 0.5f) * vp.h() };
+	return true;
+}
+
+bool groundPoint(const fx::OrbitCamera& camera, glm::vec2 mouse, const fx::Box& vp, float height, glm::vec3& out)
+{
+	const float aspect = vp.w() / std::max(vp.h(), 1.f);
+	const glm::mat4 inv = glm::inverse(camera.projection(aspect) * camera.view());
+	const glm::vec2 ndc{ (mouse.x - vp.x0) / std::max(vp.w(), 1.f) * 2.f - 1.f, (mouse.y - vp.y0) / std::max(vp.h(), 1.f) * 2.f - 1.f };
+	glm::vec4 a = inv * glm::vec4(ndc, 0.2f, 1.f), b = inv * glm::vec4(ndc, 0.8f, 1.f);
+	if (std::abs(a.w) < 1e-6f || std::abs(b.w) < 1e-6f) return false;
+	const glm::vec3 p0 = glm::vec3(a) / a.w, p1 = glm::vec3(b) / b.w;
+	const glm::vec3 d = p1 - p0;
+	if (std::abs(d.y) < 1e-6f) return false;
+	const float t = (height - p0.y) / d.y;
+	if (t < 0.f) return false;
+	out = p0 + d * t;
+	return true;
+}
+
+void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free)
+{
+	glm::vec3 mn(1e9f), mx(-1e9f);
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		mn = glm::min(mn, subnetPos(w, i));
+		mx = glm::max(mx, subnetPos(w, i));
+	}
+	// room for the platforms and their labels
+	mn -= glm::vec3(1.f, 0.f, 0.9f);
+	mx += glm::vec3(1.f, 0.f, 1.3f);
+	camera.yaw = 0.f;
+	camera.pitch = 60.f;
+	camera.fov = 38.f;
+	camera.farZ = 200.f;
+	fitCamera(camera, mn, mx, vp, free);
 }
 
 glm::vec3 MapView::subnetPos(const World& w, int s) const { return toWorld(w.subnets[size_t(s)].pos); }
@@ -270,15 +301,7 @@ void MapView::build(const World& w, int selected, fx::RenderList& list, std::vec
 	}
 }
 
-bool MapView::project(glm::vec3 p, const fx::Box& vp, glm::vec2& out) const
-{
-	const float aspect = vp.w() / std::max(vp.h(), 1.f);
-	const glm::vec4 clip = camera.projection(aspect) * camera.view() * glm::vec4(p, 1.f);
-	if (clip.w <= 1e-4f) return false;
-	const glm::vec2 ndc = glm::vec2(clip) / clip.w;	// y down already (Vulkan)
-	out = { vp.x0 + (ndc.x * 0.5f + 0.5f) * vp.w(), vp.y0 + (ndc.y * 0.5f + 0.5f) * vp.h() };
-	return true;
-}
+bool MapView::project(glm::vec3 p, const fx::Box& vp, glm::vec2& out) const { return projectPoint(camera, p, vp, out); }
 
 int MapView::pick(const World& w, glm::vec2 mouse, const fx::Box& vp) const
 {

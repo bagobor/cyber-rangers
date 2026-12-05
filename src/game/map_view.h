@@ -20,6 +20,14 @@ namespace cr {
 
 glm::vec4 factionColor(Faction f);
 
+/// Points the camera so the ground box [mn, mx] fills `free` (window units)
+/// of the view `vp`, keeping its yaw, pitch and fov.
+void fitCamera(fx::OrbitCamera& camera, glm::vec3 mn, glm::vec3 mx, const fx::Box& vp, const fx::Box& free);
+/// World to window units inside `vp`; false when behind the camera.
+bool projectPoint(const fx::OrbitCamera& camera, glm::vec3 p, const fx::Box& vp, glm::vec2& out);
+/// Where the ray under a point in window units meets the plane y = `height`.
+bool groundPoint(const fx::OrbitCamera& camera, glm::vec2 mouse, const fx::Box& vp, float height, glm::vec3& out);
+
 class MapView {
 public:
 	explicit MapView(const Meshes& meshes) : m_meshes(meshes) {}

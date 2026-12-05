@@ -93,6 +93,11 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 {
 	m_in = &in;
 	m_panels.clear();
+	if (battle) {
+		drawBattle(p, area);
+		m_lastPanels = m_panels;
+		return;
+	}
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
 
 	labels(p, area);
@@ -159,7 +164,9 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 	item("SCORE", thousands(score(m_w)), ui::cyan);
 
 	std::string status;
-	if (me.downTurns > 0) status = "Rebooting: " + std::to_string(me.downTurns) + " cycle(s)";
+	if (battle)
+		status = "Battle at " + m_w.subnets[size_t(battle->subnet)].name;
+	else if (me.downTurns > 0) status = "Rebooting: " + std::to_string(me.downTurns) + " cycle(s)";
 	else if (me.travelling())
 		status = "In transit to " + m_w.subnets[size_t(me.destination)].name + ", " + std::to_string(me.travelLeft) + " cycle(s)";
 	else if (me.docked >= 0) status = "Docked at " + m_w.servers[size_t(me.docked)].name;
@@ -302,8 +309,8 @@ void Hud::marketPanel(fx::Painter& p, const fx::Box& b)
 	}
 	y += 8.f;
 	const int cost = patchCost(me);
-	const std::string label = me.hull < me.maxHull ? "PATCH RIG  (" + thousands(cost) + " cr)" : "Rig intact";
-	if (button(p, { in.x0, y, in.x0 + 200.f, y + 26.f }, label, !busy && me.hull < me.maxHull) && !patch(m_w, m_w.player, &why)) toast(why, true);
+	const std::string label = cost > 0 ? "PATCH RIG  (" + thousands(cost) + " cr)" : "Rig intact";
+	if (button(p, { in.x0, y, in.x0 + 200.f, y + 26.f }, label, !busy && cost > 0) && !patch(m_w, m_w.player, &why)) toast(why, true);
 	if (button(p, { in.x1 - 100.f, y, in.x1, y + 26.f }, "Undock", !busy)) orderUndock(m_w, m_w.player);
 	y += 34.f;
 	if (me.tradeProfit != 0)
@@ -368,6 +375,249 @@ void Hud::turnPanel(fx::Painter& p, const fx::Box& b)
 		fx::Align::Left, true);
 	const fx::Box btn{ in.x0, in.y1 - 52.f, in.x1, in.y1 };
 	if (button(p, btn, busy ? "..." : "END TURN   [Space]", !busy, true) && onEndTurn) onEndTurn();
+}
+
+// ---------------------------------------------------------------------------
+// battle
+// ---------------------------------------------------------------------------
+
+namespace {
+
+glm::vec4 sideColor(const Combatant& c)
+{
+	if (c.kind == AgentKind::Player) return ui::cyan;
+	switch (c.side) {
+	case BattleSide::Coalition: return ui::good;
+	case BattleSide::Purger: return ui::bad;
+	case BattleSide::Pirate: return ui::warn;
+	}
+	return ui::text;
+}
+
+} // namespace
+
+void Hud::bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color)
+{
+	p.rect(b, glm::vec4(0.08f, 0.1f, 0.13f, 0.9f));
+	frac = std::clamp(frac, 0.f, 1.f);
+	if (frac > 0.f) p.rect({ b.x0, b.y0, b.x0 + b.w() * frac, b.y1 }, color);
+}
+
+void Hud::drawBattle(fx::Painter& p, const fx::Box& area)
+{
+	battleLabels(p, area);
+	topBar(p, area);
+	const float top = area.y0 + 52.f;
+	const float feedH = 178.f;
+	const float bottom = area.y1 - feedH - 22.f;
+	unitsPanel(p, { area.x0 + 12.f, top, area.x0 + 322.f, bottom });
+	rigPanel(p, { area.x1 - 340.f, top, area.x1 - 12.f, bottom });
+	logPanel(p, { area.x0 + 12.f, area.y1 - feedH - 12.f, area.x1 - 262.f, area.y1 - 12.f });
+	executePanel(p, { area.x1 - 250.f, area.y1 - feedH - 12.f, area.x1 - 12.f, area.y1 - 12.f });
+}
+
+void Hud::battleLabels(fx::Painter& p, const fx::Box& area)
+{
+	const Battle& b = *battle;
+	// names only for you, the lock and the unit under the mouse; bars for all
+	const int hover = battleView->pick(b, m_in->mouse, area);
+	for (int u = 0; u < int(b.units.size()); ++u) {
+		if (!battleView->visible(b, u)) continue;
+		const Combatant& c = b.units[size_t(u)];
+		glm::vec2 at;
+		if (!battleView->project(BattleView::toWorld(battleView->unitPos(b, u)), area, at)) continue;
+		at.y += 22.f;
+		const float w = 44.f;
+		const bool locked = b.units[size_t(b.player)].target == u;
+		if (u == b.player || locked || u == hover)
+			p.text({ at.x - 90.f, at.y - 2.f, at.x + 90.f, at.y + 12.f }, c.name, locked ? glm::vec4(1.f, 0.85f, 0.4f, 1.f) : sideColor(c),
+				fx::Align::Center, true, true);
+		at.y -= 2.f;
+		bar(p, { at.x - w * 0.5f, at.y + 15.f, at.x + w * 0.5f, at.y + 19.f }, float(c.hull) / float(std::max(1, c.maxHull)),
+			b.hostile(b.player, u) ? ui::bad : c.side == BattleSide::Pirate ? ui::warn : ui::good);
+		if (c.maxFirewall > 0)
+			bar(p, { at.x - w * 0.5f, at.y + 20.f, at.x + w * 0.5f, at.y + 22.f }, float(c.firewall) / float(c.maxFirewall), ui::cyan);
+	}
+}
+
+void Hud::unitsPanel(fx::Painter& p, const fx::Box& b)
+{
+	Battle& bt = *battle;
+	const Subnet& sn = m_w.subnets[size_t(bt.subnet)];
+	panel(p, b, "BATTLE");
+	const fx::Box in = b.inset(10.f);
+	float y = b.y0 + 30.f;
+	p.text(row(in, y, 22.f), sn.name, sn.deep ? ui::bad : glm::vec4(1.f));
+	y += 22.f;
+	p.text(row(in, y, 16.f), bt.raid ? "Black-hat raid" : "Purger incursion", bt.raid ? ui::warn : ui::bad, fx::Align::Left, true);
+	y += 24.f;
+	auto list = [&](const char* title, bool hostiles) {
+		p.text(row(in, y, 16.f), title, ui::cyan, fx::Align::Left, true);
+		y += 18.f;
+		for (int u = 0; u < int(bt.units.size()); ++u) {
+			const Combatant& c = bt.units[size_t(u)];
+			if (bt.hostile(bt.player, u) != hostiles || (hostiles == false && c.side != BattleSide::Coalition)) continue;
+			if (y + 30.f > in.y1) return;
+			const fx::Box r = row(in, y, 30.f);
+			const bool locked = bt.units[size_t(bt.player)].target == u;
+			if (locked) p.rect({ r.x0 - 4.f, r.y0, r.x1 + 4.f, r.y1 }, glm::vec4(0.4f, 0.25f, 0.05f, 0.45f));
+			else if (hostiles && c.active() && r.contains(m_in->mouse)) p.rect({ r.x0 - 4.f, r.y0, r.x1 + 4.f, r.y1 }, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
+			const glm::vec4 col = c.active() ? sideColor(c) : ui::dim;
+			std::string state;
+			if (c.escaped) state = "broke off";
+			else if (!c.alive) state = "deleted";
+			else state = std::to_string(c.hull) + "/" + std::to_string(c.maxHull) + (c.maxFirewall ? "  fw " + std::to_string(c.firewall) : "");
+			p.text({ r.x0, r.y0, r.x1 - 110.f, r.y0 + 15.f }, (locked ? "> " : "") + c.name, col, fx::Align::Left, true);
+			p.text({ r.x1 - 110.f, r.y0, r.x1, r.y0 + 15.f }, state, c.active() ? ui::dim : ui::dim, fx::Align::Right, true);
+			if (c.active()) {
+				bar(p, { r.x0, r.y0 + 18.f, r.x1, r.y0 + 22.f }, float(c.hull) / float(std::max(1, c.maxHull)), hostiles ? ui::bad : ui::good);
+				if (c.maxFirewall > 0) bar(p, { r.x0, r.y0 + 23.f, r.x1, r.y0 + 25.f }, float(c.firewall) / float(c.maxFirewall), ui::cyan);
+			}
+			if (hostiles && c.active() && !busy && !bt.over() && m_in->released && r.contains(m_in->mouse) && r.contains(m_in->pressAt))
+				plotTarget(bt, bt.player, u);
+			y += 32.f;
+		}
+	};
+	list("YOUR SIDE", false);
+	y += 8.f;
+	list("HOSTILES  (click to lock)", true);
+	// third parties (black-hats while Purgers are here)
+	bool others = false;
+	for (int u = 0; u < int(bt.units.size()); ++u)
+		others = others || (bt.units[size_t(u)].side == BattleSide::Pirate && !bt.hostile(bt.player, u));
+	if (others && y + 40.f < in.y1) {
+		y += 8.f;
+		p.text(row(in, y, 16.f), "BLACK-HATS  (fighting the swarms, not you)", ui::warn, fx::Align::Left, true);
+		y += 18.f;
+		for (const Combatant& c : bt.units)
+			if (c.side == BattleSide::Pirate && y + 16.f < in.y1) {
+				p.text(row(in, y, 16.f), c.name + (c.active() ? "" : "  (deleted)"), c.active() ? ui::warn : ui::dim, fx::Align::Left, true);
+				y += 16.f;
+			}
+	}
+}
+
+void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
+{
+	Battle& bt = *battle;
+	Combatant& me = bt.units[size_t(bt.player)];
+	panel(p, b, "YOUR RIG");
+	const fx::Box in = b.inset(10.f);
+	float y = b.y0 + 32.f;
+	char buf[160];
+	std::snprintf(buf, sizeof buf, "Hull %d / %d", std::max(0, me.hull), me.maxHull);
+	p.text(row(in, y, 16.f), buf, me.hull * 3 > me.maxHull ? ui::good : ui::bad, fx::Align::Left, true);
+	bar(p, { in.x0 + 130.f, y + 5.f, in.x1, y + 11.f }, float(me.hull) / float(me.maxHull), me.hull * 3 > me.maxHull ? ui::good : ui::bad);
+	y += 18.f;
+	std::snprintf(buf, sizeof buf, "Firewall %d / %d", me.firewall, me.maxFirewall);
+	p.text(row(in, y, 16.f), buf, ui::cyan, fx::Align::Left, true);
+	bar(p, { in.x0 + 130.f, y + 5.f, in.x1, y + 11.f }, me.maxFirewall ? float(me.firewall) / float(me.maxFirewall) : 0.f, ui::cyan);
+	y += 18.f;
+	std::snprintf(buf, sizeof buf, "Speed %.1f    Evasion %d%%", me.speed, int(me.evasion * 100.f + 0.5f));
+	p.text(row(in, y, 16.f), buf, ui::dim, fx::Align::Left, true);
+	y += 24.f;
+
+	const bool targetOk = me.target >= 0 && bt.units[size_t(me.target)].active();
+	p.text(row(in, y, 16.f), "TARGET", ui::cyan, fx::Align::Left, true);
+	p.text({ in.x0 + 60.f, y, in.x1, y + 16.f }, targetOk ? bt.units[size_t(me.target)].name : "nearest in range",
+		targetOk ? glm::vec4(1.f, 0.85f, 0.4f, 1.f) : ui::dim, fx::Align::Left, true);
+	y += 24.f;
+
+	p.text(row(in, y, 16.f), "ATTACK SUITES", ui::cyan, fx::Align::Left, true);
+	y += 20.f;
+	for (int m = 0; m < int(me.mounts.size()); ++m) {
+		if (y + 50.f > in.y1) break;
+		Mount& mount = me.mounts[size_t(m)];
+		const WeaponSpec& s = weaponSpec(mount.weapon);
+		const fx::Box r = row(in, y, 48.f);
+		p.rect({ r.x0, r.y0 + 2.f, r.x0 + 3.f, r.y1 - 4.f }, weaponColor(mount.weapon));
+		p.text({ r.x0 + 10.f, r.y0, r.x1 - 60.f, r.y0 + 15.f }, s.name, mount.armed && !mount.broken() ? ui::text : ui::dim, fx::Align::Left, true);
+		std::snprintf(buf, sizeof buf, "range %.0f  dmg %d%s%s", s.range, s.damage, s.splash > 0.f ? "  splash" : "", s.homing ? "  homing" : "");
+		p.text({ r.x0 + 10.f, r.y0 + 15.f, r.x1 - 60.f, r.y0 + 30.f }, buf, ui::dim, fx::Align::Left, true);
+		// what it will do this round
+		std::string status;
+		glm::vec4 sc = ui::dim;
+		if (mount.broken()) { status = "BROKEN: patch at a server"; sc = ui::bad; }
+		else if (!mount.armed) status = "switched off";
+		else if (me.cooldown[size_t(m)] > 0) status = "reloading, " + std::to_string(me.cooldown[size_t(m)]) + " round(s)";
+		else {
+			// as it stands: from the plotted spot, at the target or the nearest
+			const glm::vec2 keep = me.pos;
+			me.pos = me.plot;
+			const int t = fireTarget(bt, bt.player, m);
+			if (t >= 0) {
+				std::snprintf(buf, sizeof buf, "%s: %d%% to hit", bt.units[size_t(t)].name.c_str(), int(hitChance(bt, bt.player, t, m) * 100.f + 0.5f));
+				status = buf;
+				sc = ui::good;
+			} else {
+				status = "nothing in range";
+			}
+			me.pos = keep;
+		}
+		p.text({ r.x0 + 10.f, r.y0 + 30.f, r.x1 - 60.f, r.y0 + 45.f }, status, sc, fx::Align::Left, true);
+		std::snprintf(buf, sizeof buf, "wear %d%%", int(std::min(mount.wear, 1.f) * 100.f + 0.5f));
+		p.text({ r.x1 - 58.f, r.y0 + 15.f, r.x1, r.y0 + 30.f }, buf, mount.wear > 0.6f ? ui::warn : ui::dim, fx::Align::Right, true);
+		if (button(p, { r.x1 - 50.f, r.y0, r.x1, r.y0 + 16.f }, mount.armed ? "ON" : "OFF", !busy && !bt.over() && !mount.broken()))
+			toggleMount(bt, bt.player, m);
+		y += 52.f;
+	}
+	y += 4.f;
+	for (const char* line : { "Click the arena to plot a move,", "a hostile to lock it.", "Cross the red ring to break off.",
+			 "Wear costs credits to patch." }) {
+		if (y + 16.f > in.y1) break;
+		p.text(row(in, y, 15.f), line, ui::dim, fx::Align::Left, true);
+		y += 15.f;
+	}
+}
+
+void Hud::logPanel(fx::Painter& p, const fx::Box& b)
+{
+	panel(p, b, "COMBAT LOG");
+	const fx::Box in = b.inset(10.f);
+	p.pushClip(in);
+	const float lineH = 16.f;
+	float y = in.y1 - lineH;
+	const std::vector<std::string>& log = battle->log;
+	for (auto it = log.rbegin(); it != log.rend() && y >= b.y0 + 26.f; ++it, y -= lineH) {
+		glm::vec4 c = ui::text;
+		if (it->find("crashes your rig") != std::string::npos) c = ui::bad;
+		else if (it->find("you delete") != std::string::npos) c = ui::good;
+		else if (it->find("deletes") != std::string::npos) c = ui::warn;
+		else if (it->find(": you deal") != std::string::npos) c = ui::dim;
+		p.text({ in.x0, y, in.x1, y + lineH }, *it, c, fx::Align::Left, true);
+	}
+	p.popClip();
+}
+
+void Hud::executePanel(fx::Painter& p, const fx::Box& b)
+{
+	panel(p, b);
+	const Battle& bt = *battle;
+	const fx::Box in = b.inset(12.f);
+	float y = in.y0;
+	if (bt.over() && !busy) {
+		const char* what = "";
+		glm::vec4 c = ui::text;
+		switch (bt.outcome) {
+		case BattleOutcome::Won: what = "VICTORY"; c = ui::good; break;
+		case BattleOutcome::Lost: what = "RIG CRASHED"; c = ui::bad; break;
+		case BattleOutcome::Escaped: what = "BROKE OFF"; c = ui::warn; break;
+		case BattleOutcome::Running: break;
+		}
+		p.text(row(in, y, 26.f), what, c);
+		y += 28.f;
+		p.text(row(in, y, 16.f), "after " + std::to_string(bt.round) + " round(s)", ui::dim, fx::Align::Left, true);
+		const fx::Box btn{ in.x0, in.y1 - 52.f, in.x1, in.y1 };
+		if (button(p, btn, busy ? "..." : "BACK TO THE NET  [Space]", !busy, true) && onExecute) onExecute();
+		return;
+	}
+	p.text(row(in, y, 16.f), "ROUND " + std::to_string(bt.round + (busy ? 0 : 1)), ui::cyan, fx::Align::Left, true);
+	y += 18.f;
+	p.text(row(in, y, 16.f), "All units act at once.", ui::dim, fx::Align::Left, true);
+	y += 22.f;
+	if (button(p, row(in, y, 24.f), "AUTOPILOT PLOT  [A]", !busy && !bt.over()) && onAutopilot) onAutopilot();
+	const fx::Box btn{ in.x0, in.y1 - 52.f, in.x1, in.y1 };
+	if (button(p, btn, busy ? "..." : "EXECUTE ROUND  [Space]", !busy, true) && onExecute) onExecute();
 }
 
 } // namespace cr

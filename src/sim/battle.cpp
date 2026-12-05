@@ -1,0 +1,390 @@
+// Turn-based combat inside a subnet (battle.h).
+
+#include "sim/battle.h"
+#include "sim/internal.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace cr {
+
+namespace {
+
+constexpr int kPerColumn = 6;
+constexpr float kSpacing = 3.f;
+
+/// Places `n` units in columns of kPerColumn around x, the first column at
+/// x and the next ones `step` further out.
+glm::vec2 formation(int k, int n, float x, float step, float y0 = 0.f)
+{
+	const int col = k / kPerColumn;
+	const int inCol = std::min(kPerColumn, n - col * kPerColumn);
+	const int row = k % kPerColumn;
+	return { x + step * float(col), y0 + (float(row) - float(inCol - 1) * 0.5f) * kSpacing };
+}
+
+Combatant fromAgent(const Agent& a, BattleSide side)
+{
+	Combatant c;
+	c.name = a.kind == AgentKind::Player ? "You" : a.name;
+	c.agent = a.id;
+	c.kind = a.kind;
+	c.side = side;
+	c.hull = a.hull;
+	c.maxHull = a.maxHull;
+	c.firewall = c.maxFirewall = a.maxFirewall;
+	c.speed = a.speed;
+	c.evasion = a.evasion;
+	c.mounts = a.mounts;
+	return c;
+}
+
+Combatant daemon(int n)
+{
+	Combatant c;
+	c.name = "Daemon " + std::to_string(n);
+	c.agent = -1;
+	c.kind = AgentKind::Ranger;
+	c.side = BattleSide::Coalition;
+	c.hull = c.maxHull = 45;
+	c.firewall = c.maxFirewall = 10;
+	c.speed = 2.6f;
+	c.evasion = 0.05f;
+	c.mounts = { { Weapon::Icebreaker } };
+	return c;
+}
+
+float reachOf(const Combatant& c)
+{
+	float r = 0.f;
+	for (const Mount& m : c.mounts)
+		if (!m.broken()) r = std::max(r, weaponSpec(m.weapon).range);
+	return r;
+}
+
+} // namespace
+
+bool Battle::hostile(int a, int b) const
+{
+	const BattleSide x = units[size_t(a)].side, y = units[size_t(b)].side;
+	if (x == y) return false;
+	if (x == BattleSide::Purger || y == BattleSide::Purger) return true;
+	return raid;
+}
+
+Battle startBattle(World& w, int subnet)
+{
+	Battle b;
+	b.subnet = subnet;
+	b.rng = Rng(w.rng.next());
+	const Subnet& sn = w.subnets[size_t(subnet)];
+	const bool purgers = w.countIn(subnet, AgentKind::Purger) > 0;
+	b.raid = !purgers;
+
+	std::vector<int> rigs, swarms, pirates;
+	for (int id : w.agentsIn(subnet)) {
+		const Agent& a = w.agents[size_t(id)];
+		if (a.kind == AgentKind::Player) continue;
+		if (a.docked >= 0 || a.downTurns > 0) continue;
+		if (a.kind == AgentKind::Ranger) rigs.push_back(id);
+		else if (a.kind == AgentKind::Purger) swarms.push_back(id);
+		else pirates.push_back(id);
+	}
+	const float R = b.radius;
+	// the Coalition on the left: the player in front, Rangers beside, daemons behind
+	b.units.push_back(fromAgent(w.me(), BattleSide::Coalition));
+	b.player = 0;
+	for (int id : rigs) b.units.push_back(fromAgent(w.agents[size_t(id)], BattleSide::Coalition));
+	const int nRigs = int(b.units.size());
+	for (int k = 0; k < nRigs; ++k) b.units[size_t(k)].pos = formation(k, nRigs, -0.55f * R, -2.f);
+	if (purgers)
+		for (int f = 0; f < sn.fleet; ++f) {
+			Combatant c = daemon(f + 1);
+			c.pos = formation(f, sn.fleet, -0.78f * R, -1.6f);
+			b.units.push_back(c);
+		}
+	// the Purgers on the right
+	for (int k = 0; k < int(swarms.size()); ++k) {
+		Combatant c = fromAgent(w.agents[size_t(swarms[size_t(k)])], BattleSide::Purger);
+		c.pos = formation(k, int(swarms.size()), 0.55f * R, 1.8f);
+		b.units.push_back(c);
+	}
+	// black-hats: across from the player in a raid, off to the side otherwise
+	for (int k = 0; k < int(pirates.size()); ++k) {
+		Combatant c = fromAgent(w.agents[size_t(pirates[size_t(k)])], BattleSide::Pirate);
+		if (b.raid) c.pos = formation(k, int(pirates.size()), 0.5f * R, 1.8f);
+		else c.pos = glm::vec2((float(k) - float(pirates.size() - 1) * 0.5f) * kSpacing, 0.7f * R);
+		b.units.push_back(c);
+	}
+	for (Combatant& c : b.units) {
+		c.from = c.plot = c.pos;
+		c.cooldown.assign(c.mounts.size(), 0);
+	}
+
+	std::string who;
+	if (!swarms.empty()) who = std::to_string(swarms.size()) + " Purger swarm" + (swarms.size() > 1 ? "s" : "");
+	if (!pirates.empty())
+		who += (who.empty() ? "" : " and ") + std::to_string(pirates.size()) + " black-hat" + (pirates.size() > 1 ? "s" : "");
+	b.log.push_back((b.raid ? "Black-hats jump you in " : "Battle in ") + sn.name + ": " + who + ".");
+	if (!rigs.empty() || (purgers && sn.fleet > 0))
+		b.log.push_back("On your side: " + std::to_string(rigs.size()) + " Ranger" + (rigs.size() == 1 ? "" : "s") + ", " +
+			std::to_string(purgers ? sn.fleet : 0) + " security daemon" + (purgers && sn.fleet == 1 ? "" : "s") + ".");
+	return b;
+}
+
+glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to)
+{
+	const Combatant& c = b.units[size_t(unit)];
+	const glm::vec2 d = to - c.pos;
+	const float len = glm::length(d);
+	if (len <= c.speed || len < 1e-5f) return to;
+	return c.pos + d * (c.speed / len);
+}
+
+void plotMove(Battle& b, int unit, glm::vec2 to) { b.units[size_t(unit)].plot = clampMove(b, unit, to); }
+
+bool plotTarget(Battle& b, int unit, int target)
+{
+	if (target < 0 || target >= int(b.units.size()) || !b.units[size_t(target)].active() || !b.hostile(unit, target)) return false;
+	b.units[size_t(unit)].target = target;
+	return true;
+}
+
+void toggleMount(Battle& b, int unit, int mount)
+{
+	Combatant& c = b.units[size_t(unit)];
+	if (mount < 0 || mount >= int(c.mounts.size())) return;
+	c.mounts[size_t(mount)].armed = !c.mounts[size_t(mount)].armed;
+}
+
+void aiPlot(Battle& b, int u)
+{
+	Combatant& c = b.units[size_t(u)];
+	int best = -1;
+	float bestScore = 1e9f;
+	for (int j = 0; j < int(b.units.size()); ++j) {
+		const Combatant& o = b.units[size_t(j)];
+		if (!o.active() || !b.hostile(u, j)) continue;
+		const float d = glm::distance(c.pos, o.pos);
+		// black-hats go for the weakest, the rest for the nearest
+		const float score = c.side == BattleSide::Pirate ? float(o.hull + o.firewall) + d * 3.f : d;
+		if (score < bestScore) { bestScore = score; best = j; }
+	}
+	c.target = best;
+	if (best < 0) {
+		c.plot = c.pos;
+		return;
+	}
+	// close to three quarters of the longest working range (swarms: half),
+	// from where the target is heading if it keeps last round's course
+	const Combatant& t = b.units[size_t(best)];
+	const glm::vec2 to = t.pos + (t.pos - t.from);
+	const glm::vec2 d = c.pos - to;
+	const float len = glm::length(d);
+	glm::vec2 dir = len > 1e-3f ? d / len : glm::vec2(-1.f, 0.f);
+	// fan out so a pack does not stack on one spot
+	const float fan = float(u % 3 - 1) * 0.35f;
+	dir = glm::vec2(dir.x * std::cos(fan) - dir.y * std::sin(fan), dir.x * std::sin(fan) + dir.y * std::cos(fan));
+	glm::vec2 want = to + dir * (reachOf(c) * (c.side == BattleSide::Purger ? 0.5f : 0.75f));
+	if (glm::length(want) > b.radius * 0.9f) want = glm::normalize(want) * b.radius * 0.9f;
+	c.plot = clampMove(b, u, want);
+}
+
+float hitChance(const Battle& b, int from, int to, int mount)
+{
+	const Combatant& c = b.units[size_t(from)];
+	const Mount& m = c.mounts[size_t(mount)];
+	const WeaponSpec& s = weaponSpec(m.weapon);
+	const float d = glm::distance(c.pos, b.units[size_t(to)].pos);
+	float p = s.accuracy * (1.f - 0.3f * std::min(m.wear, 1.f));
+	if (!s.homing) p *= 1.f - 0.35f * std::min(1.f, d / s.range);
+	p *= 1.f - b.units[size_t(to)].evasion;
+	return std::clamp(p, 0.05f, 0.97f);
+}
+
+int fireTarget(const Battle& b, int from, int mount)
+{
+	const Combatant& c = b.units[size_t(from)];
+	const Mount& m = c.mounts[size_t(mount)];
+	if (!c.active() || !m.armed || m.broken() || c.cooldown[size_t(mount)] > 0) return -1;
+	const float range = weaponSpec(m.weapon).range;
+	auto inRange = [&](int j) {
+		const Combatant& o = b.units[size_t(j)];
+		return o.active() && b.hostile(from, j) && glm::distance(c.pos, o.pos) <= range;
+	};
+	if (c.target >= 0 && inRange(c.target)) return c.target;
+	int best = -1;
+	float bestD = 1e9f;
+	for (int j = 0; j < int(b.units.size()); ++j) {
+		if (!inRange(j)) continue;
+		const float d = glm::distance(c.pos, b.units[size_t(j)].pos);
+		if (d < bestD) { bestD = d; best = j; }
+	}
+	return best;
+}
+
+void battleRound(Battle& b)
+{
+	if (b.over()) return;
+	++b.round;
+	b.shots.clear();
+	Combatant& me = b.units[size_t(b.player)];
+
+	// plots
+	for (int u = 0; u < int(b.units.size()); ++u)
+		if (u != b.player && b.units[size_t(u)].active()) aiPlot(b, u);
+	if (me.target >= 0 && !b.units[size_t(me.target)].active()) me.target = -1;
+
+	// everyone moves at once
+	for (int u = 0; u < int(b.units.size()); ++u) {
+		Combatant& c = b.units[size_t(u)];
+		c.from = c.pos;
+		if (!c.active()) continue;
+		c.pos = clampMove(b, u, c.plot);
+		c.plot = c.pos;
+	}
+	// no two units share a spot: push close pairs apart
+	constexpr float kRoom = 1.5f;
+	for (int pass = 0; pass < 4; ++pass)
+		for (int i = 0; i < int(b.units.size()); ++i)
+			for (int j = i + 1; j < int(b.units.size()); ++j) {
+				Combatant& p = b.units[size_t(i)];
+				Combatant& q = b.units[size_t(j)];
+				if (!p.active() || !q.active()) continue;
+				glm::vec2 d = q.pos - p.pos;
+				float len = glm::length(d);
+				if (len >= kRoom) continue;
+				if (len < 1e-4f) {
+					const float a = float(i * 7 + j * 13);
+					d = glm::vec2(std::cos(a), std::sin(a));
+					len = 0.f;
+				} else {
+					d /= len;
+				}
+				const glm::vec2 push = d * ((kRoom - len) * 0.5f);
+				p.pos -= push;
+				q.pos += push;
+			}
+	for (Combatant& c : b.units) c.plot = c.pos;
+	if (glm::length(me.pos) > b.radius) {
+		me.escaped = true;
+		b.log.push_back("R" + std::to_string(b.round) + ": you cross the ring and break off.");
+	}
+
+	// every mount fires at once
+	struct Hit {
+		int to, damage, from;
+	};
+	std::vector<Hit> hits;
+	for (int u = 0; u < int(b.units.size()); ++u) {
+		Combatant& c = b.units[size_t(u)];
+		for (int m = 0; m < int(c.mounts.size()); ++m) {
+			const int t = fireTarget(b, u, m);
+			if (t < 0) continue;
+			Mount& mount = c.mounts[size_t(m)];
+			const WeaponSpec& s = weaponSpec(mount.weapon);
+			Shot shot;
+			shot.from = u;
+			shot.to = t;
+			shot.mount = m;
+			shot.weapon = mount.weapon;
+			shot.fromPos = c.pos;
+			shot.toPos = b.units[size_t(t)].pos;
+			shot.hit = b.rng.chance(hitChance(b, u, t, m));
+			if (shot.hit) {
+				const float scale = (1.f - 0.4f * std::min(mount.wear, 1.f)) * b.rng.range(0.8f, 1.2f);
+				shot.damage = std::max(1, int(std::lround(float(s.damage) * scale)));
+				hits.push_back({ t, shot.damage, u });
+				if (s.splash > 0.f)
+					for (int k = 0; k < int(b.units.size()); ++k) {
+						if (k == t || !b.units[size_t(k)].active() || !b.hostile(u, k)) continue;
+						if (glm::distance(b.units[size_t(k)].pos, shot.toPos) <= s.splash) hits.push_back({ k, shot.damage / 2, u });
+					}
+			}
+			mount.wear = std::min(1.f, mount.wear + s.wearPerShot);
+			c.cooldown[size_t(m)] = s.reload + 1;
+			b.shots.push_back(shot);
+		}
+	}
+
+	// damage lands
+	int dealt = 0, taken = 0, absorbed = 0;
+	for (const Hit& h : hits) {
+		Combatant& t = b.units[size_t(h.to)];
+		if (!t.alive || h.damage <= 0) continue;
+		const int soak = std::min(t.firewall, h.damage);
+		t.firewall -= soak;
+		const int rest = h.damage - soak;
+		t.hull -= rest;
+		if (h.from == b.player) dealt += h.damage;
+		if (h.to == b.player) {
+			taken += rest;
+			absorbed += soak;
+		}
+		if (rest > 0 && !t.mounts.empty() && b.rng.chance(0.25f)) {
+			Mount& worn = t.mounts[size_t(b.rng.below(int(t.mounts.size())))];
+			worn.wear = std::min(1.f, worn.wear + 0.06f);
+		}
+		if (t.hull <= 0) {
+			t.alive = false;
+			t.downedBy = h.from;
+			const std::string by = b.units[size_t(h.from)].name;
+			if (h.to == b.player) b.log.push_back("R" + std::to_string(b.round) + ": " + by + " crashes your rig.");
+			else if (h.from == b.player) b.log.push_back("R" + std::to_string(b.round) + ": you delete " + t.name + ".");
+			else b.log.push_back("R" + std::to_string(b.round) + ": " + by + " deletes " + t.name + ".");
+		}
+	}
+	for (Combatant& c : b.units) {
+		if (c.active()) c.firewall = std::min(c.maxFirewall, c.firewall + std::max(1, c.maxFirewall / 10));
+		for (int& cd : c.cooldown) cd = std::max(0, cd - 1);
+	}
+	if (!me.escaped)
+		b.log.push_back("R" + std::to_string(b.round) + ": you deal " + std::to_string(dealt) + ", take " + std::to_string(taken) +
+			(absorbed > 0 ? " (firewall soaks " + std::to_string(absorbed) + ")" : "") + ".");
+
+	// outcome
+	if (!me.alive) {
+		b.outcome = BattleOutcome::Lost;
+	} else if (me.escaped) {
+		b.outcome = BattleOutcome::Escaped;
+	} else {
+		bool foes = false;
+		for (int u = 0; u < int(b.units.size()); ++u) foes = foes || (b.units[size_t(u)].active() && b.hostile(b.player, u));
+		if (!foes) b.outcome = BattleOutcome::Won;
+	}
+}
+
+void finishBattle(World& w, Battle& b)
+{
+	if (b.finished) return;
+	b.finished = true;
+	w.pendingBattle = -1;
+	Subnet& sn = w.subnets[size_t(b.subnet)];
+	const std::string where = sn.name;
+	const int rounds = b.round;
+
+	for (const Combatant& c : b.units) {
+		if (c.agent < 0) {
+			if (!c.alive && sn.fleet > 0) {
+				--sn.fleet;
+				w.say(NewsKind::War, "A Coalition security daemon fell defending " + where + ".");
+			}
+			continue;
+		}
+		Agent& a = w.agents[size_t(c.agent)];
+		a.hull = std::max(0, c.hull);
+		a.mounts = c.mounts;
+		if (c.alive) continue;
+		const Combatant* by = c.downedBy >= 0 ? &b.units[size_t(c.downedBy)] : nullptr;
+		Agent* killer = by && by->agent >= 0 ? &w.agents[size_t(by->agent)] : nullptr;
+		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) detail::deleted(w, a, killer, b.subnet);
+		else detail::retreat(w, a, by ? by->name : std::string("hostile code"));
+	}
+	// the player's own result last: the feed reads bottom up
+	if (b.outcome == BattleOutcome::Won)
+		w.say(NewsKind::Player, "You win the fight at " + where + " in " + std::to_string(rounds) + " round" + (rounds == 1 ? "" : "s") + ".");
+	else if (b.outcome == BattleOutcome::Escaped)
+		w.say(NewsKind::Player, "You break off from the fight at " + where + ". Jump out before the next cycle, or they engage again.");
+}
+
+} // namespace cr

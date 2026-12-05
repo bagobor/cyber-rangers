@@ -266,6 +266,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		p.hull = p.maxHull = 120;
 		p.attack = 12;
 		p.capacity = 40;
+		outfit(p, rng);
 		w.player = addAgent(p);
 	}
 
@@ -280,6 +281,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		a.attack = 8 + rng.below(7);
 		a.capacity = 30 + rng.below(30);
 		a.aggression = rng.uniform();
+		outfit(a, rng);
 		addAgent(a);
 	}
 	for (int i = 0; i < o.pirates; ++i) {
@@ -291,6 +293,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		a.hull = a.maxHull = 80;
 		a.attack = 9;
 		a.credits = 300;
+		outfit(a, rng);
 		addAgent(a);
 	}
 	for (int i = 0; i < o.startSwarms; ++i) {
@@ -301,6 +304,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		a.subnet = w.deepSubnet;
 		a.hull = a.maxHull = 70;
 		a.attack = 11;
+		outfit(a, rng);
 		addAgent(a);
 	}
 	// the front already burns next to the Deep Subnet

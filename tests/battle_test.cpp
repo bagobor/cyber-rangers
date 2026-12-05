@@ -1,0 +1,219 @@
+#include "sim/battle.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+
+using namespace cr;
+
+namespace {
+
+/// The player alone and undocked in the home subnet with `swarms` Purger
+/// swarms and `fleet` security daemons; everyone else is gone.
+World arena(int swarms, int fleet = 0, uint64_t seed = 1)
+{
+	World w = generate(seed);
+	const int s = w.me().subnet;
+	w.me().docked = -1;
+	int placed = 0;
+	for (Agent& a : w.agents) {
+		if (a.kind == AgentKind::Player) continue;
+		if (a.kind == AgentKind::Purger && placed < swarms) {
+			a.subnet = s;
+			a.destination = -1;
+			++placed;
+		} else {
+			a.alive = false;
+		}
+	}
+	REQUIRE(placed == swarms);
+	w.subnets[size_t(s)].fleet = fleet;
+	return w;
+}
+
+/// Plays rounds with the player on autopilot until the battle ends.
+void autoplay(Battle& b, int maxRounds = 80)
+{
+	for (int r = 0; r < maxRounds && !b.over(); ++r) {
+		aiPlot(b, b.player);
+		battleRound(b);
+	}
+}
+
+int count(const Battle& b, BattleSide side)
+{
+	return int(std::count_if(b.units.begin(), b.units.end(), [&](const Combatant& c) { return c.side == side; }));
+}
+
+} // namespace
+
+TEST_CASE("a battle lines up both sides inside the ring")
+{
+	World w = arena(2, 2);
+	const Battle b = startBattle(w, w.me().subnet);
+	REQUIRE(b.units.size() == 5);
+	CHECK(b.units[size_t(b.player)].agent == w.player);
+	CHECK(count(b, BattleSide::Coalition) == 3);	// you and two daemons
+	CHECK(count(b, BattleSide::Purger) == 2);
+	CHECK_FALSE(b.raid);
+	for (const Combatant& c : b.units) {
+		CHECK(glm::length(c.pos) < b.radius);
+		CHECK((c.side == BattleSide::Coalition ? c.pos.x < 0.f : c.pos.x > 0.f));
+		CHECK(c.cooldown.size() == c.mounts.size());
+	}
+	CHECK(b.hostile(0, 3));
+	CHECK_FALSE(b.hostile(0, 1));
+}
+
+TEST_CASE("a move goes no further than the unit's speed")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	const glm::vec2 start = b.units[0].pos;
+	plotMove(b, 0, start + glm::vec2(100.f, 0.f));
+	CHECK(glm::distance(b.units[0].plot, start) == doctest::Approx(b.units[0].speed));
+	plotMove(b, 0, start + glm::vec2(1.f, 0.f));
+	CHECK(glm::distance(b.units[0].plot, start) == doctest::Approx(1.f));
+	CHECK_FALSE(plotTarget(b, 0, 0));	// not yourself
+	CHECK(plotTarget(b, 0, 1));
+}
+
+TEST_CASE("the player beats one swarm and collects the bounty")
+{
+	World w = arena(1);
+	const int credits = w.me().credits;
+	Battle b = startBattle(w, w.me().subnet);
+	const int swarm = b.units[1].agent;
+	autoplay(b);
+	REQUIRE(b.outcome == BattleOutcome::Won);
+	CHECK(b.round > 1);
+	finishBattle(w, b);
+	CHECK_FALSE(w.agents[size_t(swarm)].alive);
+	CHECK(w.me().kills == 1);
+	CHECK(w.me().credits == credits + 150);
+	CHECK(w.swarmsDeleted == 1);
+	CHECK(w.pendingBattle == -1);
+	// shooting wore the mounts down, and the patch bill shows it
+	float wear = 0.f;
+	for (const Mount& m : w.me().mounts) wear += m.wear;
+	CHECK(wear > 0.f);
+	CHECK(patchCost(w.me()) > (w.me().maxHull - w.me().hull) * 2);
+	finishBattle(w, b);	// once only
+	CHECK(w.me().kills == 1);
+}
+
+TEST_CASE("worn mounts miss more, broken ones stay silent, patching fixes them")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	// put the swarm in reach of every mount
+	b.units[1].pos = b.units[0].pos + glm::vec2(2.f, 0.f);
+	const float fresh = hitChance(b, 0, 1, 0);
+	b.units[0].mounts[0].wear = 0.5f;
+	CHECK(hitChance(b, 0, 1, 0) < fresh);
+	CHECK(fireTarget(b, 0, 0) == 1);
+	b.units[0].mounts[0].wear = 1.f;
+	CHECK(fireTarget(b, 0, 0) == -1);
+	toggleMount(b, 0, 1);
+	CHECK(fireTarget(b, 0, 1) == -1);	// switched off
+
+	Agent& me = w.me();
+	me.mounts[0].wear = 0.5f;
+	me.docked = w.subnets[size_t(me.subnet)].servers[0];
+	CHECK(patchCost(me) == 60);
+	CHECK(patch(w, w.player));
+	CHECK(me.mounts[0].wear == 0.f);
+	CHECK(patchCost(me) == 0);
+	CHECK_FALSE(patch(w, w.player));
+}
+
+TEST_CASE("crossing the ring breaks off the fight")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	for (int r = 0; r < 20 && !b.over(); ++r) {
+		plotMove(b, 0, glm::vec2(-100.f, 0.f));
+		battleRound(b);
+	}
+	REQUIRE(b.outcome == BattleOutcome::Escaped);
+	finishBattle(w, b);
+	CHECK(w.me().alive);
+	CHECK(w.me().docked == -1);
+	CHECK(w.news.back().text.find("break off") != std::string::npos);
+}
+
+TEST_CASE("a lost battle reboots the player at a safe hub")
+{
+	World w = arena(3);
+	Agent& me = w.me();
+	me.hull = 5;
+	me.maxFirewall = 0;
+	me.cargo[0] = 10;
+	const int home = me.subnet;
+	Battle b = startBattle(w, home);
+	autoplay(b);
+	REQUIRE(b.outcome == BattleOutcome::Lost);
+	finishBattle(w, b);
+	CHECK(me.retreats == 1);
+	CHECK(me.cargoUsed() == 0);
+	CHECK(me.hull == me.maxHull / 2);
+	CHECK(me.docked >= 0);
+}
+
+TEST_CASE("daemons that fall leave the subnet's fleet")
+{
+	// many swarms against two daemons: daemons fall and the fleet shrinks
+	World w = arena(3, 2);
+	w.me().hull = w.me().maxHull = 2000;	// the player outlives them
+	Battle b = startBattle(w, w.me().subnet);
+	autoplay(b, 200);
+	int fallen = 0;
+	for (const Combatant& c : b.units) fallen += c.agent < 0 && !c.alive;
+	finishBattle(w, b);
+	CHECK(w.subnets[size_t(w.me().subnet)].fleet == 2 - fallen);
+}
+
+TEST_CASE("endTurn hands the player's fight to a battle")
+{
+	World w = arena(1);
+	const int hull = w.me().hull;
+	endTurn(w);
+	CHECK(w.pendingBattle == w.me().subnet);
+	CHECK(w.me().hull == hull);	// nobody fought the player off-screen
+	// docked, the server's firewall keeps them off
+	World d = arena(1);
+	d.me().docked = d.subnets[size_t(d.me().subnet)].servers[0];
+	endTurn(d);
+	CHECK(d.pendingBattle == -1);
+}
+
+TEST_CASE("battles are deterministic")
+{
+	World a = arena(2, 1), b = arena(2, 1);
+	Battle x = startBattle(a, a.me().subnet), y = startBattle(b, b.me().subnet);
+	autoplay(x);
+	autoplay(y);
+	CHECK(x.round == y.round);
+	CHECK(x.log == y.log);
+	CHECK(x.outcome == y.outcome);
+}
+
+TEST_CASE("a mount rests its reload rounds between shots")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	b.units[1].hull = b.units[1].maxHull = 100000;
+	b.units[1].pos = b.units[0].pos + glm::vec2(4.f, 0.f);
+	int laser = 0, bomb = 0;
+	for (int r = 0; r < 6; ++r) {
+		CHECK(b.units[0].cooldown[0] == 0);	// the laser never rests
+		battleRound(b);
+		for (const Shot& s : b.shots) {
+			if (s.from != 0) continue;
+			laser += s.weapon == Weapon::Icebreaker;
+			bomb += s.weapon == Weapon::LogicBomb;
+		}
+	}
+	CHECK(laser == 6);
+	CHECK(bomb == 2);	// rounds 1 and 4
+}

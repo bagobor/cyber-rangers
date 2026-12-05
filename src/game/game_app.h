@@ -5,10 +5,12 @@
 // (--frames, --input, --headless) step a fixed clock and ignore the real
 // mouse and keyboard, so a script or an agent can play and take pictures.
 
+#include "game/battle_view.h"
 #include "game/effects.h"
 #include "game/hud.h"
 #include "game/map_view.h"
 #include "game/meshes.h"
+#include "sim/battle.h"
 #include "sim/world.h"
 
 #include <core/assets.h>
@@ -18,6 +20,7 @@
 #include <render/vk_context.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,6 +56,11 @@ private:
 	void draw(const std::string& panel, const fx::Box& area);
 	void endTurnAnimated();
 	void jump(int subnet);
+	void openBattle();
+	void frameBattle();
+	void executeRound();
+	void leaveBattle();
+	fx::Box view() const { return { 0.f, 0.f, float(m_width), float(m_height) }; }
 	bool inputStep(const std::string& step, int& wait, std::string& shot);
 
 	void onCursor(double x, double y);
@@ -74,6 +82,8 @@ private:
 	MapView m_map{ m_meshes };
 	Hud m_hud{ m_world, m_map };
 	Effects m_effects;
+	std::optional<Battle> m_battle;
+	BattleView m_bview{ m_meshes };
 	UiInput m_ui;
 	bool m_panning = false;
 	glm::vec2 m_panFrom{ 0.f };
