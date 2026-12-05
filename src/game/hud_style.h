@@ -12,7 +12,13 @@
 namespace cr {
 
 namespace ui {
-inline const glm::vec4 panel{ 0.015f, 0.025f, 0.045f, 0.94f };
+// A Ranger's console: plates of dark ink around the holo-table, dim plate
+// edges, and colour only where it means something: cyan is you and what you
+// can act on, amber is money, red is the Purgers, green the Coalition.
+inline const glm::vec4 panel{ 0.012f, 0.022f, 0.038f, 0.94f };
+inline const glm::vec4 plate{ 0.13f, 0.28f, 0.35f, 0.9f };		///< plate edges and hairlines
+inline const glm::vec4 plateHot{ 0.25f, 0.8f, 0.9f, 0.9f };	///< the bracket on a plate's cut corner
+inline const glm::vec4 label{ 0.42f, 0.72f, 0.8f, 1.f };		///< section labels
 inline const glm::vec4 edge{ 0.1f, 0.75f, 0.9f, 0.55f };
 inline const glm::vec4 head{ 0.05f, 0.14f, 0.2f, 0.95f };
 inline const glm::vec4 text{ 0.82f, 0.93f, 0.97f, 1.f };
@@ -35,6 +41,9 @@ inline std::string thousands(int v)
 	for (int i = int(s.size()) - 3; i > 0; i -= 3) s.insert(size_t(i), ",");
 	return (v < 0 ? "-" : "") + s;
 }
+
+/// "1 cycle", "3 cycles"
+inline std::string count(int n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
 
 inline fx::Box row(const fx::Box& b, float y, float h) { return { b.x0, y, b.x1, y + h }; }
 

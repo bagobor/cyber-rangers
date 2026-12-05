@@ -369,7 +369,7 @@ pips, the effect now and at the next point, and a + button. The NetFeed reports 
 - **Save games** live in `src/sim/save.h`. A save is the whole `World` as text: every field of
   every struct, the random number generator's state included, with floats written as their bit
   patterns. A loaded game plays on exactly as the saved one would have; the tests play two
-  copies side by side and compare them. The first line is `cyber-rangers-save 1` and a summary
+  copies side by side and compare them. The first line is `cyber-rangers-save 2` and a summary
   (handle, cycle, seed, level, score, network, pressure, ending, time saved) that the load
   screen reads without parsing the rest. A file from another version, or one with an index or
   value out of range, does not load and leaves the running game alone. Writes go to a `.tmp`
@@ -407,6 +407,30 @@ pips, the effect now and at the next point, and a + button. The NetFeed reports 
   (resume, save, load, new campaign, quit to the title); the save and load screens with a row a
   slot. A plain run starts on the title; `--seed` or `--turns` start a Standard campaign at
   once, as before.
+
+## After milestone 8: routes and the console look
+
+- **Routes** (`findRoute()`, `routeTurns()` and `orderRoute()` in `world.h`). A route is
+  Dijkstra over the links, weighed in cycles with the rig's own jump speed. It passes through
+  no quarantined subnet and not the Deep Subnet, unless that is where it ends, and a stop with
+  Purgers costs 4 cycles more, so the route goes around a swarm when the detour is short.
+  `orderRoute()` orders the first jump and keeps the rest in `Agent::route`. On arrival at a
+  stop the rig jumps on, unless hostiles are there (the route ends and the battle comes as
+  usual) or the next stop has fallen since. A jump by hand, docking or a retreat clears it.
+  Only the player flies routes; AI Rangers still jump one link at a time.
+- **Save version 2** adds `Agent::route`. Version 1 saves still load, with no route; the test
+  writes one through `detail::writeSaveVersion()`.
+- **On the map**: the PLOT ROUTE button shows jumps and cycles; a plotted route is a solid cyan
+  line from the jump in progress on, and pointing at or selecting a far subnet draws the route
+  it would take as a dashed line. A card by the cursor names the subnet's owner, its state,
+  the swarms, Rangers and black-hats there, and how far it is.
+- **The look** (`src/game/hud_style.h`, `Hud::panel()`, `Hud::section()`). Panels are dark
+  plates with a cut top-left corner, a bright bracket on the cut and the title in a tab. Section
+  labels are sentence case in a muted cyan with a hairline rule after them; colour marks meaning
+  only: cyan for you and what you can act on, amber for money, red for the Purgers, green for
+  the Coalition. The top bar shows the brand mark, sentence-case labels and fill bars under
+  hull, hold and research. Map labels sit on dark chips and move apart when they overlap; the
+  Deep Subnet's label goes above its ring. The title screen carries the Rangers' hexagon mark.
 
 ## Later milestones
 

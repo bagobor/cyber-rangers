@@ -133,7 +133,7 @@ TEST_CASE("a damaged save or one from another version does not load and leaves t
 	fails(good.substr(0, good.size() / 2));	// cut short
 	{
 		std::string other = good;
-		other.replace(other.find(" 1 "), 3, " 99 ");
+		other.replace(other.find(" 2 "), 3, " 99 ");
 		fails(other);
 		CHECK(why.find("version 99") != std::string::npos);
 	}
@@ -237,4 +237,32 @@ TEST_CASE("a battle that waits for the player survives a save, so it opens again
 	World back = reload(w);
 	CHECK(back.pendingBattle == w.pendingBattle);
 	CHECK(startBattle(back, back.pendingBattle).units.size() == startBattle(w, w.pendingBattle).units.size());
+}
+
+TEST_CASE("a version 1 save still loads, without a route")
+{
+	World w = generate(6);
+	play(w, 15);
+	std::ostringstream out;
+	detail::writeSaveVersion(w, out, 1);
+	std::istringstream in(out.str());
+	World back;
+	std::string why;
+	REQUIRE_MESSAGE(readSave(in, back, &why), why);
+	CHECK(back.cycle == w.cycle);
+	CHECK(back.me().route.empty());
+	CHECK(text(back) == text(w));
+}
+
+TEST_CASE("a plotted route is saved")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	int far = -1;
+	for (int s = 0; s < int(w.subnets.size()); ++s)
+		if (findRoute(w, w.player, s).size() >= 3) far = s;
+	REQUIRE(far >= 0);
+	REQUIRE(orderRoute(w, w.player, far));
+	REQUIRE_FALSE(me.route.empty());
+	CHECK(reload(w).me().route == me.route);
 }

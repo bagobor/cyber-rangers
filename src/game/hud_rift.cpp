@@ -45,7 +45,7 @@ float Hud::riftBox(fx::Painter& p, const fx::Box& in, float y)
 		const bool can = canDive(m_w, &why) && !busy;
 		if (button(p, { t.x0, t.y0 + 20.f, t.x1, t.y1 }, can ? "DIVE INTO THE RIFT" : "DIVE  (" + why + ")", can, true) && onDive) onDive();
 	} else {
-		p.text({ t.x0, t.y0 + 20.f, t.x1, t.y1 }, "Rogue daemons inside, a cache behind them. Jump here to dive.", ui::dim,
+		p.text({ t.x0, t.y0 + 20.f, t.x1, t.y1 }, "Daemons guard a cache inside. Jump here to dive.", ui::dim,
 			fx::Align::Left, true);
 	}
 	return box.y1 + 10.f;
@@ -81,26 +81,26 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 	const std::string title = std::string("ZERO-DAY RIFT  ") + tierName(r.tier);
 	p.text({ x, top.y0, x + 300.f, top.y1 }, title, kViolet);
 	x += p.textWidth(title) + 32.f;
-	item("SUBNET", m_w.subnets[size_t(r.subnet)].name, ui::text);
-	item("WAVE", r.exitOpen ? "clear" : r.wave == 0 ? "incoming" : std::to_string(r.wave) + " / " + std::to_string(r.waves), ui::text);
+	item("Subnet", m_w.subnets[size_t(r.subnet)].name, ui::text);
+	item("Wave", r.exitOpen ? "clear" : r.wave == 0 ? "incoming" : std::to_string(r.wave) + " / " + std::to_string(r.waves), ui::text);
 	const int left = int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; }));
-	item("DAEMONS", std::to_string(left), left ? ui::bad : ui::good);
-	item("SHARDS", thousands(r.shardCredits) + " cr", ui::warn);
-	item("COLLAPSE IN", clock(r.timeLeft()), r.timeLeft() < 15.f ? ui::bad : ui::text);
+	item("Daemons", std::to_string(left), left ? ui::bad : ui::good);
+	item("Shards", thousands(r.shardCredits) + " cr", ui::warn);
+	item("Collapse in", clock(r.timeLeft()), r.timeLeft() < 15.f ? ui::bad : ui::text);
 	if (riftAutopilot) p.text({ x, top.y0, top.x1 - 16.f, top.y1 }, "AUTOPILOT", ui::cyan, fx::Align::Right);
 
 	// the rig, bottom left
 	const fx::Box rb{ area.x0 + 12.f, area.y1 - 140.f, area.x0 + 332.f, area.y1 - 12.f };
-	panel(p, rb, "RIG");
+	panel(p, rb, "Rig");
 	{
 		const fx::Box in = rb.inset(10.f);
 		float y = rb.y0 + 32.f;
-		std::snprintf(buf, sizeof buf, "HULL %d / %d", int(std::ceil(r.hull)), int(r.maxHull));
+		std::snprintf(buf, sizeof buf, "Hull %d / %d", int(std::ceil(r.hull)), int(r.maxHull));
 		const float hp = r.hull / r.maxHull;
 		p.text(row(in, y, 14.f), buf, hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad, fx::Align::Left, true);
 		bar(p, { in.x0 + 120.f, y + 3.f, in.x1, y + 11.f }, hp, hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad);
 		y += 18.f;
-		std::snprintf(buf, sizeof buf, "FIREWALL %d", int(r.firewall));
+		std::snprintf(buf, sizeof buf, "Firewall %d", int(r.firewall));
 		p.text(row(in, y, 14.f), buf, ui::cyan, fx::Align::Left, true);
 		bar(p, { in.x0 + 120.f, y + 3.f, in.x1, y + 11.f }, r.maxFirewall > 0.f ? r.firewall / r.maxFirewall : 0.f, ui::cyan);
 		y += 22.f;
@@ -118,7 +118,7 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 
 	// the controls, bottom right
 	const fx::Box cb{ area.x1 - 262.f, area.y1 - 140.f, area.x1 - 12.f, area.y1 - 12.f };
-	panel(p, cb, "CONTROLS");
+	panel(p, cb, "Controls");
 	{
 		const fx::Box in = cb.inset(10.f);
 		float y = cb.y0 + 30.f;

@@ -201,6 +201,9 @@ struct Agent {
 	int travelTotal = 0;		///< turns the jump takes
 	int travelLeft = 0;			///< turns until arrival
 	int docked = -1;			///< server index while docked
+	/// The player's plotted route: the subnets still to jump to after the
+	/// current jump, in order (orderRoute). Empty without one.
+	std::vector<int> route;
 
 	int hull = 100, maxHull = 100;
 	int attack = 10;			///< strength in fights the player does not join
@@ -372,6 +375,17 @@ int sellPriceFor(const Agent& a, const Server& s, Good g);
 
 /// Player and AI orders. False (with `why`) when the order is not possible now.
 bool orderJump(World& w, int agent, int subnet, std::string* why = nullptr);
+/// The quickest way from the agent's subnet to `subnet`, in cycles: the hops
+/// in order, the first one linked to where it is. It goes around quarantined
+/// subnets and the Deep Subnet (either may be the end) and pays 4 cycles
+/// extra for a subnet with Purgers on the way. Empty when there is none.
+std::vector<int> findRoute(const World& w, int agent, int subnet);
+/// Cycles a route takes, jump by jump, for this rig.
+int routeTurns(const World& w, int agent, const std::vector<int>& route);
+/// Orders the first jump of findRoute() and keeps the rest in Agent::route:
+/// each arrival orders the next jump, unless hostiles are on the scanner or
+/// the next subnet has fallen, which halts the route.
+bool orderRoute(World& w, int agent, int subnet, std::string* why = nullptr);
 bool orderDock(World& w, int agent, int server, std::string* why = nullptr);
 void orderUndock(World& w, int agent);
 bool buy(World& w, int agent, Good g, int qty, std::string* why = nullptr);

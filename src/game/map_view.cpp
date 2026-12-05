@@ -196,7 +196,7 @@ void MapView::put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::
 	}
 }
 
-void MapView::build(const World& w, int selected, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const
+void MapView::build(const World& w, int selected, int preview, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const
 {
 	const float pulse = 0.5f + 0.5f * std::sin(m_time * 3.f);
 	const Agent& me = w.me();
@@ -232,6 +232,24 @@ void MapView::build(const World& w, int selected, fx::RenderList& list, std::vec
 		lines.push_back({ p, glm::vec4(0.3f, 1.f, 1.f, 1.f) });
 		lines.push_back({ subnetPos(w, me.destination) + glm::vec3(0, 0.35f, 0), glm::vec4(0.3f, 1.f, 1.f, 0.2f) });
 	}
+	// a route: plotted (solid), or the one a far hovered or selected subnet would take (dashed)
+	auto routeLine = [&](int from, const std::vector<int>& route, bool dashed) {
+		const glm::vec3 up(0.f, 0.05f, 0.f);
+		for (int s : route) {
+			const glm::vec3 a = subnetPos(w, from) + up, b = subnetPos(w, s) + up;
+			const int pieces = dashed ? 9 : 1;
+			for (int k = 0; k < pieces; k += dashed ? 2 : 1) {
+				const float t0 = float(k) / float(pieces), t1 = float(k + 1) / float(pieces);
+				const glm::vec4 c = dashed ? glm::vec4(1.f, 1.f, 0.6f, 0.65f + 0.3f * pulse) : glm::vec4(0.3f, 1.f, 1.f, 0.75f);
+				lines.push_back({ glm::mix(a, b, t0), c });
+				lines.push_back({ glm::mix(a, b, t1), c });
+			}
+			from = s;
+		}
+	};
+	if (me.travelling() && !me.route.empty()) routeLine(me.destination, me.route, false);
+	else if (!me.travelling() && preview >= 0 && preview != me.subnet && !w.linked(me.subnet, preview))
+		routeLine(me.subnet, findRoute(w, me.id, preview), true);
 
 	// subnets and servers
 	for (int i = 0; i < int(w.subnets.size()); ++i) {

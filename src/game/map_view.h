@@ -45,7 +45,8 @@ public:
 	void finishAnimation() { m_anim = 1.f; }
 	void update(float dt);
 
-	void build(const World& w, int selected, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
+	/// `preview`: the subnet whose route to draw dashed (the hovered one, else the selected one), or -1.
+	void build(const World& w, int selected, int preview, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
 
 	glm::vec3 subnetPos(const World& w, int subnet) const;
 	glm::vec3 agentPos(const World& w, int agent) const;	///< animated

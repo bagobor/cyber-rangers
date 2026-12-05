@@ -26,7 +26,8 @@ constexpr int64_t kMaxCount = 1 << 22;	///< no list or string in a sane save is 
 class Out {
 public:
 	static constexpr bool reading = false;
-	explicit Out(std::ostream& s) : m_s(s) {}
+	explicit Out(std::ostream& s, int v = kSaveVersion) : version(v), m_s(s) {}
+	const int version;	///< the format being written
 	void u64(uint64_t& v) { m_s << v << ' '; }
 	void i64(int64_t& v) { m_s << v << ' '; }
 	void str(std::string& v)
@@ -46,7 +47,8 @@ private:
 class In {
 public:
 	static constexpr bool reading = true;
-	explicit In(std::istream& s) : m_s(s) {}
+	explicit In(std::istream& s, int v) : version(v), m_s(s) {}
+	const int version;	///< the format being read
 	void u64(uint64_t& v)
 	{
 		if (m_ok && !(m_s >> v)) m_ok = false;
@@ -229,6 +231,7 @@ template <class A> void io(A& a, Agent& x)
 	v(a, x.travelTotal);
 	v(a, x.travelLeft);
 	v(a, x.docked);
+	if (a.version >= 2) v(a, x.route);
 	v(a, x.hull);
 	v(a, x.maxHull);
 	v(a, x.attack);
@@ -394,6 +397,8 @@ bool sane(const World& w, std::string* why)
 			!in(a.goalServer, servers, true))
 			return fail(why, "bad agent position");
 		if (a.chassis < -1 || a.chassis >= kChassisCount) return fail(why, "bad chassis");
+		for (int r : a.route)
+			if (!in(r, subnets, false)) return fail(why, "bad route");
 		for (const Mount& m : a.mounts)
 			if (!enumOk(m.weapon, kWeapons)) return fail(why, "bad weapon");
 		for (const Module& m : a.modules)
@@ -423,10 +428,10 @@ bool readHeader(std::istream& in, SaveInfo& info, std::string* why)
 	std::string magic;
 	if (!(in >> magic) || magic != kMagic) return fail(why, "not a Cyber Rangers save");
 	if (!(in >> info.version)) return fail(why, "damaged save");
-	if (info.version != kSaveVersion)
-		return fail(why, "save from version " + std::to_string(info.version) + ", this game reads version " + std::to_string(kSaveVersion));
+	if (info.version < 1 || info.version > kSaveVersion)
+		return fail(why, "save from version " + std::to_string(info.version) + ", this game reads versions 1 to " + std::to_string(kSaveVersion));
 	in.get();	// the space after the version
-	In a(in);
+	In a(in, info.version);
 	io(a, info);
 	if (!a.ok()) return fail(why, "damaged save");
 	return true;
@@ -450,6 +455,16 @@ SaveInfo saveInfo(const World& w, int64_t savedAt)
 	return s;
 }
 
+void detail::writeSaveVersion(const World& w, std::ostream& out, int version)
+{
+	out << kMagic << ' ' << version << ' ';
+	Out a(out, version);
+	SaveInfo info = saveInfo(w, 0);
+	io(a, info);
+	World copy = w;
+	io(a, copy);
+}
+
 void writeSave(const World& w, std::ostream& out, int64_t savedAt)
 {
 	out << kMagic << ' ' << kSaveVersion << ' ';
@@ -465,7 +480,7 @@ bool readSave(std::istream& in, World& w, std::string* why)
 	SaveInfo info;
 	if (!readHeader(in, info, why)) return false;
 	World loaded;
-	In a(in);
+	In a(in, info.version);
 	io(a, loaded);
 	if (!a.ok()) return fail(why, "damaged save");
 	if (!sane(loaded, why)) return false;

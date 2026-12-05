@@ -91,8 +91,7 @@ void Hud::jobsTab(fx::Painter& p, const fx::Box& in, float y)
 	Agent& me = m_w.me();
 	std::string why;
 	const int server = me.docked;
-	p.text(row(in, y, 16.f), "ON THE BOARD", ui::cyan, fx::Align::Left, true);
-	y += 20.f;
+	y = section(p, in, y, "On the board");
 	const std::vector<int> offers = offersAt(m_w, server);
 	if (offers.empty()) {
 		p.text(row(in, y, 16.f), "Nothing posted. Boards repost every 15 cycles.", ui::dim, fx::Align::Left, true);
@@ -157,9 +156,7 @@ float Hud::contractsBox(fx::Painter& p, const fx::Box& in)
 	if (held.empty()) return in.y1;
 	float y = in.y1 - 20.f - 32.f * float(held.size());
 	const float top = y;
-	p.line({ in.x0, y - 6.f }, { in.x1, y - 6.f }, ui::withAlpha(ui::edge, 0.4f));
-	p.text(row(in, y, 16.f), "CONTRACTS", ui::cyan, fx::Align::Left, true);
-	y += 18.f;
+	y = section(p, in, y, "Your contracts") - 2.f;
 	for (int index : held) {
 		const Contract& c = m_w.contracts[size_t(index)];
 		const bool urgent = c.kind != ContractKind::Quest && c.deadline - m_w.cycle <= 2;

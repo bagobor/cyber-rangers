@@ -438,8 +438,20 @@ void GameApp::leaveBattle()
 void GameApp::jump(int subnet)
 {
 	std::string why;
-	if (orderJump(m_world, m_world.player, subnet, &why))
-		m_hud.toast("Jump plotted to " + m_world.subnets[size_t(subnet)].name + ". End the turn to fly.");
+	const Agent& me = m_world.me();
+	if (subnet < 0 || subnet >= int(m_world.subnets.size()) || subnet == me.subnet) return;
+	if (m_world.linked(me.subnet, subnet)) {
+		if (orderJump(m_world, m_world.player, subnet, &why))
+			m_hud.toast("Jump plotted to " + m_world.subnets[size_t(subnet)].name + ". End the turn to fly.");
+		else
+			m_hud.toast(why, true);
+		return;
+	}
+	const std::vector<int> route = findRoute(m_world, m_world.player, subnet);
+	const int turns = routeTurns(m_world, m_world.player, route);
+	if (orderRoute(m_world, m_world.player, subnet, &why))
+		m_hud.toast("Route to " + m_world.subnets[size_t(subnet)].name + ": " + std::to_string(route.size()) + " jumps, " +
+			std::to_string(turns) + " cycles. End turns to fly.");
 	else
 		m_hud.toast(why, true);
 }
@@ -1088,7 +1100,7 @@ void GameApp::frame(float dt, bool capture)
 		const bool hovering = !m_hud.overPanel(m_ui.mouse) && m_bview.ground(m_ui.mouse, view(), hover);
 		m_bview.build(m_world, *m_battle, hover, hovering, m_list, m_lines);
 	} else {
-		m_map.build(m_world, m_hud.selected, m_list, m_lines);
+		m_map.build(m_world, m_hud.selected, m_hud.hovered >= 0 ? m_hud.hovered : m_hud.selected, m_list, m_lines);
 	}
 	m_effects.update(dt);
 	m_effects.collect(m_list);

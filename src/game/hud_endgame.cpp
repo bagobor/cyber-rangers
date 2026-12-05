@@ -19,8 +19,7 @@ void Hud::rndTab(fx::Painter& p, const fx::Box& in, float y)
 	std::string why;
 	char buf[200];
 
-	p.text(row(in, y, 16.f), "HANDSHAKE PROTOCOL", ui::cyan, fx::Align::Left, true);
-	y += 20.f;
+	y = section(p, in, y, "Handshake protocol");
 	std::snprintf(buf, sizeof buf, "Research %d / %d", r.points, kHandshakeGoal);
 	p.text({ in.x0, y, in.x0 + 140.f, y + 16.f }, buf, r.compiled ? ui::good : ui::text, fx::Align::Left, true);
 	bar(p, { in.x0 + 140.f, y + 5.f, in.x1, y + 11.f }, float(r.points) / float(kHandshakeGoal), r.compiled ? ui::good : ui::cyan);
@@ -59,8 +58,7 @@ void Hud::rndTab(fx::Painter& p, const fx::Box& in, float y)
 	}
 
 	// overclocking
-	p.text(row(in, y, 16.f), "OVERCLOCKING", ui::cyan, fx::Align::Left, true);
-	y += 18.f;
+	y = section(p, in, y, "Overclocking") - 2.f;
 	p.text(row(in, y, 16.f), "One mark up, to Mk III, for credits and code fragments.", ui::dim, fx::Align::Left, true);
 	y += 20.f;
 	auto line = [&](const std::string& name, int tier, bool module, int index) {
@@ -85,8 +83,7 @@ void Hud::rndTab(fx::Painter& p, const fx::Box& in, float y)
 void Hud::traceTab(fx::Painter& p, const fx::Box& in, float y)
 {
 	std::string why;
-	p.text(row(in, y, 16.f), "VEX CORRIN", ui::warn, fx::Align::Left, true);
-	y += 20.f;
+	y = section(p, in, y, "Vex Corrin");
 	y = paragraph(p, in, y,
 		"The Sandboxes' third finding names him: the broker who strips identity tables and resells the accounts, so that "
 		"Warden Prime sees our minds as garbage. This relay knows people who know where he sleeps. Once traced he stays put "
@@ -118,7 +115,7 @@ void Hud::decisionPanel(fx::Painter& p, const fx::Box& area)
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.55f));
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
 	const fx::Box b{ c.x - 300.f, c.y - 150.f, c.x + 300.f, c.y + 150.f };
-	panel(p, b, "THE DEEP SUBNET");
+	panel(p, b, "The Deep Subnet");
 	const fx::Box in = b.inset(18.f);
 	float y = b.y0 + 38.f;
 	p.text(row(in, y, 26.f), "THE WARDEN ANSWERS", ui::cyan);
@@ -143,7 +140,7 @@ void Hud::endingPanel(fx::Painter& p, const fx::Box& area)
 	const float storyH = 16.f * (p.textWidth(story, true) / 580.f + 3.f);
 	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (250.f + storyH + 17.f * float(f.lines.size())));
 	const fx::Box b{ c.x - 330.f, c.y - half, c.x + 330.f, c.y + half };
-	panel(p, b, victory(m_w.ending) ? "THE WAR IS OVER" : "THE WAR IS LOST");
+	panel(p, b, victory(m_w.ending) ? "The war is over" : "The war is lost");
 	const fx::Box in = b.inset(18.f);
 	float y = b.y0 + 38.f;
 	const glm::vec4 tc = victory(m_w.ending) ? ui::good : ui::bad;
@@ -152,8 +149,7 @@ void Hud::endingPanel(fx::Painter& p, const fx::Box& area)
 	y += 38.f;
 	y = paragraph(p, in, y, story, ui::text, true, 16.f) + 14.f;
 
-	p.text(row(in, y, 18.f), "FINAL SCORE", ui::cyan, fx::Align::Left, true);
-	y += 22.f;
+	y = section(p, in, y, "Final score") + 2.f;
 	for (const ScoreLine& l : f.lines) {
 		p.text(row(in, y, 16.f), l.label, ui::dim, fx::Align::Left, true);
 		p.text(row(in, y, 16.f), thousands(l.points), ui::text, fx::Align::Right, true);
@@ -166,7 +162,7 @@ void Hud::endingPanel(fx::Painter& p, const fx::Box& area)
 	p.text(row(in, y, 16.f), victory(m_w.ending) ? "Speed multiplier" : "The Mesh fell", ui::dim, fx::Align::Left, true);
 	p.text(row(in, y, 16.f), buf, f.multiplier >= 1.f ? ui::good : ui::bad, fx::Align::Right, true);
 	y += 22.f;
-	p.text(row(in, y, 26.f), "TOTAL", ui::cyan);
+	p.text(row(in, y, 26.f), "Total", ui::cyan);
 	p.text(row(in, y, 26.f), thousands(f.total), ui::warn, fx::Align::Right);
 	if (button(p, { c.x - 130.f, in.y1 - 34.f, c.x + 130.f, in.y1 }, "NEW NETWORK  [N]", true, true) && onNewGame) onNewGame();
 }

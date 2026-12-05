@@ -152,11 +152,25 @@ void Hud::titleScreen(fx::Painter& p, const fx::Box& area)
 {
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
 	const Slot* last = newestSlot();
-	const float h = 128.f + 46.f * (last ? 4.f : 3.f) + 44.f;
+	const float h = 176.f + 46.f * (last ? 4.f : 3.f) + 44.f;
 	const fx::Box b{ c.x - 290.f, c.y - h * 0.5f, c.x + 290.f, c.y + h * 0.5f };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
 	panel(p, b);
 	float y = b.y0 + 30.f;
+	// the Rangers' mark: a hexagon, a subnet, with a live core
+	{
+		const glm::vec2 m{ c.x, y + 20.f };
+		for (float r : { 22.f, 15.f }) {
+			std::vector<glm::vec2> hex;
+			for (int k = 0; k <= 6; ++k) {
+				const float a = 3.14159265f / 3.f * float(k) + 3.14159265f / 6.f;
+				hex.push_back(m + r * glm::vec2(std::cos(a), std::sin(a)));
+			}
+			p.polyline(hex, r > 20.f ? ui::cyan : ui::withAlpha(ui::cyan, 0.45f), r > 20.f ? 2.f : 1.f);
+		}
+		p.circle(m, 4.f, ui::cyan);
+		y += 48.f;
+	}
 	const float tw = p.textWidth("C Y B E R   R A N G E R S");
 	p.text({ b.x0, y, b.x1, y + 30.f }, "C Y B E R   R A N G E R S", ui::cyan, fx::Align::Center);
 	p.rect({ b.x0 + 30.f, y + 15.f, c.x - tw * 0.5f - 16.f, y + 16.f }, ui::edge);
@@ -191,19 +205,19 @@ void Hud::newGameScreen(fx::Painter& p, const fx::Box& area)
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
 	const fx::Box b{ c.x - 320.f, c.y - 230.f, c.x + 320.f, c.y + 230.f };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
-	panel(p, b, "NEW CAMPAIGN");
+	panel(p, b, "New campaign");
 	const fx::Box in = b.inset(24.f);
 	float y = b.y0 + 46.f;
 	auto label = [&](const char* text) {
-		p.text(row(in, y, 18.f), text, ui::cyan, fx::Align::Left, true);
+		p.text(row(in, y, 18.f), text, ui::label, fx::Align::Left, true);
 		y += 22.f;
 	};
 
-	label("RANGER HANDLE");
+	label("Ranger handle");
 	field(p, { in.x0, y, in.x1, y + 32.f }, form.handle, "You (type a handle)", form.focus == 0, 0);
 	y += 46.f;
 
-	label("NETWORK SEED");
+	label("Network seed");
 	field(p, { in.x0, y, in.x1 - 130.f, y + 32.f }, form.seed, "1", form.focus == 1, 1);
 	if (button(p, { in.x1 - 120.f, y, in.x1, y + 32.f }, "REROLL")) {
 		std::random_device rd;
@@ -214,14 +228,14 @@ void Hud::newGameScreen(fx::Painter& p, const fx::Box& area)
 	p.text(row(in, y, 16.f), "The same seed and choices make the same network.", ui::dim, fx::Align::Left, true);
 	y += 30.f;
 
-	label("NETWORK SIZE");
+	label("Network size");
 	const int n = choice(p, { in.x0, y, in.x1, y + 32.f }, { "SMALL", "STANDARD", "LARGE" }, int(form.network));
 	if (n >= 0) form.network = NetworkSize(n);
 	y += 38.f;
 	p.text(row(in, y, 16.f), kSizeNotes[int(form.network)], ui::dim, fx::Align::Left, true);
 	y += 30.f;
 
-	label("PURGER PRESSURE");
+	label("Purger pressure");
 	const int pr = choice(p, { in.x0, y, in.x1, y + 32.f }, { "LOW", "STANDARD", "HIGH" }, int(form.pressure));
 	if (pr >= 0) form.pressure = Pressure(pr);
 	y += 38.f;
@@ -237,7 +251,7 @@ void Hud::pauseMenu(fx::Painter& p, const fx::Box& area)
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
 	const fx::Box b{ c.x - 200.f, c.y - 168.f, c.x + 200.f, c.y + 168.f };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
-	panel(p, b, "MENU");
+	panel(p, b, "Menu");
 	float y = b.y0 + 44.f;
 	const std::string who = m_w.me().name + ", cycle " + std::to_string(m_w.cycle) + ", " + networkSizeName(m_w.options.network) +
 		" network, " + pressureName(m_w.options.difficulty) + " pressure";
@@ -271,7 +285,7 @@ void Hud::slotsScreen(fx::Painter& p, const fx::Box& area, bool saving)
 	const float h = 40.f + rowH * float(shown.size()) + (saving ? 62.f : 86.f);
 	const fx::Box b{ c.x - 380.f, c.y - h * 0.5f, c.x + 380.f, c.y + h * 0.5f };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
-	panel(p, b, saving ? "SAVE CAMPAIGN" : "LOAD CAMPAIGN");
+	panel(p, b, saving ? "Save campaign" : "Load campaign");
 	const fx::Box in = b.inset(20.f);
 	float y = b.y0 + 40.f;
 	for (const Slot* s : shown) {

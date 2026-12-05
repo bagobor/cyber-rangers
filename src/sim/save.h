@@ -8,9 +8,12 @@
 // only on the map. A pending battle is saved and opens again after loading.
 //
 // The file starts with "cyber-rangers-save VERSION" and a one-line summary
-// (readSaveInfo) that the load screen reads without parsing the rest. A file
-// from another version does not load. When a struct in world.h gains a
-// field, add it to save.cpp and raise kSaveVersion.
+// (readSaveInfo) that the load screen reads without parsing the rest. Older
+// versions still load (a field they lack keeps its default); a newer one does
+// not. When a struct in world.h gains a field, add it to save.cpp behind
+// `a.version >= N` and raise kSaveVersion to N.
+//
+// Versions: 1 the first; 2 adds Agent::route.
 
 #include "sim/world.h"
 
@@ -19,7 +22,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 1;
+constexpr int kSaveVersion = 2;
 
 /// What the load screen shows of a save.
 struct SaveInfo {
@@ -46,5 +49,10 @@ bool readSaveInfo(std::istream& in, SaveInfo& info, std::string* why = nullptr);
 bool saveToFile(const World& w, const std::string& path, int64_t savedAt = 0, std::string* why = nullptr);
 bool loadFromFile(const std::string& path, World& w, std::string* why = nullptr);
 bool readSaveInfoFile(const std::string& path, SaveInfo& info, std::string* why = nullptr);
+
+namespace detail {
+/// writeSave as an older version would have written it (tests).
+void writeSaveVersion(const World& w, std::ostream& out, int version);
+} // namespace detail
 
 } // namespace cr

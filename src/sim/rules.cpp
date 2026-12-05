@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <map>
 
 namespace cr {
@@ -207,6 +208,63 @@ bool orderJump(World& w, int id, int subnet, std::string* why)
 	a.docked = -1;
 	a.destination = subnet;
 	a.travelTotal = a.travelLeft = jumpTurns(w, a.subnet, subnet, &a);
+	a.route.clear();	// a jump by hand ends a plotted route
+	return true;
+}
+
+std::vector<int> findRoute(const World& w, int id, int target)
+{
+	const Agent& a = w.agents[size_t(id)];
+	const int n = int(w.subnets.size());
+	if (target < 0 || target >= n || target == a.subnet) return {};
+	std::vector<int> cost(size_t(n), INT32_MAX), prev(size_t(n), -1);
+	std::vector<bool> done(size_t(n), false);
+	cost[size_t(a.subnet)] = 0;
+	for (;;) {
+		int u = -1;
+		for (int i = 0; i < n; ++i)
+			if (!done[size_t(i)] && cost[size_t(i)] != INT32_MAX && (u < 0 || cost[size_t(i)] < cost[size_t(u)])) u = i;
+		if (u < 0 || u == target) break;
+		done[size_t(u)] = true;
+		for (int v : w.subnets[size_t(u)].links) {
+			const Subnet& s = w.subnets[size_t(v)];
+			if (v != target && (s.quarantined || s.deep)) continue;	// only as the end of the route
+			const int extra = v != target && w.countIn(v, AgentKind::Purger) > 0 ? 4 : 0;
+			const int c = cost[size_t(u)] + jumpTurns(w, u, v, &a) + extra;
+			if (c < cost[size_t(v)]) {
+				cost[size_t(v)] = c;
+				prev[size_t(v)] = u;
+			}
+		}
+	}
+	if (prev[size_t(target)] < 0) return {};
+	std::vector<int> route;
+	for (int v = target; v != a.subnet; v = prev[size_t(v)]) route.push_back(v);
+	std::reverse(route.begin(), route.end());
+	return route;
+}
+
+int routeTurns(const World& w, int id, const std::vector<int>& route)
+{
+	const Agent& a = w.agents[size_t(id)];
+	int turns = 0, from = a.subnet;
+	for (int s : route) {
+		turns += jumpTurns(w, from, s, &a);
+		from = s;
+	}
+	return turns;
+}
+
+bool orderRoute(World& w, int id, int subnet, std::string* why)
+{
+	Agent& a = w.agents[size_t(id)];
+	if (a.travelling()) return fail(why, "already in transit");
+	if (subnet < 0 || subnet >= int(w.subnets.size()) || subnet == a.subnet) return fail(why, "no such route");
+	std::vector<int> route = findRoute(w, id, subnet);
+	if (route.empty()) return fail(why, "no open route: quarantined subnets in the way");
+	if (!orderJump(w, id, route.front(), why)) return false;
+	route.erase(route.begin());
+	a.route = std::move(route);
 	return true;
 }
 
@@ -219,6 +277,7 @@ bool orderDock(World& w, int id, int server, std::string* why)
 	if (s.subnet != a.subnet) return fail(why, "server is in another subnet");
 	if (w.subnets[size_t(s.subnet)].quarantined) return fail(why, "subnet quarantined: servers offline");
 	a.docked = server;
+	a.route.clear();
 	detail::docked(w, a);
 	return true;
 }
@@ -467,6 +526,7 @@ void detail::retreat(World& w, Agent& a, const std::string& by)
 {
 	w.events.push_back({ SimEvent::Type::RigCrashed, a.subnet, a.id });
 	const glm::vec2 at = w.subnets[size_t(a.subnet)].pos;
+	a.route.clear();
 	const int lost = a.credits / 5;
 	a.credits -= lost;
 	a.cargo = {};
@@ -828,9 +888,25 @@ void endTurn(World& w)
 		a.travelTotal = 0;
 		if (a.kind == AgentKind::Player) {
 			const Subnet& s = w.subnets[size_t(a.subnet)];
-			std::string msg = "You arrive at " + s.name + " (" + factionName(s.owner) + ").";
 			const int p = w.countIn(a.subnet, AgentKind::Purger);
-			if (p > 0) msg += " " + std::to_string(p) + " Purger swarm" + (p > 1 ? "s" : "") + " on the scanner!";
+			const bool hostiles = p > 0 || w.countIn(a.subnet, AgentKind::Pirate) > 0 ||
+				(w.vexCorrin >= 0 && w.agents[size_t(w.vexCorrin)].alive && w.agents[size_t(w.vexCorrin)].subnet == a.subnet);
+			std::string msg;
+			if (!a.route.empty() && !hostiles && !w.subnets[size_t(a.route.front())].quarantined) {
+				// a plotted route: straight on to the next jump
+				std::vector<int> rest(a.route.begin() + 1, a.route.end());
+				const int next = a.route.front();
+				orderJump(w, a.id, next);
+				a.route = std::move(rest);
+				msg = "You pass through " + s.name + ". Next jump: " + w.subnets[size_t(next)].name + ".";
+			} else {
+				msg = "You arrive at " + s.name + " (" + factionName(s.owner) + ").";
+				if (!a.route.empty()) {
+					msg += hostiles ? " Hostiles on the scanner: your route halts here." : " The next subnet has fallen: your route halts here.";
+					a.route.clear();
+				}
+				if (p > 0) msg += " " + std::to_string(p) + " Purger swarm" + (p > 1 ? "s" : "") + " on the scanner!";
+			}
 			w.say(NewsKind::Player, msg);
 		}
 	}

@@ -105,6 +105,8 @@ public:
 	std::string riftSummary;
 
 	int selected = -1;
+	/// The subnet under the cursor last frame, or -1.
+	int hovered = -1;
 	bool busy = false;	///< a turn is animating: no orders
 	bool rangerOpen = false;	///< the Ranger panel (level, skills) is up over the map
 
@@ -123,8 +125,12 @@ public:
 private:
 	bool button(fx::Painter& p, const fx::Box& b, const std::string& label, bool enabled = true, bool accent = false);
 	void panel(fx::Painter& p, const fx::Box& b, const char* title = nullptr);
+	/// A section label with a hairline to the right edge of `in`; returns the y below it.
+	float section(fx::Painter& p, const fx::Box& in, float y, const std::string& label, const std::string& note = {});
 	void topBar(fx::Painter& p, const fx::Box& area);
 	void labels(fx::Painter& p, const fx::Box& area);
+	/// A small card by the cursor for the subnet under it: who holds it, what is there, how far it is.
+	void hoverCard(fx::Painter& p, const fx::Box& area);
 	void subnetPanel(fx::Painter& p, const fx::Box& b);
 	void dockPanel(fx::Painter& p, const fx::Box& b);
 	void marketTab(fx::Painter& p, const fx::Box& in, float y);

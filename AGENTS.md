@@ -41,6 +41,10 @@
   missing. Index or enum fields also need a check in `sane()`. The menus are
   `src/game/hud_menu.cpp`; `menu NAME`, `type TEXT`, `savegame SLOT` and `loadgame SLOT` drive
   them headless, in a temp save folder.
+- Routes live in `src/sim/rules.cpp` (`findRoute()`, `orderRoute()`; tests in
+  `tests/route_test.cpp`). HUD colours and helpers are in `src/game/hud_style.h`; build a panel
+  with `Hud::panel()` and its sections with `Hud::section()` (sentence case), not with ad hoc
+  caps labels. `move X Y` places the cursor headless, so a picture can show the hover card.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

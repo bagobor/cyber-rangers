@@ -14,8 +14,9 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 - A generated network of five factions and servers with their own markets: Small (up to 14
   subnets), Standard (18) or Large (26), under Low, Standard or High Purger pressure.
 - Trading: 8 data goods, prices that follow stock, contraband at darknet relays.
-- Jumps along links, one cycle per turn. AI Rangers trade and hunt; swarms infect and quarantine
-  subnets; fleets and Rangers liberate them. The NetFeed reports it.
+- Jumps along links, one cycle per turn, and routes to any subnet: the rig flies the shortest
+  open path jump by jump and stops when hostiles show up on a stop. AI Rangers trade and hunt;
+  swarms infect and quarantine subnets; fleets and Rangers liberate them. The NetFeed reports it.
 - Battles: when hostiles engage you in a subnet, you fight them round by round. Plot a move,
   lock a target, and every unit moves and fires at once. Three attack suites with their own
   ranges, a firewall, and mounts that wear out and cost credits to patch.
@@ -85,8 +86,10 @@ was about to start when you saved starts again after loading.
 
 | Input | Action |
 |---|---|
+| Point at a subnet | A card with its owner, status, who is there and how far it is |
 | Click a subnet | Select it |
 | Right-click a linked subnet | Plot a jump (or the JUMP HERE button) |
+| Right-click a far subnet | Plot a route (or the PLOT ROUTE button); CANCEL ROUTE stops it |
 | Space | End the turn |
 | WASD, arrows, middle drag | Pan |
 | Wheel | Zoom |
@@ -144,6 +147,12 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 
 ```bash
 ./build/game/cyber_rangers --headless --turns 25 --screenshot map.png
+```
+
+The picture at the top undocks, then points at Jetorb-7 to show its card and route:
+
+```bash
+./build/game/cyber_rangers --headless --turns 25 --input "click 1382 92; wait 10; move 757 480; wait 10; shot map.png"
 ```
 
 ```bash

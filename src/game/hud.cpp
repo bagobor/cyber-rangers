@@ -52,9 +52,10 @@ bool Hud::button(fx::Painter& p, const fx::Box& b, const std::string& label, boo
 	const bool hot = enabled && b.contains(m_in->mouse);
 	const bool held = hot && m_in->down && b.contains(m_in->pressAt);
 	glm::vec4 fill = accent ? (hot ? ui::accentHot : ui::accent) : (hot ? ui::buttonHot : ui::button);
-	if (!enabled) fill = glm::vec4(0.05f, 0.08f, 0.1f, 1.f);
+	if (!enabled) fill = glm::vec4(0.035f, 0.055f, 0.075f, 1.f);
 	if (held) fill *= glm::vec4(0.8f, 0.8f, 0.8f, 1.f);
-	p.roundRect(b, fill, 3.f, enabled ? ui::edge : glm::vec4(0.15f, 0.2f, 0.25f, 1.f), 1.f);
+	const glm::vec4 edge = !enabled ? glm::vec4(0.1f, 0.15f, 0.19f, 1.f) : hot ? ui::plateHot : accent ? ui::withAlpha(ui::cyan, 0.55f) : ui::plate;
+	p.roundRect(b, fill, 2.f, edge, 1.f);
 	p.text(b, label, enabled ? ui::text : ui::dim, fx::Align::Center, b.h() < 22.f);
 	return enabled && m_in->released && b.contains(m_in->mouse) && b.contains(m_in->pressAt);
 }
@@ -62,13 +63,39 @@ bool Hud::button(fx::Painter& p, const fx::Box& b, const std::string& label, boo
 void Hud::panel(fx::Painter& p, const fx::Box& b, const char* title)
 {
 	m_panels.push_back(b);
-	p.roundRect(b, ui::panel, 6.f);
-	p.frame(b, ui::edge, 1.f);
+	// a plate with its top-left corner cut
+	const float c = 12.f;
+	p.rect({ b.x0, b.y0 + c, b.x1, b.y1 }, ui::panel);
+	p.rect({ b.x0 + c, b.y0, b.x1, b.y0 + c }, ui::panel);
+	p.triangle({ b.x0, b.y0 + c }, { b.x0 + c, b.y0 }, { b.x0 + c, b.y0 + c }, ui::panel);
+	p.polyline({ { b.x0 + c, b.y0 }, { b.x1, b.y0 }, { b.x1, b.y1 }, { b.x0, b.y1 }, { b.x0, b.y0 + c }, { b.x0 + c, b.y0 } }, ui::plate, 1.f);
+	// the bracket on the cut: the one bright mark on a plate
+	p.line({ b.x0, b.y0 + c + 10.f }, { b.x0, b.y0 + c }, ui::plateHot, 2.f);
+	p.line({ b.x0, b.y0 + c }, { b.x0 + c, b.y0 }, ui::plateHot, 2.f);
+	p.line({ b.x0 + c, b.y0 }, { b.x0 + c + 10.f, b.y0 }, ui::plateHot, 2.f);
 	if (title) {
-		const fx::Box h{ b.x0 + 1, b.y0 + 1, b.x1 - 1, b.y0 + 24 };
-		p.rect(h, ui::head);
-		p.text({ h.x0 + 8.f, h.y0, h.x1 - 8.f, h.y1 }, title, ui::cyan, fx::Align::Left, true);
+		// the title sits in a tab hung from the top edge
+		const float w = p.textWidth(title, true) + 22.f;
+		const fx::Box t{ b.x0 + c + 4.f, b.y0, b.x0 + c + 4.f + w, b.y0 + 20.f };
+		p.rect({ t.x0, t.y0, t.x1 - 8.f, t.y1 }, ui::head);
+		p.triangle({ t.x1 - 8.f, t.y0 }, { t.x1, t.y0 }, { t.x1 - 8.f, t.y1 }, ui::head);
+		p.line({ t.x0, t.y1 }, { t.x1 - 8.f, t.y1 }, ui::plate, 1.f);
+		p.line({ t.x1 - 8.f, t.y1 }, { t.x1, t.y0 }, ui::plate, 1.f);
+		p.text({ t.x0 + 8.f, t.y0, t.x1, t.y1 }, title, ui::label, fx::Align::Left, true);
 	}
+}
+
+float Hud::section(fx::Painter& p, const fx::Box& in, float y, const std::string& label, const std::string& note)
+{
+	const float w = p.textWidth(label, true);
+	p.text({ in.x0, y, in.x1, y + 16.f }, label, ui::label, fx::Align::Left, true);
+	float x = in.x0 + w + 8.f;
+	if (!note.empty()) {
+		p.text({ x, y, in.x1, y + 16.f }, note, ui::dim, fx::Align::Left, true);
+		x += p.textWidth(note, true) + 8.f;
+	}
+	if (x < in.x1) p.rect({ x, y + 8.f, in.x1, y + 9.f }, ui::withAlpha(ui::plate, 0.6f));
+	return y + 20.f;
 }
 
 void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
@@ -109,9 +136,12 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	if (m_w.me().docked >= 0)
 		dockPanel(p, { area.x1 - 484.f, top, area.x1 - 12.f, bottom });
 	else
-		leaderPanel(p, { area.x1 - 292.f, top, area.x1 - 12.f, std::min(bottom, top + 300.f) });
+		leaderPanel(p, { area.x1 - 292.f, top, area.x1 - 12.f,
+			std::min(bottom, top + 48.f + 21.f * float(leaderboard(m_w).size())) });
 	feedPanel(p, { area.x0 + 12.f, area.y1 - feedH - 12.f, area.x1 - 262.f, area.y1 - 12.f });
 	turnPanel(p, { area.x1 - 250.f, area.y1 - feedH - 12.f, area.x1 - 12.f, area.y1 - 12.f });
+	hovered = -1;
+	if (m_in != &blocked) hoverCard(p, area);
 	if (quest) {
 		m_in = &in;
 		consolePanel(p, area);
@@ -133,37 +163,64 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 
 void Hud::labels(fx::Painter& p, const fx::Box& area)
 {
+	// a block of lines under each subnet: its name, then what is going on there
+	struct Label {
+		fx::Box box;
+		std::vector<std::pair<std::string, glm::vec4>> lines;
+		bool selected = false;
+	};
+	std::vector<Label> all;
+	const float lineH = 14.f;
 	for (int i = 0; i < int(m_w.subnets.size()); ++i) {
 		const Subnet& s = m_w.subnets[size_t(i)];
 		glm::vec2 at;
-		if (!m_map.project(m_map.subnetPos(m_w, i) + glm::vec3(0.f, 0.f, 0.75f), area, at)) continue;
-		const glm::vec4 c = s.deep || s.quarantined ? ui::bad : (i == selected ? glm::vec4(1.f, 1.f, 0.7f, 1.f) : ui::text);
-		p.text({ at.x - 80.f, at.y, at.x + 80.f, at.y + 16.f }, s.name, c, fx::Align::Center, true, true);
+		// the Deep Subnet's ring is wide and has neighbours below: its label sits above it
+		if (!m_map.project(m_map.subnetPos(m_w, i) + glm::vec3(0.f, 0.f, s.deep ? -1.3f : 0.8f), area, at)) continue;
+		Label l;
+		l.selected = i == selected;
+		const glm::vec4 nameColor = s.deep || s.quarantined ? ui::bad : (l.selected ? glm::vec4(1.f, 0.95f, 0.65f, 1.f) : ui::text);
+		l.lines.push_back({ s.name, nameColor });
 		const int swarms = m_w.countIn(i, AgentKind::Purger);
-		if (swarms > 0 && !s.deep) {
-			char buf[32];
-			std::snprintf(buf, sizeof buf, "%d swarm%s", swarms, swarms > 1 ? "s" : "");
-			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, buf, ui::bad, fx::Align::Center, true, true);
-		} else if (s.infection > 0.f && !s.deep) {
-			char buf[32];
-			// a quarantined subnet's infection shows in the subnet panel; the short label keeps neighbours apart
-			if (s.quarantined) std::snprintf(buf, sizeof buf, "quarantined");
-			else std::snprintf(buf, sizeof buf, "infected %d%%", int(s.infection * 100.f + 0.5f));
-			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, buf, ui::warn, fx::Align::Center, true, true);
+		if (s.deep) {
+			if (m_w.wardenPrime >= 0 && m_w.agents[size_t(m_w.wardenPrime)].alive) l.lines.push_back({ "Warden Prime", ui::bad });
+		} else if (swarms > 0) {
+			l.lines.push_back({ std::to_string(swarms) + (swarms > 1 ? " swarms" : " swarm"), ui::bad });
+		} else if (s.quarantined) {
+			l.lines.push_back({ "quarantined", ui::warn });
+		} else if (s.infection > 0.f) {
+			l.lines.push_back({ "infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%", ui::warn });
 		}
-		if (s.deep && m_w.wardenPrime >= 0 && m_w.agents[size_t(m_w.wardenPrime)].alive)
-			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, "WARDEN PRIME", ui::bad, fx::Align::Center, true, true);
 		if (m_w.vexCorrin >= 0 && m_w.agents[size_t(m_w.vexCorrin)].alive && m_w.agents[size_t(m_w.vexCorrin)].subnet == i &&
-			!m_w.agents[size_t(m_w.vexCorrin)].travelling()) {
-			const float y = at.y + (swarms > 0 || s.infection > 0.f ? 28.f : 14.f);
-			p.text({ at.x - 80.f, y, at.x + 80.f, y + 16.f }, "VEX CORRIN", ui::warn, fx::Align::Center, true, true);
-		}
+			!m_w.agents[size_t(m_w.vexCorrin)].travelling())
+			l.lines.push_back({ "Vex Corrin", ui::warn });
 		const int rift = riftIn(m_w, i);
-		if (rift >= 0) {
-			const bool second = (swarms > 0 || s.infection > 0.f) && !s.deep;
-			const float y = at.y + (second ? 28.f : 14.f);
-			p.text({ at.x - 80.f, y, at.x + 80.f, y + 16.f }, std::string("rift ") + tierName(m_w.rifts[size_t(rift)].tier),
-				glm::vec4(0.8f, 0.45f, 1.f, 1.f), fx::Align::Center, true, true);
+		if (rift >= 0) l.lines.push_back({ std::string("rift ") + tierName(m_w.rifts[size_t(rift)].tier), glm::vec4(0.8f, 0.45f, 1.f, 1.f) });
+		float w = 0.f;
+		for (const auto& [t, c] : l.lines) w = std::max(w, p.textWidth(t, true));
+		w += 10.f;
+		const float h = lineH * float(l.lines.size()) + 4.f;
+		l.box = s.deep ? fx::Box{ at.x - w * 0.5f, at.y - h, at.x + w * 0.5f, at.y } : fx::Box{ at.x - w * 0.5f, at.y, at.x + w * 0.5f, at.y + h };
+		all.push_back(std::move(l));
+	}
+	// nudge overlapping blocks down, top to bottom
+	std::sort(all.begin(), all.end(), [](const Label& a, const Label& b) { return a.box.y0 < b.box.y0; });
+	for (size_t i = 0; i < all.size(); ++i)
+		for (size_t j = 0; j < i; ++j) {
+			const fx::Box& o = all[j].box;
+			fx::Box& me = all[i].box;
+			if (me.x0 < o.x1 && o.x0 < me.x1 && me.y0 < o.y1 && o.y0 < me.y1) {
+				const float dy = o.y1 + 1.f - me.y0;
+				me.y0 += dy;
+				me.y1 += dy;
+			}
+		}
+	for (const Label& l : all) {
+		p.roundRect(l.box, glm::vec4(0.005f, 0.012f, 0.022f, l.selected ? 0.8f : 0.6f), 2.f);
+		if (l.selected) p.rect({ l.box.x0, l.box.y0, l.box.x1, l.box.y0 + 1.f }, glm::vec4(1.f, 0.95f, 0.65f, 0.8f));
+		float y = l.box.y0 + 2.f;
+		for (const auto& [t, c] : l.lines) {
+			p.text({ l.box.x0, y, l.box.x1, y + lineH }, t, c, fx::Align::Center, true);
+			y += lineH;
 		}
 	}
 }
@@ -172,55 +229,148 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 {
 	const fx::Box bar{ area.x0, area.y0, area.x1, area.y0 + 40.f };
 	m_panels.push_back(bar);
-	p.rect(bar, glm::vec4(0.01f, 0.02f, 0.04f, 0.92f));
-	p.rect({ bar.x0, bar.y1 - 1.f, bar.x1, bar.y1 }, ui::edge);
+	p.rect(bar, glm::vec4(0.008f, 0.016f, 0.03f, 0.95f));
+	p.rect({ bar.x0, bar.y1 - 1.f, bar.x1, bar.y1 }, ui::plate);
 	const Agent& me = m_w.me();
-	float x = bar.x0 + 16.f;
-	auto item = [&](const std::string& label, const std::string& value, glm::vec4 c) {
-		p.text({ x, bar.y0 + 4.f, x + 200.f, bar.y0 + 18.f }, label, ui::dim, fx::Align::Left, true);
-		p.text({ x, bar.y0 + 17.f, x + 200.f, bar.y1 - 3.f }, value, c);
-		x += std::max(p.textWidth(value), p.textWidth(label, true)) + 28.f;
+
+	// the mark: a subnet hex, and the name
+	{
+		const glm::vec2 c{ bar.x0 + 24.f, bar.y0 + 20.f };
+		std::vector<glm::vec2> hex;
+		for (int k = 0; k <= 6; ++k) {
+			const float a = 3.14159265f / 3.f * float(k) + 3.14159265f / 6.f;
+			hex.push_back(c + 10.f * glm::vec2(std::cos(a), std::sin(a)));
+		}
+		p.polyline(hex, ui::cyan, 2.f);
+		p.circle(c, 3.f, ui::cyan);
+	}
+	float x = bar.x0 + 42.f;
+	p.text({ x, bar.y0, x + 200.f, bar.y1 }, "Cyber Rangers", ui::cyan);
+	x += p.textWidth("Cyber Rangers") + 18.f;
+	p.rect({ bar.x0, bar.y1 - 2.f, x - 8.f, bar.y1 }, ui::cyan);	// the brand's underline
+
+	auto divider = [&] {
+		p.rect({ x - 10.f, bar.y0 + 9.f, x - 9.f, bar.y1 - 9.f }, ui::plate);
+		x += 6.f;
 	};
-	p.text({ x, bar.y0, x + 200.f, bar.y1 }, "CYBER RANGERS", ui::cyan);
-	x += p.textWidth("CYBER RANGERS") + 32.f;
-	item("CYCLE", std::to_string(m_w.cycle), ui::text);
-	item("NET CREDITS", thousands(me.credits), ui::warn);
-	const float hp = float(me.hull) / float(me.maxHull);
-	item("HULL", std::to_string(me.hull) + " / " + std::to_string(me.maxHull), hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad);
-	item("HOLD", std::to_string(me.cargoUsed()) + " / " + std::to_string(me.capacity), ui::text);
+	auto item = [&](const std::string& label, const std::string& value, glm::vec4 c, float fill = -1.f) {
+		p.text({ x, bar.y0 + 3.f, x + 200.f, bar.y0 + 17.f }, label, ui::dim, fx::Align::Left, true);
+		p.text({ x, bar.y0 + 16.f, x + 200.f, bar.y1 - 4.f }, value, c);
+		const float w = std::max(p.textWidth(value), p.textWidth(label, true));
+		if (fill >= 0.f) {
+			p.rect({ x, bar.y1 - 5.f, x + w, bar.y1 - 3.f }, glm::vec4(0.1f, 0.14f, 0.18f, 1.f));
+			p.rect({ x, bar.y1 - 5.f, x + w * std::clamp(fill, 0.f, 1.f), bar.y1 - 3.f }, c);
+		}
+		x += w + 22.f;
+	};
+	divider();
+	item("Cycle", std::to_string(m_w.cycle), ui::text);
+	divider();
+	item("Credits", thousands(me.credits), ui::warn);
+	const float hp = float(me.hull) / float(std::max(1, me.maxHull));
+	item("Hull", std::to_string(me.hull) + " / " + std::to_string(me.maxHull), hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad, hp);
+	item("Hold", std::to_string(me.cargoUsed()) + " / " + std::to_string(me.capacity), ui::text,
+		float(me.cargoUsed()) / float(std::max(1, me.capacity)));
+	divider();
 	const std::vector<int> board = leaderboard(m_w);
 	const int rank = int(std::find(board.begin(), board.end(), m_w.player) - board.begin()) + 1;
-	item("RANK", "#" + std::to_string(rank) + " of " + std::to_string(board.size()), ui::text);
-	item("SCORE", thousands(score(m_w)), ui::cyan);
+	item("Rank", "#" + std::to_string(rank) + " of " + std::to_string(board.size()), ui::text);
+	item("Score", thousands(score(m_w)), ui::cyan);
 	if (m_w.research.compiled)
 		item("R&D", m_w.handshakeSent ? "handshake sent" : me.handshake ? "handshake loaded" : "handshake ready", ui::good);
-	else item("R&D", std::to_string(m_w.research.points) + " / " + std::to_string(kHandshakeGoal), ui::text);
-	if (me.fragments > 0) item("FRAGMENTS", std::to_string(me.fragments), ui::bad);
-	{
-		const int points = skillPoints(me);
-		const std::string label = "LEVEL " + std::to_string(level(me)) + (points > 0 ? "  +" + std::to_string(points) : "") + "  [K]";
-		const float w = p.textWidth(label, true) + 20.f;
-		if (!battle && button(p, { x, bar.y0 + 8.f, x + w, bar.y1 - 8.f }, label, true, points > 0)) rangerOpen = !rangerOpen;
-		x += w + 10.f;
-	}
+	else item("R&D", std::to_string(m_w.research.points) + " / " + std::to_string(kHandshakeGoal), ui::text,
+		float(m_w.research.points) / float(kHandshakeGoal));
+	if (me.fragments > 0) item("Fragments", std::to_string(me.fragments), ui::bad);
+
+	// the Ranger and the menu, at the right end
+	float right = bar.x1 - 10.f;
 	if (!battle) {
-		const float w = p.textWidth("MENU  [Esc]", true) + 20.f;
-		if (button(p, { x, bar.y0 + 8.f, x + w, bar.y1 - 8.f }, "MENU  [Esc]") && !quest) openMenu(Menu::Pause);
-		x += w + 16.f;
+		const std::string menuLabel = "MENU  Esc";
+		const float w = p.textWidth(menuLabel, true) + 20.f;
+		if (button(p, { right - w, bar.y0 + 8.f, right, bar.y1 - 8.f }, menuLabel) && !quest) openMenu(Menu::Pause);
+		right -= w + 8.f;
+		const int points = skillPoints(me);
+		const std::string label = "LEVEL " + std::to_string(level(me)) + (points > 0 ? "  +" + std::to_string(points) : "") + "  K";
+		const float lw = p.textWidth(label, true) + 20.f;
+		if (button(p, { right - lw, bar.y0 + 8.f, right, bar.y1 - 8.f }, label, true, points > 0)) rangerOpen = !rangerOpen;
+		right -= lw + 16.f;
 	}
 
 	std::string status;
 	if (battle)
 		status = "Battle at " + m_w.subnets[size_t(battle->subnet)].name;
-	else if (me.downTurns > 0) status = "Rebooting: " + std::to_string(me.downTurns) + " cycle(s)";
-	else if (me.travelling())
-		status = "In transit to " + m_w.subnets[size_t(me.destination)].name + ", " + std::to_string(me.travelLeft) + " cycle(s)";
-	else if (me.docked >= 0) status = "Docked at " + m_w.servers[size_t(me.docked)].name;
+	else if (me.downTurns > 0) status = "Rebooting: " + count(me.downTurns, "cycle", "cycles");
+	else if (me.travelling()) {
+		status = "To " + m_w.subnets[size_t(me.destination)].name + ", " + count(me.travelLeft, "cycle", "cycles");
+		if (!me.route.empty()) status += ", then " + count(int(me.route.size()), "more jump", "more jumps");
+	} else if (me.docked >= 0) status = "Docked at " + m_w.servers[size_t(me.docked)].name;
 	else status = "Holding at " + m_w.subnets[size_t(me.subnet)].name;
-	if (m_toastTime > 0.f) {
-		p.text({ x, bar.y0, bar.x1 - 16.f, bar.y1 }, m_toast, m_toastError ? ui::bad : ui::cyan, fx::Align::Right);
-	} else {
-		p.text({ x, bar.y0, bar.x1 - 16.f, bar.y1 }, status, ui::dim, fx::Align::Right);
+	const fx::Box st{ x, bar.y0, right, bar.y1 };
+	p.pushClip(st);
+	if (m_toastTime > 0.f) p.text(st, m_toast, m_toastError ? ui::bad : ui::cyan, fx::Align::Right);
+	else p.text(st, status, ui::dim, fx::Align::Right);
+	p.popClip();
+}
+
+void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
+{
+	const glm::vec2 mouse = m_in->mouse;
+	if (!area.contains(mouse) || overPanel(mouse) || m_map.animating()) return;
+	const int i = m_map.pick(m_w, mouse, area);
+	hovered = i;
+	if (i < 0) return;
+	const Subnet& s = m_w.subnets[size_t(i)];
+	const Agent& me = m_w.me();
+
+	std::vector<std::pair<std::string, glm::vec4>> lines;
+	if (s.deep) lines.push_back({ "Purger territory. Warden Prime runs here.", ui::bad });
+	else {
+		lines.push_back({ factionName(s.owner), factionColor(s.owner) });
+		if (s.quarantined) lines.push_back({ "Quarantined: Purger code holds it", ui::bad });
+		else if (s.infection > 0.f) lines.push_back({ "Infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%", ui::warn });
+		else lines.push_back({ "Clean", ui::good });
+	}
+	const int swarms = m_w.countIn(i, AgentKind::Purger), rangers = m_w.countIn(i, AgentKind::Ranger) - (me.subnet == i && !me.travelling());
+	const int pirates = m_w.countIn(i, AgentKind::Pirate);
+	std::string who = count(swarms, "swarm", "swarms") + ", " + count(std::max(0, rangers), "Ranger", "Rangers");
+	if (pirates) who += ", " + count(pirates, "black-hat", "black-hats");
+	lines.push_back({ who, swarms ? ui::bad : ui::dim });
+
+	// how far: from where the rig is, or from where its jump lands
+	std::string how, hint;
+	glm::vec4 howColor = ui::cyan;
+	if (!me.travelling() && me.subnet == i) how = me.docked >= 0 ? "You are docked here" : "You are here";
+	else if (me.travelling()) { how = "Rig in transit"; howColor = ui::dim; }
+	else if (m_w.linked(me.subnet, i)) {
+		how = "One jump, " + count(jumpTurns(m_w, me.subnet, i, &me), "cycle", "cycles");
+		hint = "Right-click to jump";
+	} else if (const std::vector<int> route = findRoute(m_w, m_w.player, i); !route.empty()) {
+		how = count(int(route.size()), "jump", "jumps") + ", " + count(routeTurns(m_w, m_w.player, route), "cycle", "cycles");
+		hint = "Right-click to plot the route";
+	} else { how = "No open route"; howColor = ui::bad; }
+	lines.push_back({ how, howColor });
+
+	float w = p.textWidth(s.name) + 24.f;
+	for (const auto& [t, c] : lines) w = std::max(w, p.textWidth(t, true) + 24.f);
+	if (!hint.empty()) w = std::max(w, p.textWidth(hint, true) + 24.f);
+	const float h = 30.f + 16.f * float(lines.size()) + (hint.empty() ? 6.f : 28.f);
+	fx::Box b{ mouse.x + 18.f, mouse.y + 14.f, mouse.x + 18.f + w, mouse.y + 14.f + h };
+	if (b.x1 > area.x1 - 8.f) { b.x0 -= w + 30.f; b.x1 -= w + 30.f; }
+	if (b.y1 > area.y1 - 8.f) { b.y0 -= h + 24.f; b.y1 -= h + 24.f; }
+
+	p.roundRect(b, ui::withAlpha(ui::panel, 0.96f), 2.f, ui::plate, 1.f);
+	p.rect({ b.x0, b.y0, b.x0 + 2.f, b.y1 }, s.deep ? ui::bad : s.quarantined ? ui::bad : ui::plateHot);
+	const fx::Box in{ b.x0 + 12.f, b.y0 + 8.f, b.x1 - 12.f, b.y1 - 8.f };
+	float y = in.y0;
+	p.text(row(in, y, 20.f), s.name, s.deep ? ui::bad : ui::text);
+	y += 22.f;
+	for (const auto& [t, c] : lines) {
+		p.text(row(in, y, 16.f), t, c, fx::Align::Left, true);
+		y += 16.f;
+	}
+	if (!hint.empty()) {
+		p.rect({ in.x0, y + 5.f, in.x1, y + 6.f }, ui::withAlpha(ui::plate, 0.6f));
+		p.text(row(in, y + 8.f, 16.f), hint, ui::dim, fx::Align::Left, true);
 	}
 }
 
@@ -229,7 +379,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 	if (selected < 0 || selected >= int(m_w.subnets.size())) return;
 	const Subnet& s = m_w.subnets[size_t(selected)];
 	const Agent& me = m_w.me();
-	panel(p, b, "SUBNET");
+	panel(p, b, "Subnet");
 	float y = b.y0 + 30.f;
 	const fx::Box in = b.inset(10.f);
 	p.text(row(in, y, 22.f), s.name, s.deep ? ui::bad : glm::vec4(1.f));
@@ -239,7 +389,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 
 	// infection bar
 	if (!s.deep) {
-		p.text(row(in, y, 16.f), s.quarantined ? "QUARANTINED" : s.infection > 0.f ? "Infection" : "Clean",
+		p.text(row(in, y, 16.f), s.quarantined ? "Quarantined" : s.infection > 0.f ? "Infection" : "Clean",
 			s.quarantined ? ui::bad : s.infection > 0.f ? ui::warn : ui::good, fx::Align::Left, true);
 		const fx::Box bar{ in.x0 + 100.f, y + 4.f, in.x1, y + 12.f };
 		p.roundRect(bar, glm::vec4(0.1f, 0.12f, 0.15f, 1.f), 3.f);
@@ -262,22 +412,37 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 		if (me.travelling()) {
 			p.text(row(in, y, 18.f), "Rig in transit", ui::dim, fx::Align::Left, true);
 		} else if (m_w.linked(me.subnet, selected)) {
-			const int turns = jumpTurns(m_w, me.subnet, selected);
+			const int turns = jumpTurns(m_w, me.subnet, selected, &me);
 			const std::string label = "JUMP HERE  (" + std::to_string(turns) + (turns == 1 ? " cycle)" : " cycles)");
 			if (button(p, row(in, y, 28.f), label, !busy && me.downTurns == 0, true) && onJump) onJump(selected);
 			y += 6.f;
+		} else if (const std::vector<int> route = findRoute(m_w, m_w.player, selected); !route.empty()) {
+			const int turns = routeTurns(m_w, m_w.player, route);
+			const std::string label = "PLOT ROUTE  (" + std::to_string(route.size()) + " jumps, " + std::to_string(turns) + " cycles)";
+			if (button(p, row(in, y, 28.f), label, !busy && me.downTurns == 0, true) && onJump) onJump(selected);
+			y += 6.f;
 		} else {
-			p.text(row(in, y, 18.f), "No direct jump link from " + m_w.subnets[size_t(me.subnet)].name, ui::dim, fx::Align::Left, true);
+			p.text(row(in, y, 18.f), "No open route: quarantined subnets in the way", ui::dim, fx::Align::Left, true);
 		}
 		y += 30.f;
+	}
+	if (me.travelling() && !me.route.empty() && (selected == me.destination || selected == me.route.back())) {
+		const std::string where = m_w.subnets[size_t(me.route.back())].name;
+		p.text(row(in, y, 16.f), "Route to " + where + ": " + count(int(me.route.size()), "jump", "jumps") + " after this",
+			ui::cyan, fx::Align::Left, true);
+		y += 20.f;
+		if (button(p, row(in, y, 24.f), "CANCEL ROUTE", !busy)) {
+			m_w.me().route.clear();
+			toast("Route cancelled. The jump in progress still lands.");
+		}
+		y += 32.f;
 	}
 
 	y = riftBox(p, in, y);
 
 	// servers
 	if (!s.servers.empty()) {
-		p.text(row(in, y, 16.f), "SERVERS", ui::cyan, fx::Align::Left, true);
-		y += 20.f;
+		y = section(p, in, y, "Servers");
 		for (int sv : s.servers) {
 			if (y + 26.f > in.y1) break;
 			const Server& server = m_w.servers[size_t(sv)];
@@ -305,7 +470,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			y += 34.f;
 		}
 	} else if (s.deep) {
-		p.text(row(in, y, 16.f), "No servers answer. Something vast answers instead.", ui::bad, fx::Align::Left, true);
+		p.text(row(in, y, 16.f), "No servers. Something vast answers instead.", ui::bad, fx::Align::Left, true);
 		y += 20.f;
 	}
 
@@ -313,8 +478,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 	const float limit = contractsBox(p, in);
 	y += 6.f;
 	if (y + 40.f < limit) {
-		p.text(row(in, y, 16.f), "ON SCANNER", ui::cyan, fx::Align::Left, true);
-		y += 18.f;
+		y = section(p, in, y, "On the scanner");
 		for (int id : m_w.agentsIn(selected)) {
 			if (y + 16.f > limit) break;
 			const Agent& a = m_w.agents[size_t(id)];
@@ -349,14 +513,14 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	const Server& s = m_w.servers[size_t(me.docked)];
 	// the tabs this server has
 	std::vector<std::pair<std::string, std::string>> tabs;	// id, label
-	if (s.trades) tabs.push_back({ "market", "MARKET" });
-	if (s.kind == ServerKind::Hub) tabs.push_back({ "shop", "SHOP" });
-	if (s.kind == ServerKind::Darknet) tabs.push_back({ "shop", "BLACK MARKET" });
-	if (s.kind == ServerKind::Clinic) tabs.push_back({ "clinic", "CLINIC" });
-	if (s.kind == ServerKind::RnD) tabs.push_back({ "rnd", "R&D SANDBOX" });
-	if (s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet) tabs.push_back({ "jobs", "JOBS" });
-	if (s.kind == ServerKind::Darknet && m_w.research.stage >= 3) tabs.push_back({ "trace", "TRACE" });
-	tabs.push_back({ "rig", tabs.size() >= 4 ? "RIG" : "YOUR RIG" });
+	if (s.trades) tabs.push_back({ "market", "Market" });
+	if (s.kind == ServerKind::Hub) tabs.push_back({ "shop", "Shop" });
+	if (s.kind == ServerKind::Darknet) tabs.push_back({ "shop", "Black market" });
+	if (s.kind == ServerKind::Clinic) tabs.push_back({ "clinic", "Clinic" });
+	if (s.kind == ServerKind::RnD) tabs.push_back({ "rnd", "R&D Sandbox" });
+	if (s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet) tabs.push_back({ "jobs", "Jobs" });
+	if (s.kind == ServerKind::Darknet && m_w.research.stage >= 3) tabs.push_back({ "trace", "Trace" });
+	tabs.push_back({ "rig", tabs.size() >= 4 ? "Rig" : "Your rig" });
 	if (m_tabServer != me.docked || std::none_of(tabs.begin(), tabs.end(), [&](const auto& t) { return t.first == m_tab; })) {
 		m_tab = tabs.front().first;
 		m_tabServer = me.docked;
@@ -401,12 +565,12 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 	Server& s = m_w.servers[size_t(me.docked)];
 	const float cName = in.x0, cStock = in.x0 + 150.f, cBuy = in.x0 + 198.f, cSell = in.x0 + 240.f, cHold = in.x0 + 282.f,
 				cBtn = in.x0 + 316.f;
-	auto header = [&](float x, const char* t) { p.text({ x, y, x + 60.f, y + 14.f }, t, ui::dim, fx::Align::Left, true); };
-	header(cName, "GOOD");
-	header(cStock, "STOCK");
-	header(cBuy, "BUY");
-	header(cSell, "SELL");
-	header(cHold, "HOLD");
+	auto header = [&](float x, const char* t) { p.text({ x, y, x + 60.f, y + 14.f }, t, ui::label, fx::Align::Left, true); };
+	header(cName, "Good");
+	header(cStock, "Stock");
+	header(cBuy, "Buy");
+	header(cSell, "Sell");
+	header(cHold, "Hold");
 	y += 18.f;
 	std::string why;
 	for (int gi = 0; gi < kGoods; ++gi) {
@@ -496,9 +660,8 @@ void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
 	for (int i = 0; i < int(s.shop.size()); ++i) {
 		const ShopItem& it = s.shop[size_t(i)];
 		if (it.kind != last) {
-			static const char* heads[] = { "CHASSIS  (your old one counts in at 60%)", "ATTACK SUITES", "CORE MODULES", "ZERO-DAY RELICS" };
-			p.text({ in.x0, y, in.x1, y + 16.f }, heads[int(it.kind)], ui::cyan, fx::Align::Left, true);
-			y += 18.f;
+			static const char* heads[] = { "Chassis", "Attack suites", "Core modules", "Zero-day relics" };
+			y = section(p, in, y, heads[int(it.kind)], it.kind == ShopItem::Kind::Chassis ? "your old one counts in at 60%" : "") - 2.f;
 			last = it.kind;
 		}
 		const fx::Box r{ in.x0, y, in.x1, y + 32.f };
@@ -563,9 +726,8 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text(r, buf, wear >= 1.f ? ui::bad : wear > 0.6f ? ui::warn : ui::dim, fx::Align::Right, true);
 	};
 
-	std::snprintf(buf, sizeof buf, "ATTACK SUITES  %d / %d", int(me.mounts.size()), c.mounts);
-	p.text({ in.x0, y, in.x1, y + 16.f }, buf, ui::cyan, fx::Align::Left, true);
-	y += 18.f;
+	std::snprintf(buf, sizeof buf, "%d of %d mounts", int(me.mounts.size()), c.mounts);
+	y = section(p, in, y, "Attack suites", buf) - 2.f;
 	for (int i = 0; i < int(me.mounts.size()); ++i) {
 		const Mount& m = me.mounts[size_t(i)];
 		p.text({ in.x0 + 4.f, y, in.x1 - 170.f, y + 16.f }, std::string(weaponSpec(m.weapon).name) + " " + tierName(m.tier), ui::text, fx::Align::Left, true);
@@ -575,9 +737,8 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		y += 32.f;
 	}
 	y += 6.f;
-	std::snprintf(buf, sizeof buf, "CORE MODULES  %d / %d", int(me.modules.size()), c.slots);
-	p.text({ in.x0, y, in.x1, y + 16.f }, buf, ui::cyan, fx::Align::Left, true);
-	y += 18.f;
+	std::snprintf(buf, sizeof buf, "%d of %d slots", int(me.modules.size()), c.slots);
+	y = section(p, in, y, "Core modules", buf) - 2.f;
 	for (int i = 0; i < int(me.modules.size()); ++i) {
 		const Module& m = me.modules[size_t(i)];
 		p.text({ in.x0 + 4.f, y, in.x1 - 170.f, y + 16.f }, std::string(moduleName(m.kind)) + " " + tierName(m.tier), ui::text, fx::Align::Left, true);
@@ -616,7 +777,7 @@ void Hud::clinicTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text({ in.x0, y, in.x1, y + 16.f }, t, c, fx::Align::Left, true);
 		y += 16.f;
 	};
-	para("PURGE CORRUPTION", ui::cyan);
+	y = section(p, in, y, "Purge corruption") - 4.f;
 	para("Purger hits leave code in the rig. It costs accuracy and evasion.", ui::dim);
 	y += 4.f;
 	std::snprintf(buf, sizeof buf, "Corruption %d%%", int(me.corruption * 100.f + 0.5f));
@@ -628,7 +789,7 @@ void Hud::clinicTab(fx::Painter& p, const fx::Box& in, float y)
 		toast(why, true);
 	y += 34.f;
 
-	para("COMBAT STIM", ui::cyan);
+	y = section(p, in, y, "Combat stim") - 4.f;
 	std::snprintf(buf, sizeof buf, "+15%% damage and +0.5 speed in battles for %d cycles.", kStimCycles);
 	para(buf, ui::dim);
 	y += 4.f;
@@ -639,7 +800,7 @@ void Hud::clinicTab(fx::Painter& p, const fx::Box& in, float y)
 	}
 	y += 34.f;
 
-	para("OS RECOMPILATION", ui::cyan);
+	y = section(p, in, y, "OS recompilation") - 4.f;
 	const Faction to = recompileTarget(m_w, m_w.player);
 	para(std::string("Your core OS runs ") + factionName(me.faction) + ".", ui::dim);
 	para(std::string("This clinic compiles ") + factionName(to) + ". Hubs of your own", ui::dim);
@@ -653,7 +814,7 @@ void Hud::clinicTab(fx::Painter& p, const fx::Box& in, float y)
 
 void Hud::leaderPanel(fx::Painter& p, const fx::Box& b)
 {
-	panel(p, b, "RANGER LEADERBOARD");
+	panel(p, b, "Ranger leaderboard");
 	const fx::Box in = b.inset(10.f);
 	float y = b.y0 + 32.f;
 	int n = 0;
@@ -678,7 +839,7 @@ void Hud::leaderPanel(fx::Painter& p, const fx::Box& b)
 
 void Hud::feedPanel(fx::Painter& p, const fx::Box& b)
 {
-	panel(p, b, "NETFEED");
+	panel(p, b, "NetFeed");
 	const fx::Box in = b.inset(10.f);
 	p.pushClip(in);
 	const float lineH = 16.f;
@@ -694,22 +855,23 @@ void Hud::feedPanel(fx::Painter& p, const fx::Box& b)
 
 void Hud::turnPanel(fx::Painter& p, const fx::Box& b)
 {
-	panel(p, b);
+	panel(p, b, "The war");
 	const fx::Box in = b.inset(12.f);
 	const Agent& me = m_w.me();
-	float y = in.y0;
-	p.text(row(in, y, 16.f), "SWARMS DELETED  " + std::to_string(m_w.swarmsDeleted), ui::dim, fx::Align::Left, true);
-	y += 16.f;
-	p.text(row(in, y, 16.f), "SUBNETS LIBERATED  " + std::to_string(m_w.subnetsLiberated), ui::dim, fx::Align::Left, true);
-	y += 16.f;
+	float y = b.y0 + 30.f;
 	int fallen = 0;
 	for (const Subnet& s : m_w.subnets) fallen += s.quarantined && !s.deep;
-	p.text(row(in, y, 16.f), "SUBNETS QUARANTINED  " + std::to_string(fallen), fallen ? ui::bad : ui::dim, fx::Align::Left, true);
-	y += 16.f;
-	p.text(row(in, y, 16.f), "YOUR KILLS  " + std::to_string(me.kills) + "    LIBERATIONS  " + std::to_string(me.liberations), ui::dim,
-		fx::Align::Left, true);
-	const fx::Box btn{ in.x0, in.y1 - 52.f, in.x1, in.y1 };
-	if (button(p, btn, busy ? "..." : "END TURN   [Space]", !busy, true) && onEndTurn) onEndTurn();
+	auto line = [&](const std::string& label, int value, glm::vec4 c) {
+		p.text(row(in, y, 16.f), label, ui::dim, fx::Align::Left, true);
+		p.text(row(in, y, 16.f), std::to_string(value), c, fx::Align::Right, true);
+		y += 17.f;
+	};
+	line("Subnets quarantined", fallen, fallen ? ui::bad : ui::dim);
+	line("Subnets liberated", m_w.subnetsLiberated, m_w.subnetsLiberated ? ui::good : ui::dim);
+	line("Swarms deleted, all Rangers", m_w.swarmsDeleted, ui::text);
+	line("Your kills and liberations", me.kills + me.liberations, me.kills + me.liberations ? ui::cyan : ui::dim);
+	const fx::Box btn{ in.x0, in.y1 - 46.f, in.x1, in.y1 };
+	if (button(p, btn, busy ? "THE NETWORK MOVES" : "END TURN   Space", !busy, true) && onEndTurn) onEndTurn();
 }
 
 // ---------------------------------------------------------------------------
@@ -779,16 +941,15 @@ void Hud::unitsPanel(fx::Painter& p, const fx::Box& b)
 {
 	Battle& bt = *battle;
 	const Subnet& sn = m_w.subnets[size_t(bt.subnet)];
-	panel(p, b, "BATTLE");
+	panel(p, b, "Battle");
 	const fx::Box in = b.inset(10.f);
 	float y = b.y0 + 30.f;
 	p.text(row(in, y, 22.f), sn.name, sn.deep ? ui::bad : glm::vec4(1.f));
 	y += 22.f;
 	p.text(row(in, y, 16.f), bt.raid ? "Black-hat raid" : "Purger incursion", bt.raid ? ui::warn : ui::bad, fx::Align::Left, true);
 	y += 24.f;
-	auto list = [&](const char* title, bool hostiles) {
-		p.text(row(in, y, 16.f), title, ui::cyan, fx::Align::Left, true);
-		y += 18.f;
+	auto list = [&](const char* title, const char* note, bool hostiles) {
+		y = section(p, in, y, title, note) - 2.f;
 		for (int u = 0; u < int(bt.units.size()); ++u) {
 			const Combatant& c = bt.units[size_t(u)];
 			if (bt.hostile(bt.player, u) != hostiles || (hostiles == false && c.side != BattleSide::Coalition)) continue;
@@ -813,9 +974,9 @@ void Hud::unitsPanel(fx::Painter& p, const fx::Box& b)
 			y += 32.f;
 		}
 	};
-	list("YOUR SIDE", false);
+	list("Your side", "", false);
 	y += 8.f;
-	list("HOSTILES  (click to lock)", true);
+	list("Hostiles", "click to lock", true);
 	// third parties (black-hats while Purgers are here)
 	bool others = false;
 	for (int u = 0; u < int(bt.units.size()); ++u)
@@ -836,7 +997,7 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 {
 	Battle& bt = *battle;
 	Combatant& me = bt.units[size_t(bt.player)];
-	panel(p, b, "YOUR RIG");
+	panel(p, b, "Your rig");
 	const fx::Box in = b.inset(10.f);
 	float y = b.y0 + 32.f;
 	char buf[160];
@@ -853,13 +1014,12 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 	y += 24.f;
 
 	const bool targetOk = me.target >= 0 && bt.units[size_t(me.target)].active();
-	p.text(row(in, y, 16.f), "TARGET", ui::cyan, fx::Align::Left, true);
+	p.text(row(in, y, 16.f), "Target", ui::label, fx::Align::Left, true);
 	p.text({ in.x0 + 60.f, y, in.x1, y + 16.f }, targetOk ? bt.units[size_t(me.target)].name : "nearest in range",
 		targetOk ? glm::vec4(1.f, 0.85f, 0.4f, 1.f) : ui::dim, fx::Align::Left, true);
 	y += 24.f;
 
-	p.text(row(in, y, 16.f), "ATTACK SUITES", ui::cyan, fx::Align::Left, true);
-	y += 20.f;
+	y = section(p, in, y, "Attack suites");
 	for (int m = 0; m < int(me.mounts.size()); ++m) {
 		if (y + 50.f > in.y1) break;
 		Mount& mount = me.mounts[size_t(m)];
@@ -909,7 +1069,7 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 
 void Hud::logPanel(fx::Painter& p, const fx::Box& b)
 {
-	panel(p, b, "COMBAT LOG");
+	panel(p, b, "Combat log");
 	const fx::Box in = b.inset(10.f);
 	p.pushClip(in);
 	const float lineH = 16.f;
@@ -949,7 +1109,7 @@ void Hud::executePanel(fx::Painter& p, const fx::Box& b)
 		if (button(p, btn, busy ? "..." : "BACK TO THE NET  [Space]", !busy, true) && onExecute) onExecute();
 		return;
 	}
-	p.text(row(in, y, 16.f), "ROUND " + std::to_string(bt.round + (busy ? 0 : 1)), ui::cyan, fx::Align::Left, true);
+	p.text(row(in, y, 16.f), "Round " + std::to_string(bt.round + (busy ? 0 : 1)), ui::label, fx::Align::Left, true);
 	y += 18.f;
 	p.text(row(in, y, 16.f), "All units act at once.", ui::dim, fx::Align::Left, true);
 	y += 22.f;

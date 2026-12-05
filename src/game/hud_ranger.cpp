@@ -16,7 +16,7 @@ void Hud::rangerPanel(fx::Painter& p, const fx::Box& area)
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
 	const fx::Box b{ c.x - 320.f, c.y - 250.f, c.x + 320.f, c.y + 250.f };
-	panel(p, b, "RANGER");
+	panel(p, b, "Ranger");
 	const fx::Box in = b.inset(18.f);
 	float y = b.y0 + 38.f;
 	char buf[160];
@@ -40,9 +40,12 @@ void Hud::rangerPanel(fx::Painter& p, const fx::Box& area)
 	p.text(row(in, y, 16.f), sources.empty() ? "No experience yet: fight, trade, take jobs, dive into rifts." : "From " + sources,
 		ui::dim, fx::Align::Left, true);
 	y += 26.f;
-	p.text(row(in, y, 18.f), points > 0 ? "SKILL POINTS TO SPEND: " + std::to_string(points) : "SKILLS  (a point every level)",
-		points > 0 ? ui::warn : ui::cyan, fx::Align::Left, true);
-	y += 26.f;
+	if (points > 0) {
+		p.text(row(in, y, 18.f), count(points, "skill point", "skill points") + " to spend", ui::warn, fx::Align::Left, true);
+		y += 26.f;
+	} else {
+		y = section(p, in, y, "Skills", "a point every level") + 6.f;
+	}
 
 	for (int k = 0; k < kSkills; ++k) {
 		const Skill s = Skill(k);
