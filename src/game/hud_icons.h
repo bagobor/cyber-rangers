@@ -5,6 +5,8 @@
 // out on a 16-unit square around its centre, in one colour, and reads at 14
 // to 20 window units.
 
+#include "sim/world.h"
+
 #include <editor/draw2d.h>
 
 #include <glm/glm.hpp>
@@ -33,6 +35,11 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 
 /// A circle's outline (the painter's own circle is filled).
 void ring(fx::Painter& p, glm::vec2 c, float r, const glm::vec4& color, float width = 1.f);
+
+/// A trade good's picture: its glyph in its own colour on a tinted tile, `size` across.
+void drawGood(fx::Painter& p, Good g, glm::vec2 c, float size, bool dim = false);
+/// The colour a good is drawn in.
+glm::vec4 goodColor(Good g);
 
 /// An icon, then `text` beside it, in small type on a row `h` high from (x, y). Returns the x after it.
 float chip(fx::Painter& p, float x, float y, float h, Icon icon, const std::string& text, const glm::vec4& iconColor,

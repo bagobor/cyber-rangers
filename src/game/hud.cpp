@@ -701,10 +701,10 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 {
 	Agent& me = m_w.me();
 	Server& s = m_w.servers[size_t(me.docked)];
-	const float cName = in.x0, cStock = in.x0 + 150.f, cBuy = in.x0 + 198.f, cSell = in.x0 + 240.f, cHold = in.x0 + 282.f,
-				cBtn = in.x0 + 316.f;
+	const float cName = in.x0 + 32.f, cStock = in.x0 + 182.f, cBuy = in.x0 + 222.f, cSell = in.x0 + 260.f, cHold = in.x0 + 298.f,
+				cBtn = in.x0 + 330.f;
 	auto header = [&](float x, const char* t) { p.text({ x, y, x + 60.f, y + 14.f }, t, ui::label, fx::Align::Left, true); };
-	header(cName, "Good");
+	header(in.x0, "Good");
 	header(cStock, "Stock");
 	header(cBuy, "Buy");
 	header(cSell, "Sell");
@@ -714,23 +714,26 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 	for (int gi = 0; gi < kGoods; ++gi) {
 		const Good g = Good(gi);
 		if (!s.trades || marketPrice(s, g) <= 0) continue;
-		const fx::Box r{ in.x0, y, in.x1, y + 22.f };
+		const float rh = 30.f;
+		const fx::Box r{ in.x0, y, in.x1, y + rh };
 		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
-		p.text({ cName, y, cStock - 4.f, y + 22.f }, goodName(g), goodContraband(g) ? ui::warn : ui::text, fx::Align::Left, true);
-		p.text({ cStock, y, cBuy - 4.f, y + 22.f }, std::to_string(s.stock[size_t(gi)]), ui::dim, fx::Align::Left, true);
-		p.text({ cBuy, y, cSell - 4.f, y + 22.f }, std::to_string(buyPrice(s, g)), ui::text, fx::Align::Left, true);
-		p.text({ cSell, y, cHold - 4.f, y + 22.f }, std::to_string(sellPrice(s, g)), ui::text, fx::Align::Left, true);
-		p.text({ cHold, y, cBtn - 4.f, y + 22.f }, std::to_string(me.cargo[size_t(gi)]), me.cargo[size_t(gi)] ? ui::cyan : ui::dim,
+		drawGood(p, g, { in.x0 + 13.f, y + rh * 0.5f }, 26.f);
+		p.text({ cName, y, cStock - 4.f, y + rh }, goodName(g), goodContraband(g) ? ui::warn : ui::text, fx::Align::Left, true);
+		if (goodContraband(g)) tip({ in.x0, y, cStock - 4.f, y + rh }, "Contraband: only darknet relays and Proxy-Guild hubs trade it");
+		p.text({ cStock, y, cBuy - 4.f, y + rh }, std::to_string(s.stock[size_t(gi)]), ui::dim, fx::Align::Left, true);
+		p.text({ cBuy, y, cSell - 4.f, y + rh }, std::to_string(buyPrice(s, g)), ui::text, fx::Align::Left, true);
+		p.text({ cSell, y, cHold - 4.f, y + rh }, std::to_string(sellPrice(s, g)), ui::text, fx::Align::Left, true);
+		p.text({ cHold, y, cBtn - 4.f, y + rh }, std::to_string(me.cargo[size_t(gi)]), me.cargo[size_t(gi)] ? ui::cyan : ui::dim,
 			fx::Align::Left, true);
-		const float bw = 30.f;
-		if (button(p, { cBtn, y + 2.f, cBtn + bw, y + 20.f }, "+1", !busy) && !buy(m_w, m_w.player, g, 1, &why)) toast(why, true);
-		if (button(p, { cBtn + bw + 3.f, y + 2.f, cBtn + 2.f * bw + 3.f, y + 20.f }, "+10", !busy) && !buy(m_w, m_w.player, g, 10, &why))
+		const float bw = 28.f, by0 = y + 5.f, by1 = y + rh - 5.f;
+		if (button(p, { cBtn, by0, cBtn + bw, by1 }, "+1", !busy) && !buy(m_w, m_w.player, g, 1, &why)) toast(why, true);
+		if (button(p, { cBtn + bw + 3.f, by0, cBtn + 2.f * bw + 3.f, by1 }, "+10", !busy) && !buy(m_w, m_w.player, g, 10, &why))
 			toast(why, true);
-		if (button(p, { cBtn + 2.f * (bw + 3.f), y + 2.f, cBtn + 3.f * bw + 6.f, y + 20.f }, "-1", !busy && me.cargo[size_t(gi)] > 0))
+		if (button(p, { cBtn + 2.f * (bw + 3.f), by0, cBtn + 3.f * bw + 6.f, by1 }, "-1", !busy && me.cargo[size_t(gi)] > 0))
 			sell(m_w, m_w.player, g, 1);
-		if (button(p, { cBtn + 3.f * (bw + 3.f), y + 2.f, in.x1, y + 20.f }, "all", !busy && me.cargo[size_t(gi)] > 0))
+		if (button(p, { cBtn + 3.f * (bw + 3.f), by0, in.x1, by1 }, "all", !busy && me.cargo[size_t(gi)] > 0))
 			sell(m_w, m_w.player, g, me.cargo[size_t(gi)]);
-		y += 24.f;
+		y += rh + 3.f;
 	}
 	y += 10.f;
 	if (me.tradeProfit != 0)
@@ -906,6 +909,28 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		!patch(m_w, m_w.player, &why))
 		toast(why, true);
 	y += 34.f;
+
+	// what the hold carries: each good's picture and how many
+	std::snprintf(buf, sizeof buf, "%d of %d", me.cargoUsed(), me.capacity);
+	y = section(p, in, y, "Cargo", buf);
+	{
+		float x = in.x0;
+		bool any = false;
+		for (int gi = 0; gi < kGoods; ++gi) {
+			const int n = me.cargo[size_t(gi)];
+			if (n <= 0) continue;
+			any = true;
+			const std::string t = std::to_string(n);
+			const float w = 30.f + p.textWidth(t, true) + 14.f;
+			if (x + w > in.x1) break;
+			drawGood(p, Good(gi), { x + 13.f, y + 13.f }, 26.f);
+			p.text({ x + 30.f, y, x + w, y + 26.f }, t, ui::text, fx::Align::Left, true);
+			tip({ x, y, x + w, y + 26.f }, std::string(goodName(Good(gi))) + ": " + t);
+			x += w;
+		}
+		if (!any) p.text({ in.x0, y, in.x1, y + 26.f }, "The hold is empty. Buy goods at a hub's market.", ui::dim, fx::Align::Left, true);
+	}
+	y += 36.f;
 
 	auto sellButton = [&](ShopItem::Kind kind, int index, bool allowed) {
 		const int value = sellValue(me, kind, index);

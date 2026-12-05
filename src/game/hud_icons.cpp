@@ -346,6 +346,121 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 	}
 }
 
+glm::vec4 goodColor(Good g)
+{
+	switch (g) {
+	case Good::Bandwidth: return { 0.35f, 0.85f, 1.f, 1.f };
+	case Good::MedAlgos: return { 0.4f, 1.f, 0.6f, 1.f };
+	case Good::Blueprints: return { 0.45f, 0.62f, 1.f, 1.f };
+	case Good::LuxurySims: return { 1.f, 0.52f, 0.85f, 1.f };
+	case Good::Compute: return { 1.f, 0.66f, 0.3f, 1.f };
+	case Good::Firmware: return { 0.76f, 0.82f, 0.9f, 1.f };
+	case Good::ZeroDays: return { 1.f, 0.35f, 0.3f, 1.f };
+	case Good::NeuralStims: return { 0.78f, 0.5f, 1.f, 1.f };
+	}
+	return { 1.f, 1.f, 1.f, 1.f };
+}
+
+void drawGood(fx::Painter& p, Good g, glm::vec2 c, float size, bool dim)
+{
+	glm::vec4 col = goodColor(g);
+	if (dim) col = glm::mix(col, glm::vec4(0.4f, 0.48f, 0.55f, 1.f), 0.6f);
+	const float h = size * 0.5f;
+	p.roundRect({ c.x - h, c.y - h, c.x + h, c.y + h }, glm::vec4(glm::vec3(col) * 0.16f, 0.95f), size * 0.18f,
+		glm::vec4(glm::vec3(col) * 0.7f, 0.9f), 1.f);
+
+	// the glyph, on the usual 16-unit square, a little inside the tile
+	const float u = size * 0.68f / 16.f;
+	const float w = std::max(1.2f, size / 14.f);
+	auto P = [&](float x, float y) { return c + u * glm::vec2(x, y); };
+	auto L = [&](float x0, float y0, float x1, float y1) { p.line(P(x0, y0), P(x1, y1), col, w); };
+	auto PL = [&](std::initializer_list<glm::vec2> pts) {
+		std::vector<glm::vec2> v;
+		for (glm::vec2 q : pts) v.push_back(P(q.x, q.y));
+		p.polyline(v, col, w);
+	};
+	auto D = [&](float x, float y, float r) { p.circle(P(x, y), r * u, col); };
+	switch (g) {
+	case Good::Bandwidth:	// a signal
+		for (float r : { 3.f, 6.2f, 9.4f }) p.polyline(arc(P(0, 5.5f), r * u, -kPi * 0.78f, -kPi * 0.22f, 12), col, w);
+		D(0, 5.5f, 1.7f);
+		break;
+	case Good::MedAlgos:	// a double helix
+	{
+		std::vector<glm::vec2> a, b;
+		for (int k = 0; k <= 16; ++k) {
+			const float y = -7.f + 14.f * float(k) / 16.f;
+			const float x = 4.2f * std::sin(y * 0.5f);
+			a.push_back(P(x, y));
+			b.push_back(P(-x, y));
+		}
+		p.polyline(a, col, w);
+		p.polyline(b, col, w);
+		for (float y : { -5.6f, -1.8f, 1.8f, 5.6f }) {
+			const float x = 4.2f * std::sin(y * 0.5f);
+			p.line(P(x, y), P(-x, y), glm::vec4(glm::vec3(col), 0.6f), w);
+		}
+		break;
+	}
+	case Good::Blueprints:	// a drawing on a grid
+		PL({ { -7, -6 }, { 7, -6 }, { 7, 6 }, { -7, 6 }, { -7, -6 } });
+		for (float t : { -2.3f, 2.3f }) {
+			p.line(P(t, -6), P(t, 6), glm::vec4(glm::vec3(col), 0.35f), 1.f);
+			p.line(P(-7, t), P(7, t), glm::vec4(glm::vec3(col), 0.35f), 1.f);
+		}
+		PL({ { -4.5f, 3.5f }, { -4.5f, -1 }, { 0, -3.5f }, { 4.5f, -3.5f } });
+		ring(p, P(2.5f, 1.5f), 2.f * u, col, w);
+		break;
+	case Good::LuxurySims:	// a sim headset
+		PL({ { -7.5f, -3.5f }, { 7.5f, -3.5f }, { 7.5f, 3.5f }, { 2, 3.5f }, { 0, 1.5f }, { -2, 3.5f }, { -7.5f, 3.5f }, { -7.5f, -3.5f } });
+		D(-3.8f, 0, 1.9f);
+		D(3.8f, 0, 1.9f);
+		L(-5, -6.5f, 5, -6.5f);
+		L(-5, -6.5f, -6.5f, -3.5f);
+		L(5, -6.5f, 6.5f, -3.5f);
+		break;
+	case Good::Compute:	// a rack of servers
+		for (float y : { -7.f, -1.75f, 3.5f }) {
+			PL({ { -6.5f, y }, { 6.5f, y }, { 6.5f, y + 3.5f }, { -6.5f, y + 3.5f }, { -6.5f, y } });
+			D(3.8f, y + 1.75f, 0.9f);
+			L(-4.5f, y + 1.75f, 0.5f, y + 1.75f);
+		}
+		break;
+	case Good::Firmware:	// a ROM chip
+		PL({ { -4.5f, -7 }, { -1.5f, -7 } });
+		p.polyline(arc(P(0, -7), 1.5f * u, 0.f, kPi, 8), col, w);
+		PL({ { 1.5f, -7 }, { 4.5f, -7 }, { 4.5f, 7 }, { -4.5f, 7 }, { -4.5f, -7 } });
+		for (float y : { -4.2f, -1.4f, 1.4f, 4.2f }) {
+			L(-7.5f, y, -4.5f, y);
+			L(4.5f, y, 7.5f, y);
+		}
+		break;
+	case Good::ZeroDays:	// a bug
+		D(0, 1.8f, 3.9f);
+		D(0, -3.8f, 2.3f);
+		for (float y : { -0.5f, 2.f, 4.5f }) {
+			L(-3.5f, y, -7, y - 1.5f);
+			L(3.5f, y, 7, y - 1.5f);
+		}
+		L(-1, -5.5f, -3.5f, -8);
+		L(1, -5.5f, 3.5f, -8);
+		break;
+	case Good::NeuralStims:	// a neuron
+		D(0, 0, 2.6f);
+		for (int k = 0; k < 5; ++k) {
+			const float a = -kPi * 0.5f + 2.f * kPi / 5.f * float(k);
+			const glm::vec2 d{ std::cos(a), std::sin(a) };
+			const glm::vec2 e = P(0, 0) + d * (6.f * u);
+			p.line(P(0, 0) + d * (2.f * u), e, col, w);
+			for (float s : { -0.6f, 0.6f }) {
+				const glm::vec2 f{ std::cos(a + s), std::sin(a + s) };
+				p.line(e, e + f * (2.4f * u), col, w);
+			}
+		}
+		break;
+	}
+}
+
 float chipWidth(fx::Painter& p, float h, const std::string& text)
 {
 	const float icon = std::min(h, 16.f);
