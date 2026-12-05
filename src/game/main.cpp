@@ -35,14 +35,18 @@ void usage()
 		"                       plot X Y (battle units) | target UNIT |\n"
 		"                       tab market|shop|jobs|rig|clinic | dock SERVER (debug) |\n"
 		"                       credits N (debug) | accept N (job N on the board) |\n"
-		"                       choose N (console choice N)\n"
+		"                       choose N (console choice N) | dive | rift [TIER] (debug:\n"
+		"                       open one here and dive) | hold KEY | release KEY |\n"
+		"                       aim X Y (rift units) | fire on|off | autopilot\n"
 		"  --headless           no window: draw offscreen\n"
 		"  --scale F            headless pixels per window unit (default 1)\n"
 		"\n"
 		"in the game: click a subnet to select it, right-click a linked one to plot a\n"
 		"jump, Space ends the turn, WASD or arrows pan, wheel zooms, F frames the map\n"
 		"in a battle: click the arena to plot a move, click a hostile to lock it,\n"
-		"A plots for you, Space executes the round\n";
+		"A plots for you, Space executes the round\n"
+		"in a Zero-Day Rift: WASD moves, the mouse aims, left button fires, right button\n"
+		"or Space drops logic-bombs, P hands over to the autopilot, Esc jacks out\n";
 }
 
 } // namespace

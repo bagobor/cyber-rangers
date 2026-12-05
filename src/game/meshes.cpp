@@ -236,6 +236,36 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 		t.spikes(0.06f, 0.f);
 		swarm = { b.model("swarm", glm::vec4(0.12f, 0.03f, 0.04f, 1.f)), t.model("swarm_trim", glm::vec4(1.f)) };
 	}
+	// rift daemons
+	{
+		Builder b, t;
+		b.octahedron(0.1f, 0.07f);
+		t.ring(4, 0.11f, 0.14f, -0.01f, 0.01f, kPi / 4.f);
+		riftDrone = { b.model("rift_drone", glm::vec4(0.16f, 0.04f, 0.08f, 1.f)), t.model("rift_drone_trim", glm::vec4(1.f)) };
+	}
+	{
+		Builder b, t;
+		b.prism(6, 0.12f, 0.1f, -0.04f, 0.04f);
+		b.box({ 0.f, 0.02f, -0.02f }, { 0.17f, 0.06f, 0.02f });	// barrel along +X
+		t.ring(6, 0.12f, 0.14f, 0.03f, 0.045f);
+		t.box({ 0.15f, 0.025f, -0.025f }, { 0.18f, 0.055f, 0.025f });
+		riftTurret = { b.model("rift_turret", glm::vec4(0.2f, 0.12f, 0.06f, 1.f)), t.model("rift_turret_trim", glm::vec4(1.f)) };
+	}
+	{
+		Builder b, t;
+		b.octahedron(0.08f, 0.12f);
+		t.ring(3, 0.11f, 0.13f, -0.01f, 0.01f);
+		t.ring(3, 0.11f, 0.13f, -0.01f, 0.01f, kPi / 3.f);
+		riftSentinel = { b.model("rift_sentinel", glm::vec4(0.14f, 0.05f, 0.14f, 1.f)), t.model("rift_sentinel_trim", glm::vec4(1.f)) };
+	}
+	{
+		Builder b, t;
+		b.spikes(0.09f, 0.05f);
+		b.prism(8, 0.12f, 0.1f, -0.03f, 0.02f);
+		t.ring(16, 0.12f, 0.135f, 0.0f, 0.03f);
+		t.ring(16, 0.15f, 0.16f, -0.02f, 0.0f);
+		riftWarden = { b.model("rift_warden", glm::vec4(0.1f, 0.03f, 0.04f, 1.f)), t.model("rift_warden_trim", glm::vec4(1.f)) };
+	}
 	{
 		Builder t;
 		t.ring(32, 0.78f, 0.84f, 0.f, 0.02f);
@@ -275,6 +305,10 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 	replace(rig, "rig");
 	replace(pirate, "pirate");
 	replace(swarm, "swarm");
+	replace(riftDrone, "rift_drone");
+	replace(riftTurret, "rift_turret");
+	replace(riftSentinel, "rift_sentinel");
+	replace(riftWarden, "rift_warden");
 }
 
 } // namespace cr

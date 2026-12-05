@@ -26,6 +26,8 @@ struct Meshes {
 	Shape rig;			///< player and Ranger rigs, nose along +X
 	Shape pirate;
 	Shape swarm;
+	/// Rogue daemons in a Zero-Day Rift, about 0.12 across their middle
+	Shape riftDrone, riftTurret, riftSentinel, riftWarden;
 	Shape ring;			///< selection ring (trim only)
 	Shape ground;		///< the dark floor under the map
 

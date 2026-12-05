@@ -2,7 +2,8 @@
 
 // The HUD over the map: top bar, the selected subnet, the market while
 // docked, the Ranger leaderboard, the NetFeed and the End turn button; the
-// job board and the console of a text quest (hud_jobs.cpp).
+// job board and the console of a text quest (hud_jobs.cpp); inside a
+// Zero-Day Rift, its own small HUD (hud_rift.cpp).
 // During a battle: the units, the player's rig and its mounts, the combat
 // log and the Execute button.
 // Immediate mode: draw() lays out, paints and acts on the mouse in one go,
@@ -10,6 +11,7 @@
 
 #include "game/battle_view.h"
 #include "game/map_view.h"
+#include "game/rift_view.h"
 #include "sim/quest.h"
 #include "sim/world.h"
 
@@ -40,12 +42,20 @@ public:
 	std::function<void()> onAutopilot;		///< battle: let the AI plot the player's round
 	std::function<void(int contract)> onStartQuest;	///< opens the console for a quest contract
 	std::function<void()> onCloseQuest;		///< settles the quest and closes the console
+	std::function<void()> onDive;			///< dives into the rift in the player's subnet
+	std::function<void()> onLeaveRift;		///< jacks out of a running rift, or closes a finished one
 
 	/// Set while a battle is on screen.
 	Battle* battle = nullptr;
 	const BattleView* battleView = nullptr;
 	/// Set while the console of a text quest is open: it takes the mouse.
 	QuestRun* quest = nullptr;
+	/// Set while the player is inside a Zero-Day Rift.
+	RiftRun* rift = nullptr;
+	const RiftView* riftView = nullptr;
+	bool riftAutopilot = false;
+	/// The NetFeed line finishRift wrote: what the cache held.
+	std::string riftSummary;
 
 	int selected = -1;
 	bool busy = false;	///< a turn is animating: no orders
@@ -92,6 +102,10 @@ private:
 	void logPanel(fx::Painter& p, const fx::Box& b);
 	void executePanel(fx::Painter& p, const fx::Box& b);
 	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
+
+	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
+	/// The rift in the selected subnet, in the subnet panel; returns the y below it.
+	float riftBox(fx::Painter& p, const fx::Box& in, float y);
 
 	World& m_w;
 	MapView& m_map;

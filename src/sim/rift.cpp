@@ -1,0 +1,651 @@
+#include "sim/rift.h"
+#include "sim/fitting.h"
+#include "sim/internal.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace cr {
+
+namespace {
+
+constexpr float kShipRadius = 0.6f;
+
+float len(glm::vec2 v) { return std::sqrt(v.x * v.x + v.y * v.y); }
+glm::vec2 norm(glm::vec2 v)
+{
+	const float l = len(v);
+	return l > 1e-5f ? v / l : glm::vec2(0.f);
+}
+glm::vec2 rotate(glm::vec2 v, float a) { return { v.x * std::cos(a) - v.y * std::sin(a), v.x * std::sin(a) + v.y * std::cos(a) }; }
+
+/// Tougher daemons in deeper rifts.
+float hpScale(int tier) { return 1.f + 0.4f * float(tier - 1); }
+float hitScale(int tier) { return 1.f + 0.3f * float(tier - 1); }
+
+void addEnemy(RiftRun& r, RiftFoe kind, glm::vec2 pos, float spawnIn)
+{
+	RiftEnemy e;
+	e.kind = kind;
+	e.pos = pos;
+	e.id = r.nextId++;
+	e.spawnIn = spawnIn;
+	e.phase = r.rng.range(0.f, 6.28f);
+	const float s = hpScale(r.tier);
+	switch (kind) {
+	case RiftFoe::Drone: e.maxHp = 16.f * s; e.radius = 0.55f; e.cooldown = 0.f; break;
+	case RiftFoe::Turret:
+		e.maxHp = 40.f * s;
+		e.radius = 0.9f;
+		e.cooldown = r.rng.range(0.6f, 1.6f);
+		e.vel = norm(glm::vec2(r.rng.range(-1.f, 1.f), r.rng.range(-1.f, 1.f))) * 0.8f;
+		break;
+	case RiftFoe::Sentinel: e.maxHp = 100.f * s; e.radius = 1.2f; e.cooldown = r.rng.range(1.f, 2.f); break;
+	case RiftFoe::Warden: e.maxHp = 450.f * s; e.radius = 2.f; e.cooldown = 2.f; break;
+	}
+	e.hp = e.maxHp;
+	r.enemies.push_back(e);
+}
+
+/// Somewhere inside the arena, away from the rig.
+glm::vec2 spawnPoint(RiftRun& r)
+{
+	glm::vec2 best{ 0.f };
+	float bestD = -1.f;
+	for (int i = 0; i < 12; ++i) {
+		const glm::vec2 p{ r.rng.range(-r.half.x + 1.5f, r.half.x - 1.5f), r.rng.range(-r.half.y + 1.5f, r.half.y - 1.5f) };
+		const float d = len(p - r.pos);
+		if (d > 10.f) return p;
+		if (d > bestD) { bestD = d; best = p; }
+	}
+	return best;
+}
+
+void startWave(RiftRun& r)
+{
+	++r.wave;
+	r.waveAt = r.time;
+	const int t = r.tier;
+	int drones = 0, turrets = 0, sentinels = 0, wardens = 0;
+	if (r.wave == 1) { drones = 5 + t; turrets = 2; }
+	else if (r.wave == 2) { drones = 4 + t; turrets = 2; sentinels = 1; }
+	else if (r.wave == 3) { drones = 5 + t; turrets = 1 + (t >= 2); sentinels = 1; }
+	else { drones = 2 + t; turrets = t - 1; wardens = 1; }
+	float delay = 0.9f;
+	auto spawn = [&](RiftFoe kind, int n) {
+		for (int i = 0; i < n; ++i) {
+			addEnemy(r, kind, spawnPoint(r), delay);
+			delay += 0.12f;
+		}
+	};
+	spawn(RiftFoe::Warden, wardens);
+	spawn(RiftFoe::Sentinel, sentinels);
+	spawn(RiftFoe::Turret, turrets);
+	spawn(RiftFoe::Drone, drones);
+	r.events.push_back({ RiftEvent::Type::Wave, glm::vec2(0.f) });
+}
+
+void fireHostile(RiftRun& r, glm::vec2 from, glm::vec2 dir, float speed, float damage)
+{
+	RiftBullet b;
+	b.pos = from;
+	b.vel = norm(dir) * speed;
+	b.damage = damage * hitScale(r.tier);
+	b.life = 4.f;
+	b.radius = 0.28f;
+	b.hostile = true;
+	r.bullets.push_back(b);
+}
+
+void hurtRig(RiftRun& r, float damage)
+{
+	if (r.invulnerable > 0.f || r.over()) return;
+	const float onWall = std::min(r.firewall, damage);
+	r.firewall -= onWall;
+	r.hull -= damage - onWall;
+	r.sinceHit = 0.f;
+	r.invulnerable = 0.15f;
+	r.events.push_back({ RiftEvent::Type::PlayerHit, r.pos });
+	if (r.hull <= 0.f) {
+		r.hull = 0.f;
+		r.outcome = RiftOutcome::Crashed;
+	}
+}
+
+int shardValue(const RiftRun& r, RiftFoe f)
+{
+	switch (f) {
+	case RiftFoe::Drone: return 8 * r.tier;
+	case RiftFoe::Turret: return 20 * r.tier;
+	case RiftFoe::Sentinel: return 50 * r.tier;
+	case RiftFoe::Warden: return 250 * r.tier;
+	}
+	return 0;
+}
+
+void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true)
+{
+	if (!e.active()) return;
+	e.hp -= damage;
+	e.flash = 0.1f;
+	r.events.push_back({ RiftEvent::Type::Hit, e.pos, e.kind });
+	if (e.hp > 0.f) return;
+	e.alive = false;
+	++r.kills;
+	r.events.push_back({ RiftEvent::Type::Kill, e.pos, e.kind });
+	if (drops) r.shards.push_back({ e.pos, shardValue(r, e.kind), 10.f });
+}
+
+RiftEnemy* enemyById(RiftRun& r, int id)
+{
+	for (RiftEnemy& e : r.enemies)
+		if (e.id == id && e.active()) return &e;
+	return nullptr;
+}
+
+/// The active enemy nearest to a point, or null.
+const RiftEnemy* nearest(const RiftRun& r, glm::vec2 p)
+{
+	const RiftEnemy* best = nullptr;
+	float bestD = 1e9f;
+	for (const RiftEnemy& e : r.enemies) {
+		if (!e.active()) continue;
+		const float d = len(e.pos - p);
+		if (d < bestD) { bestD = d; best = &e; }
+	}
+	return best;
+}
+
+void fireGuns(RiftRun& r, const RiftInput& in)
+{
+	const glm::vec2 dir = norm(in.aim - r.pos);
+	if (len(dir) > 0.f) r.facing = dir;
+	for (RiftGun& g : r.guns) {
+		if (g.cooldown > 0.f) continue;
+		const Mount m{ g.weapon, g.tier };
+		const float dmg = float(weaponDamage(m)) * r.damageMul;
+		switch (g.weapon) {
+		case Weapon::Icebreaker: {
+			if (!in.fire) break;
+			RiftBullet b;
+			b.pos = r.pos + r.facing * 0.7f;
+			b.vel = r.facing * 38.f;
+			b.damage = dmg * 0.6f;
+			b.life = 0.75f;
+			b.radius = 0.25f;
+			b.weapon = g.weapon;
+			r.bullets.push_back(b);
+			g.cooldown = 0.18f;
+			++g.shots;
+			break;
+		}
+		case Weapon::FragPacket: {
+			if (!in.fire) break;
+			for (int k = 0; k < 6; ++k) {
+				RiftBullet b;
+				b.pos = r.pos + r.facing * 0.6f;
+				b.vel = rotate(r.facing, -0.35f + 0.14f * float(k)) * 26.f;
+				b.damage = dmg * 0.45f;
+				b.life = 0.32f;
+				b.radius = 0.3f;
+				b.weapon = g.weapon;
+				r.bullets.push_back(b);
+			}
+			g.cooldown = 0.7f;
+			++g.shots;
+			break;
+		}
+		case Weapon::LogicBomb: {
+			if (!in.bomb) break;
+			const RiftEnemy* t = nearest(r, in.aim);
+			RiftBullet b;
+			b.pos = r.pos + r.facing * 0.6f;
+			b.vel = r.facing * 10.f;
+			b.damage = dmg * 1.6f;
+			b.life = 3.f;
+			b.radius = 0.35f;
+			b.splash = 3.f;
+			b.homing = true;
+			b.target = t ? t->id : -1;
+			b.weapon = g.weapon;
+			r.bullets.push_back(b);
+			r.events.push_back({ RiftEvent::Type::Bomb, b.pos });
+			g.cooldown = 2.2f;
+			++g.shots;
+			break;
+		}
+		case Weapon::PurgeSpike: break;
+		}
+	}
+}
+
+void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
+{
+	const glm::vec2 toRig = r.pos - e.pos;
+	const float d = len(toRig);
+	const glm::vec2 dir = norm(toRig);
+	e.phase += dt;
+	e.cooldown -= dt;
+	switch (e.kind) {
+	case RiftFoe::Drone: {
+		const float speed = 7.f + 0.8f * float(r.tier);
+		const glm::vec2 wobble = rotate(dir, std::sin(e.phase * 3.f) * 0.6f);
+		e.vel = glm::mix(e.vel, wobble * speed, std::min(1.f, dt * 3.f));
+		break;
+	}
+	case RiftFoe::Turret:
+		if (e.cooldown <= 0.f) {
+			fireHostile(r, e.pos + dir * e.radius, toRig + r.vel * (d / 15.f) * 0.5f, 15.f, 10.f);
+			e.cooldown = 1.1f;
+		}
+		break;
+	case RiftFoe::Sentinel: {
+		// circle the rig at a distance
+		const glm::vec2 tangent{ -dir.y, dir.x };
+		const float radial = (d - 9.f) * 0.8f;
+		e.vel = glm::mix(e.vel, tangent * 4.f + dir * radial, std::min(1.f, dt * 2.f));
+		if (e.cooldown <= 0.f) {
+			const int side = r.tier >= 2 ? 2 : 1;
+			for (int k = -side; k <= side; ++k) fireHostile(r, e.pos + dir * e.radius, rotate(toRig, 0.22f * float(k)), 13.f, 9.f);
+			e.cooldown = 1.6f;
+		}
+		break;
+	}
+	case RiftFoe::Warden: {
+		e.vel = glm::mix(e.vel, norm(-e.pos * 0.3f + toRig * 0.1f) * 1.5f, std::min(1.f, dt));
+		const bool angry = e.hp < e.maxHp * 0.5f;
+		if (e.cooldown <= 0.f) {
+			const int n = r.tier >= 3 ? 12 : 14;
+			for (int k = 0; k < n; ++k) {
+				const float a = e.phase * 0.7f + 6.2832f * float(k) / float(n);
+				fireHostile(r, e.pos, { std::cos(a), std::sin(a) }, 10.f, 10.f);
+			}
+			e.cooldown = angry ? 1.1f : 1.6f;
+		}
+		// it calls drones in now and then
+		if (std::fmod(e.phase, 5.f) < dt) {
+			addEnemy(r, RiftFoe::Drone, e.pos + glm::vec2(2.5f, 0.f), 0.6f);
+			addEnemy(r, RiftFoe::Drone, e.pos - glm::vec2(2.5f, 0.f), 0.6f);
+		}
+		break;
+	}
+	}
+	e.pos += e.vel * dt;
+	const glm::vec2 lim = r.half - glm::vec2(e.radius);
+	if (std::abs(e.pos.x) > lim.x) { e.pos.x = std::clamp(e.pos.x, -lim.x, lim.x); e.vel.x = -e.vel.x; }
+	if (std::abs(e.pos.y) > lim.y) { e.pos.y = std::clamp(e.pos.y, -lim.y, lim.y); e.vel.y = -e.vel.y; }
+}
+
+} // namespace
+
+const char* foeName(RiftFoe f)
+{
+	switch (f) {
+	case RiftFoe::Drone: return "drone";
+	case RiftFoe::Turret: return "turret";
+	case RiftFoe::Sentinel: return "sentinel";
+	case RiftFoe::Warden: return "Warden";
+	}
+	return "?";
+}
+
+int riftIn(const World& w, int subnet)
+{
+	for (int i = 0; i < int(w.rifts.size()); ++i)
+		if (w.rifts[size_t(i)].subnet == subnet) return i;
+	return -1;
+}
+
+int openRift(World& w, int subnet, int tier, int cycles)
+{
+	const int existing = riftIn(w, subnet);
+	if (existing >= 0) return existing;
+	w.rifts.push_back({ subnet, std::clamp(tier, 1, 3), cycles });
+	return int(w.rifts.size()) - 1;
+}
+
+bool canDive(const World& w, std::string* why)
+{
+	auto no = [&](const char* m) {
+		if (why) *why = m;
+		return false;
+	};
+	const Agent& me = w.me();
+	if (!me.alive) return no("rig offline");
+	if (me.travelling()) return no("in transit");
+	if (me.downTurns > 0) return no("rig still patching up");
+	if (w.pendingBattle >= 0) return no("hostiles first");
+	if (riftIn(w, me.subnet) < 0) return no("no rift here");
+	return true;
+}
+
+RiftRun startRift(World& w)
+{
+	Agent& me = w.me();
+	const int index = riftIn(w, me.subnet);
+	RiftRun r;
+	r.subnet = me.subnet;
+	r.tier = index >= 0 ? w.rifts[size_t(index)].tier : 1;
+	if (index >= 0) w.rifts.erase(w.rifts.begin() + index);
+	me.docked = -1;
+	r.rng = Rng(w.rng.next());
+	r.waves = r.tier >= 2 ? 4 : 3;
+	r.collapseAt = 50.f + 20.f * float(r.tier);
+	r.hull = float(me.hull);
+	r.maxHull = float(me.maxHull);
+	r.maxFirewall = r.firewall = float(me.maxFirewall);
+	r.speed = 10.f + 1.2f * me.speed;
+	const RigBonus bonus = rigBonus(me);
+	r.damageMul = bonus.damage;
+	r.patchRate = 0.25f * float(bonus.patchPerRound);
+	r.magnet = 4.f + 2.f * moduleStrength(me, ModuleKind::DataSiphon);
+	for (int i = 0; i < int(me.mounts.size()); ++i) {
+		const Mount& m = me.mounts[size_t(i)];
+		if (!m.armed || m.broken()) continue;
+		r.guns.push_back({ m.weapon, m.tier, i, 0.f, 0 });
+	}
+	return r;
+}
+
+void riftStep(RiftRun& r, const RiftInput& in)
+{
+	if (r.over()) return;
+	const float dt = kRiftStep;
+	r.time += dt;
+	r.sinceHit += dt;
+	r.invulnerable = std::max(0.f, r.invulnerable - dt);
+
+	// the rig
+	glm::vec2 move = in.move;
+	if (len(move) > 1.f) move = norm(move);
+	r.vel = glm::mix(r.vel, move * r.speed, 1.f - std::exp(-12.f * dt));
+	r.pos += r.vel * dt;
+	r.pos = glm::clamp(r.pos, -r.half + glm::vec2(kShipRadius), r.half - glm::vec2(kShipRadius));
+	r.hull = std::min(r.maxHull, r.hull + r.patchRate * dt);
+	if (r.sinceHit > 2.f) r.firewall = std::min(r.maxFirewall, r.firewall + r.maxFirewall * 0.15f * dt);
+	for (RiftGun& g : r.guns) g.cooldown -= dt;
+	fireGuns(r, in);
+
+	// waves
+	const bool clear = std::none_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; });
+	if (clear && !r.exitOpen) {
+		if (r.wave >= r.waves) {
+			r.exitOpen = true;
+			r.events.push_back({ RiftEvent::Type::ExitOpen, glm::vec2(0.f) });
+		} else if ((r.waveDelay -= dt) <= 0.f) {
+			r.enemies.clear();
+			startWave(r);
+			r.waveDelay = 2.f;
+		}
+	}
+
+	// daemons
+	const size_t count = r.enemies.size();	// the Warden may add drones
+	for (size_t i = 0; i < count; ++i) {
+		RiftEnemy& e = r.enemies[i];
+		if (!e.alive) continue;
+		e.flash = std::max(0.f, e.flash - dt);
+		if (e.spawnIn > 0.f) {
+			e.spawnIn -= dt;
+			continue;
+		}
+		thinkEnemy(r, r.enemies[i], dt);
+		RiftEnemy& me = r.enemies[i];
+		const float d = len(me.pos - r.pos);
+		if (d < me.radius + kShipRadius) {
+			if (me.kind == RiftFoe::Drone) {
+				hurtRig(r, 8.f * hitScale(r.tier));
+				me.hp = 0.f;
+				hurtEnemy(r, me, 1.f, false);
+			} else {
+				hurtRig(r, 6.f * hitScale(r.tier));
+				r.pos += norm(r.pos - me.pos) * (me.radius + kShipRadius - d);
+			}
+		}
+	}
+
+	// shots
+	for (RiftBullet& b : r.bullets) {
+		if (b.life <= 0.f) continue;
+		b.life -= dt;
+		if (b.homing) {
+			const RiftEnemy* t = enemyById(r, b.target);
+			if (!t) {
+				t = nearest(r, b.pos);
+				b.target = t ? t->id : -1;
+			}
+			const glm::vec2 want = t ? norm(t->pos - b.pos) * 20.f : b.vel;
+			b.vel = glm::mix(b.vel, want, std::min(1.f, dt * 4.f));
+		}
+		b.pos += b.vel * dt;
+		if (std::abs(b.pos.x) > r.half.x + 1.f || std::abs(b.pos.y) > r.half.y + 1.f) {
+			b.life = 0.f;
+			continue;
+		}
+		if (b.hostile) {
+			if (len(b.pos - r.pos) < b.radius + kShipRadius) {
+				hurtRig(r, b.damage);
+				b.life = 0.f;
+			}
+			continue;
+		}
+		for (RiftEnemy& e : r.enemies) {
+			if (!e.active() || len(e.pos - b.pos) > e.radius + b.radius) continue;
+			if (b.splash > 0.f) {
+				for (RiftEnemy& o : r.enemies)
+					if (o.active() && len(o.pos - b.pos) < b.splash + o.radius) hurtEnemy(r, o, b.damage);
+			} else {
+				hurtEnemy(r, e, b.damage);
+			}
+			b.life = 0.f;
+			break;
+		}
+	}
+	r.bullets.erase(std::remove_if(r.bullets.begin(), r.bullets.end(), [](const RiftBullet& b) { return b.life <= 0.f; }), r.bullets.end());
+
+	// shards fly to the rig
+	for (RiftShard& s : r.shards) {
+		s.life -= dt;
+		const glm::vec2 to = r.pos - s.pos;
+		const float d = len(to);
+		if (d < r.magnet) s.pos += norm(to) * std::min(d, 18.f * dt);
+		if (d < 0.8f) {
+			r.shardCredits += s.value;
+			r.events.push_back({ RiftEvent::Type::Shard, s.pos });
+			s.life = 0.f;
+		}
+	}
+	r.shards.erase(std::remove_if(r.shards.begin(), r.shards.end(), [](const RiftShard& s) { return s.life <= 0.f; }), r.shards.end());
+
+	if (r.over()) return;
+	if (r.exitOpen && len(r.pos) < 1.4f) r.outcome = RiftOutcome::Cleared;
+	else if (r.time >= r.collapseAt) {
+		r.outcome = RiftOutcome::Collapsed;
+		r.hull -= r.maxHull * 0.3f;
+		if (r.hull <= 0.f) {
+			r.hull = 0.f;
+			r.outcome = RiftOutcome::Crashed;
+		}
+	}
+}
+
+void riftAdvance(RiftRun& r, const RiftInput& in, float dt)
+{
+	r.events.clear();
+	r.carry += dt;
+	while (r.carry >= kRiftStep && !r.over()) {
+		r.carry -= kRiftStep;
+		riftStep(r, in);
+	}
+}
+
+void jackOutRift(RiftRun& r)
+{
+	if (r.over()) return;
+	r.outcome = RiftOutcome::JackedOut;
+	r.hull = std::max(1.f, r.hull - r.maxHull * 0.1f);
+}
+
+RiftInput riftAutopilot(const RiftRun& r)
+{
+	RiftInput in;
+	in.aim = r.pos + r.facing;
+	glm::vec2 move{ 0.f };
+	const RiftEnemy* target = nearest(r, r.pos);
+	if (target) {
+		const float d = len(target->pos - r.pos);
+		in.aim = target->pos + target->vel * (d / 38.f);
+		in.fire = d < 24.f;
+		in.bomb = true;
+		const glm::vec2 away = norm(r.pos - target->pos);
+		const float keep = target->kind == RiftFoe::Drone ? 6.f : 8.f;
+		if (d < keep) move += away;
+		else if (d > keep + 4.f) move -= away * 0.7f;
+		const float side = std::fmod(r.time, 6.f) < 3.f ? 1.f : -1.f;
+		move += glm::vec2(-away.y, away.x) * 0.6f * side;
+	} else if (r.exitOpen) {
+		move = norm(-r.pos);
+	}
+	// shards nearby, when nothing is close
+	if (!target || len(target->pos - r.pos) > 6.f)
+		for (const RiftShard& s : r.shards)
+			if (len(s.pos - r.pos) < 8.f) {
+				move += norm(s.pos - r.pos) * 0.8f;
+				break;
+			}
+	// drones close in: get away; hostile shots on the way: step aside
+	for (const RiftEnemy& e : r.enemies)
+		if (e.active() && e.kind == RiftFoe::Drone && len(e.pos - r.pos) < 3.f) move += norm(r.pos - e.pos) * 1.2f;
+	for (const RiftBullet& b : r.bullets) {
+		if (!b.hostile) continue;
+		const glm::vec2 rel = r.pos - b.pos;
+		const float d = len(rel);
+		if (d > 2.5f || glm::dot(b.vel, rel) <= 0.f) continue;
+		const glm::vec2 side = norm(glm::vec2(-b.vel.y, b.vel.x));
+		move += side * (glm::dot(side, rel) >= 0.f ? 1.f : -1.f) * (2.5f - d) * 0.4f;
+	}
+	// walls
+	if (r.pos.x > r.half.x - 2.f) move.x -= 1.f;
+	if (r.pos.x < -r.half.x + 2.f) move.x += 1.f;
+	if (r.pos.y > r.half.y - 2.f) move.y -= 1.f;
+	if (r.pos.y < -r.half.y + 2.f) move.y += 1.f;
+	in.move = len(move) > 1.f ? norm(move) : move;
+	return in;
+}
+
+void finishRift(World& w, RiftRun& r)
+{
+	if (r.finished) return;
+	jackOutRift(r);	// still running: counts as jacking out
+	r.finished = true;
+	Agent& me = w.me();
+	const std::string where = w.subnets[size_t(r.subnet)].name;
+	// wear from firing, as in battles
+	for (const RiftGun& g : r.guns)
+		if (g.mount >= 0 && g.mount < int(me.mounts.size()))
+			me.mounts[size_t(g.mount)].wear = std::min(1.f, me.mounts[size_t(g.mount)].wear + float(g.shots) * weaponSpec(g.weapon).wearPerShot * 0.1f);
+	if (r.outcome == RiftOutcome::Crashed) {
+		detail::retreat(w, me, "rogue daemons in a Zero-Day Rift");
+		return;
+	}
+	me.hull = std::clamp(int(std::lround(r.hull)), 1, me.maxHull);
+	me.credits += r.shardCredits;
+	const std::string shards = r.shardCredits > 0 ? " Data shards: " + std::to_string(r.shardCredits) + " credits." : std::string();
+	if (r.outcome == RiftOutcome::Collapsed) {
+		w.say(NewsKind::Player, "The rift at " + where + " collapses around you and spits the rig out, scorched." + shards);
+		return;
+	}
+	if (r.outcome == RiftOutcome::JackedOut) {
+		w.say(NewsKind::Player, "You pull out of the rift at " + where + " before it closes." + shards);
+		return;
+	}
+	// cleared: the cache
+	++me.riftsCleared;
+	const float relicOdds[] = { 0.4f, 0.65f, 0.9f };
+	std::string cache;
+	if (w.rng.chance(relicOdds[size_t(r.tier - 1)])) {
+		const Relic relic = Relic(w.rng.below(kRelics));
+		if (int(me.relics.size()) < kRelicSlots) {
+			me.relics.push_back(relic);
+			cache = std::string("a Zero-Day Relic: ") + relicName(relic) + " (" + relicEffect(relic) + ")";
+		} else {
+			me.credits += relicPrice(relic) / 2;
+			cache = std::string("a ") + relicName(relic) + ", sold on the spot for " + std::to_string(relicPrice(relic) / 2) + " credits";
+		}
+	} else {
+		Module m;
+		m.kind = ModuleKind(w.rng.below(kModuleKinds));
+		m.tier = std::min(3, r.tier + 1);
+		const int slots = me.chassis >= 0 ? chassisSpec(me.chassis).slots : 0;
+		if (int(me.modules.size()) < slots) {
+			me.modules.push_back(m);
+			cache = std::string("a ") + moduleName(m.kind) + " " + tierName(m.tier) + ", fitted";
+		} else {
+			const int value = modulePrice(m.kind, m.tier) / 2;
+			me.credits += value;
+			cache = std::string("a ") + moduleName(m.kind) + " " + tierName(m.tier) + ", sold for " + std::to_string(value) + " credits (no free slot)";
+		}
+	}
+	refit(me);
+	w.say(NewsKind::Player, "You clear the rift at " + where + ". The cache holds " + cache + "." + shards);
+}
+
+void detail::updateRifts(World& w)
+{
+	// age and collapse
+	for (size_t i = w.rifts.size(); i-- > 0;) {
+		Rift& rift = w.rifts[i];
+		if (--rift.cyclesLeft > 0 && !w.subnets[size_t(rift.subnet)].quarantined) continue;
+		w.say(NewsKind::Info, "The Zero-Day Rift in " + w.subnets[size_t(rift.subnet)].name + " collapses.");
+		w.rifts.erase(w.rifts.begin() + std::ptrdiff_t(i));
+	}
+	// AI Rangers dive into some
+	for (size_t i = w.rifts.size(); i-- > 0;) {
+		const Rift rift = w.rifts[i];
+		for (Agent& a : w.agents) {
+			if (a.kind != AgentKind::Ranger || !a.alive || a.travelling() || a.downTurns > 0) continue;
+			// Rangers on the spot, or one jump away, go for it
+			const std::vector<int>& links = w.subnets[size_t(rift.subnet)].links;
+			const bool here = a.subnet == rift.subnet;
+			if (!here && std::find(links.begin(), links.end(), a.subnet) == links.end()) continue;
+			if (a.aggression < 0.35f || a.hull < a.maxHull * 7 / 10 || !w.rng.chance(here ? 0.6f : 0.2f)) continue;
+			a.subnet = rift.subnet;
+			w.rifts.erase(w.rifts.begin() + std::ptrdiff_t(i));
+			const std::string where = w.subnets[size_t(rift.subnet)].name;
+			if (w.rng.chance(0.75f - 0.15f * float(rift.tier - 1))) {
+				++a.riftsCleared;
+				if (w.rng.chance(0.5f) && int(a.relics.size()) < kRelicSlots) {
+					const Relic relic = Relic(w.rng.below(kRelics));
+					a.relics.push_back(relic);
+					refit(a);
+					w.say(NewsKind::Ranger, a.name + " dives into the rift at " + where + " and comes back with a " + relicName(relic) + ".");
+				} else {
+					a.credits += 600 * rift.tier;
+					w.say(NewsKind::Ranger, a.name + " clears the rift at " + where + " and sells the cache.");
+				}
+			} else {
+				a.hull = std::max(1, a.hull - a.maxHull / 2);
+				w.say(NewsKind::Ranger, a.name + " dives into the rift at " + where + " and comes back in pieces.");
+			}
+			break;
+		}
+	}
+	// new ones open
+	if (w.rifts.size() < 2 && w.rng.chance(0.15f)) {
+		std::vector<int> open;
+		for (int s = 0; s < int(w.subnets.size()); ++s) {
+			const Subnet& sn = w.subnets[size_t(s)];
+			if (!sn.deep && !sn.quarantined && riftIn(w, s) < 0) open.push_back(s);
+		}
+		if (!open.empty()) {
+			const int s = open[size_t(w.rng.below(int(open.size())))];
+			const float roll = w.rng.uniform();
+			const int tier = roll < 0.55f ? 1 : roll < 0.85f ? 2 : 3;
+			openRift(w, s, tier, 6 + w.rng.below(5));
+			w.say(NewsKind::Info, std::string("A Zero-Day Rift (") + tierName(tier) + ") tears open in " + w.subnets[size_t(s)].name +
+					". Rogue daemons inside, a cache behind them.");
+		}
+	}
+}
+
+} // namespace cr

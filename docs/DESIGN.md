@@ -178,6 +178,48 @@ panel lists what you hold with travel time and deadline; a cyan diamond marks ea
 subnet on the map. RUN opens the console over the map: click a choice or press its number,
 Esc jacks out (a loss), Enter closes it when the run is over.
 
+## Milestone 5: Zero-Day Rifts
+
+A rift (`src/sim/rift.h`) tears open in a subnet for 6 to 10 cycles: Mk I (55%), Mk II (30%) or
+Mk III (15%), at most two at a time, never in the Deep Subnet or a quarantined one. Each new
+network opens one Mk I rift a jump from home so the player meets one early. On the map a rift
+is a stack of spinning violet rings over the platform, one ring per mark, with "rift Mk II"
+under the subnet's name. AI Rangers on the spot or a jump away dive in when they are healthy and
+aggressive enough; the NetFeed says what they brought back or that they came back in pieces.
+Either way the rift closes.
+
+The player dives from the subnet panel and leaves the turn-based game for a real-time
+top-down arena, 40 by 24 units, stepped at a fixed 60 Hz so a seed and inputs replay the same
+run:
+
+- **The rig** keeps its hull and fills its firewall, which soaks damage first and regrows after
+  two quiet seconds. Speed comes from the fitting, damage from the Router, a pull radius for
+  shards from the Data-Siphon, slow hull repair from the Auto-Patcher.
+- **Guns** are the rig's armed mounts. Laser-icebreakers fire fast bolts and fragmentation
+  packets a short spread, both on the left button; logic-bombs are homing missiles with a
+  splash on the right button or Space. Shots wear the mounts at a tenth of the battle rate.
+- **Rogue daemons** come in waves: drones that ram, turrets that lead their shots, sentinels
+  that circle at range and fire a spread (wider in Mk II and up), and in the fourth wave of a
+  Mk II or Mk III rift a Warden that fires rings of shots and calls in drones. Deeper rifts give
+  them more hull and harder hits.
+- **Data shards** drop from kills, worth credits, and fly to the rig when it comes close.
+- **The exit** opens at the centre once the last wave falls. Reaching it clears the rift: a
+  Zero-Day Relic (40%, 65%, 90% by mark) or a module one mark above the rift's, fitted when a slot
+  is free and sold for half otherwise.
+- **The clock.** The rift collapses after 90, 110 or 130 seconds. Still inside, the rig is
+  thrown out with 30% of its hull gone and no cache. Jacking out keeps the shards and costs 10%
+  of the hull; a crash is a crash as anywhere else.
+
+Balance, from the autopilot over 40 seeds with the starting rig: Mk I is cleared 40 times, Mk II
+32, Mk III 9; with Mk II guns and a module Mk III goes to 21. A cleared rift counts 40
+leaderboard points and 500 to the score.
+
+The screen: a violet grid inside pulsing walls that turn red in the last fifteen seconds, the
+rig with a firewall ring and an aim reticle, the daemons (Blender models `rift_drone`,
+`rift_turret`, `rift_sentinel`, `rift_warden`), shots as neon streaks, shards as green
+diamonds. The HUD shows the wave, the daemons left, the shards and the collapse clock at the top,
+hull, firewall and gun reloads at the bottom left, and a summary with the cache at the end. P
+hands the rig to the autopilot.
+
 ## Later milestones
-5. Zero-Day Rifts: the real-time arcade mode.
 6. R&D, the handshake protocol, Warden Prime, the endings and the final score.

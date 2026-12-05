@@ -135,6 +135,13 @@ struct QuestOffer {
 	int reward = 0;
 };
 
+/// A Zero-Day Rift open in a subnet (rift.h).
+struct Rift {
+	int subnet = -1;
+	int tier = 1;			///< Mk I..III: tougher daemons, better caches
+	int cyclesLeft = 8;		///< it collapses when this runs out
+};
+
 // ---------------------------------------------------------------------------
 // the network
 // ---------------------------------------------------------------------------
@@ -216,13 +223,14 @@ struct Agent {
 	int tradeProfit = 0;
 	int contractsDone = 0;
 	int questsWon = 0;
+	int riftsCleared = 0;
 	int retreats = 0;
 	int downTurns = 0;			///< turns left patching up after a retreat
 
 	bool travelling() const { return destination >= 0; }
 	int cargoUsed() const;
 	bool hostileToCoalition() const { return kind == AgentKind::Purger || kind == AgentKind::Pirate; }
-	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100 + contractsDone * 15 + questsWon * 30; }
+	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100 + contractsDone * 15 + questsWon * 30 + riftsCleared * 40; }
 };
 
 // ---------------------------------------------------------------------------
@@ -281,6 +289,7 @@ struct World {
 	std::vector<QuestOffer> questCatalogue;
 	/// Quests the player has finished, won or lost: each runs once.
 	std::vector<std::string> questsDone;
+	std::vector<Rift> rifts;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
@@ -330,7 +339,7 @@ void endTurn(World& w);
 /// Rangers and the player by rank points, best first.
 std::vector<int> leaderboard(const World& w);
 
-/// The campaign score so far: kills, liberations, credits, trade, contracts and console quests.
+/// The campaign score so far: kills, liberations, credits, trade, contracts, console quests and rifts.
 int score(const World& w);
 
 } // namespace cr

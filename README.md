@@ -23,6 +23,10 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
   purge the corruption Purgers leave, sell combat stims and recompile your OS.
 - Contracts: deliveries, smuggling runs and bounties on job boards that AI Rangers use too, and
   console text quests: branching text adventures written as plain-text files in `data/quests`.
+- Zero-Day Rifts: unstable pockets that open in subnets for a few cycles. Dive in and the game
+  turns into a real-time top-down arena shooter: waves of rogue security daemons, a Warden in
+  the deeper ones, data shards to collect, a cache with a Zero-Day Relic or a high-mark module
+  behind the exit, and a collapse clock.
 - Effects from fxforge where shots land, swarms die, rigs crash and subnets come back.
 
 ![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
@@ -82,6 +86,19 @@ A console job opens a console over the map:
 | Esc | Jack out (the job fails) |
 | Enter | Close the console when the run is over |
 
+A violet stack of rings over a subnet marks a Zero-Day Rift. Fly there and press DIVE INTO THE
+RIFT in the subnet panel:
+
+| Input | Action |
+|---|---|
+| WASD, arrows | Move |
+| Mouse | Aim |
+| Left button | Fire laser-icebreakers and fragmentation packets |
+| Right button, Space | Fire logic-bombs |
+| P | Autopilot on or off |
+| Esc | Jack out (keep the shards, lose a tenth of the hull) |
+| Enter | Back to the network when the run is over |
+
 Cross the red ring to break off, then jump out before the next turn. `--seed N` picks another
 network.
 
@@ -99,7 +116,8 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 
 `--help` lists the steps (`move`, `click`, `key`, `wait`, `shot`, `jump`, `select`, `effect`,
 `look`, for battles `battle`, `plot`, `target`, for docking `tab`, `dock` and `credits`, and for
-jobs `accept` and `choose`).
+jobs `accept` and `choose`, and for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
+`autopilot`).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash
@@ -123,6 +141,15 @@ choice N on the console:
 
 ![The console of a text quest](docs/console.png)
 
+`rift TIER` is a debug step that opens a rift where the rig is and dives in; `autopilot` lets
+the rig fly itself, and `hold KEY`, `release KEY`, `aim X Y` and `fire on|off` fly it by hand:
+
+```bash
+./build/game/cyber_rangers --headless --input "rift 2; autopilot; wait 700; shot rift.png"
+```
+
+![Wave 2 of a Mk II rift: a sentinel, two turrets and drones](docs/rift.png)
+
 ## Assets
 
 - **Quests** live in `data/quests` as `.quest` text files; `src/sim/quest.h` describes the
@@ -130,9 +157,10 @@ choice N on the console:
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
   or with `fxtool set`.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
-  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All eleven shapes
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All fifteen shapes
   have one: `rig`, `pirate`, `swarm`, `platform`, `deep`, `hub`, `ranger_node`, `rnd`,
-  `exchange`, `clinic`, `darknet`. A shape without a file falls back to a stand-in built in
+  `exchange`, `clinic`, `darknet`, and the rift daemons `rift_drone`, `rift_turret`,
+  `rift_sentinel`, `rift_warden`. A shape without a file falls back to a stand-in built in
   `src/game/meshes.cpp`. Model in metres
   with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across.
 - **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`.

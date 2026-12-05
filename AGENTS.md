@@ -19,6 +19,10 @@
   quest engine in `src/sim/quest.cpp` (`tests/quest_test.cpp`). Write quests as `.quest` files
   in `data/quests`; run the tests after editing one, since they check every file and play it at
   random. Keep the game's own names and an original, satirical tone in quest text.
+- Zero-Day Rifts live in `src/sim/rift.cpp` (`tests/rift_test.cpp`): the map side, the
+  real-time run at a fixed 60 Hz, and `riftAutopilot()`. After a balance change, compare the
+  autopilot's clear rates with docs/DESIGN.md, Milestone 5. `rift TIER` and `autopilot` show a
+  run in a headless picture.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

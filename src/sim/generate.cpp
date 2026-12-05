@@ -4,6 +4,7 @@
 #include "sim/world.h"
 #include "sim/contracts.h"
 #include "sim/fitting.h"
+#include "sim/rift.h"
 
 #include <algorithm>
 #include <cmath>
@@ -317,10 +318,18 @@ World generate(uint64_t seed, const GenOptions& o)
 	{
 		Rng boards(seed * 0xD1B54A32D192ED03ull + 5u);
 		for (int i = 0; i < int(w.servers.size()); ++i) postContracts(w, boards, i);
+		// a first rift, one jump from home, so a new pilot sees one early
+		std::vector<int> near;
+		for (int l : w.subnets[size_t(w.me().subnet)].links)
+			if (!w.subnets[size_t(l)].deep) near.push_back(l);
+		if (!near.empty()) openRift(w, near[size_t(boards.below(int(near.size())))], 1, 10);
 	}
 
 	w.say(NewsKind::War, "Purger swarms pour out of the Deep Subnet. The Federated Mesh calls for Rangers.");
 	w.say(NewsKind::Player, "Your rig boots at " + w.subnets[size_t(w.me().subnet)].name + ". 1500 credits, one empty hold.");
+	if (!w.rifts.empty())
+		w.say(NewsKind::Info, "A Zero-Day Rift (Mk I) flickers in " + w.subnets[size_t(w.rifts[0].subnet)].name +
+				", one jump away. Rogue daemons inside, a cache behind them.");
 	return w;
 }
 

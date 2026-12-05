@@ -69,6 +69,7 @@ private:
 	static uint32_t agentId(int i) { return 200000u + uint32_t(i); }
 	static constexpr uint32_t kRingId = 300000u;
 	static constexpr uint32_t kGroundId = 300001u;
+	static uint32_t riftId(int subnet, int k) { return 300100u + uint32_t(subnet) * 4u + uint32_t(k); }
 
 	const Meshes& m_meshes;
 	std::map<int, glm::vec3> m_from;	///< agent -> where it was before the turn

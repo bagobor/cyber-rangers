@@ -268,6 +268,21 @@ void MapView::build(const World& w, int selected, fx::RenderList& list, std::vec
 		}
 	}
 
+	// Zero-Day Rifts: violet rings spinning over the platform, one more per
+	// mark (meshes, since lines draw under the platforms)
+	for (const Rift& rift : w.rifts) {
+		const glm::vec3 c = subnetPos(w, rift.subnet) + glm::vec3(0.f, 0.62f, 0.f);
+		for (int k = 0; k <= rift.tier; ++k) {
+			const float spin = m_time * (1.4f + 0.5f * float(k)) * (k % 2 ? -1.f : 1.f);
+			glm::mat4 m = glm::translate(glm::mat4(1.f), c + glm::vec3(0.f, 0.06f * float(k), 0.f));
+			m = glm::rotate(m, spin, glm::vec3(0, 1, 0));
+			m = glm::rotate(m, 0.35f + 0.45f * float(k), glm::vec3(1, 0, 0));
+			const float size = 0.42f - 0.08f * float(k) + 0.03f * pulse;
+			put(list, riftId(rift.subnet, k), m_meshes.ring, glm::scale(m, glm::vec3(size)), glm::vec4(0.75f, 0.3f, 1.f, 1.f),
+				2.2f + 1.2f * pulse);
+		}
+	}
+
 	// rigs and swarms
 	for (const Agent& a : w.agents) {
 		if (!a.alive) continue;

@@ -2,6 +2,7 @@
 #include "game/hud_style.h"
 
 #include "sim/fitting.h"
+#include "sim/rift.h"
 
 #include <algorithm>
 #include <cmath>
@@ -77,6 +78,11 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		m_lastPanels = m_panels;
 		return;
 	}
+	if (rift) {
+		drawRift(p, area);
+		m_lastPanels = m_panels;
+		return;
+	}
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
 	// under an open console the panels draw but take no clicks
 	const UiInput blocked;
@@ -123,6 +129,13 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 			if (s.quarantined) std::snprintf(buf, sizeof buf, "quarantined");
 			else std::snprintf(buf, sizeof buf, "infected %d%%", int(s.infection * 100.f + 0.5f));
 			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, buf, ui::warn, fx::Align::Center, true, true);
+		}
+		const int rift = riftIn(m_w, i);
+		if (rift >= 0) {
+			const bool second = (swarms > 0 || s.infection > 0.f) && !s.deep;
+			const float y = at.y + (second ? 28.f : 14.f);
+			p.text({ at.x - 80.f, y, at.x + 80.f, y + 16.f }, std::string("rift ") + tierName(m_w.rifts[size_t(rift)].tier),
+				glm::vec4(0.8f, 0.45f, 1.f, 1.f), fx::Align::Center, true, true);
 		}
 	}
 }
@@ -214,6 +227,8 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 		}
 		y += 30.f;
 	}
+
+	y = riftBox(p, in, y);
 
 	// servers
 	if (!s.servers.empty()) {

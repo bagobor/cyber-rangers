@@ -126,6 +126,8 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_hud.onExecute = [this] { executeRound(); };
 	m_hud.onStartQuest = [this](int contract) { startQuestConsole(contract); };
 	m_hud.onCloseQuest = [this] { closeQuestConsole(); };
+	m_hud.onDive = [this] { diveRift(); };
+	m_hud.onLeaveRift = [this] { leaveRift(); };
 	m_hud.onAutopilot = [this] {
 		if (m_battle && !m_battle->over() && !m_bview.animating()) aiPlot(*m_battle, m_battle->player);
 	};
@@ -161,7 +163,7 @@ void GameApp::draw(const std::string& panel, const fx::Box& area)
 
 void GameApp::endTurnAnimated()
 {
-	if (m_map.animating() || m_battle || m_quest || m_world.pendingBattle >= 0) return;
+	if (m_map.animating() || m_battle || m_quest || m_rift || m_world.pendingBattle >= 0) return;
 	m_map.beforeTurn(m_world);
 	endTurn(m_world);
 	// bursts where things happened, as the rigs get there
@@ -245,6 +247,68 @@ void GameApp::jump(int subnet)
 }
 
 // ---------------------------------------------------------------------------
+// Zero-Day Rifts
+// ---------------------------------------------------------------------------
+
+void GameApp::diveRift()
+{
+	if (m_rift || m_battle || m_quest || m_map.animating()) return;
+	std::string why;
+	if (!canDive(m_world, &why)) {
+		m_hud.toast(why, true);
+		return;
+	}
+	m_rift = startRift(m_world);
+	m_keys = RiftKeys{};
+	m_keys.aim = m_rift->pos + glm::vec2(4.f, 0.f);
+	m_keys.lastMouse = m_ui.mouse;
+	m_hud.rift = &*m_rift;
+	m_hud.riftView = &m_rview;
+	m_hud.riftAutopilot = false;
+	m_hud.riftSummary.clear();
+	frameRift();
+}
+
+void GameApp::leaveRift()
+{
+	if (!m_rift) return;
+	if (!m_rift->over()) {
+		jackOutRift(*m_rift);	// the summary stays up until the next call
+		return;
+	}
+	if (!m_rift->finished) finishRift(m_world, *m_rift);
+	m_rift.reset();
+	m_hud.rift = nullptr;
+	m_hud.riftView = nullptr;
+	m_hud.selected = m_world.me().subnet;
+}
+
+void GameApp::frameRift()
+{
+	if (!m_rift) return;
+	// the HUD covers a strip at the top and two panels at the bottom
+	const fx::Box vp = view();
+	m_rview.frame(*m_rift, vp, { vp.x0 + 8.f, vp.y0 + 84.f, vp.x1 - 8.f, vp.y1 - 150.f });
+}
+
+RiftInput GameApp::riftInput()
+{
+	const RiftRun& r = *m_rift;
+	if (m_keys.autopilot) return riftAutopilot(r);
+	RiftInput in;
+	in.move = { float(m_keys.right) - float(m_keys.left), float(m_keys.down) - float(m_keys.up) };
+	if (m_ui.mouse != m_keys.lastMouse) {
+		glm::vec2 g;
+		if (m_rview.ground(m_ui.mouse, view(), g)) m_keys.aim = g;
+		m_keys.lastMouse = m_ui.mouse;
+	}
+	in.aim = m_keys.aim;
+	in.fire = m_keys.fire;
+	in.bomb = m_keys.bomb || m_keys.bombMouse;
+	return in;
+}
+
+// ---------------------------------------------------------------------------
 // input
 // ---------------------------------------------------------------------------
 
@@ -261,6 +325,22 @@ void GameApp::onCursor(double x, double y)
 
 void GameApp::onButton(int button, bool down)
 {
+	if (m_rift) {
+		if (button == 0) {
+			m_ui.down = down;
+			if (down) {
+				m_ui.pressed = true;
+				m_ui.pressAt = m_ui.mouse;
+			} else {
+				m_ui.released = true;
+			}
+		}
+		const bool arena = !m_hud.overPanel(m_ui.mouse);
+		if (button == 0) m_keys.fire = down && arena;
+		if (button == 1) m_keys.bombMouse = down && arena;
+		m_gui.mouseButton(button, down);
+		return;
+	}
 	if (m_battle) {
 		if (button == 0) {
 			m_ui.down = down;
@@ -309,6 +389,7 @@ void GameApp::onButton(int button, bool down)
 
 void GameApp::onScroll(double dy)
 {
+	if (m_rift) return;
 	if (m_hud.overPanel(m_ui.mouse)) {
 		if (!m_battle) m_hud.scroll(float(dy));
 		return;
@@ -347,6 +428,25 @@ void GameApp::closeQuestConsole()
 
 void GameApp::onKey(int key, bool down)
 {
+	if (m_rift) {
+		switch (key) {
+		case GLFW_KEY_W:
+		case GLFW_KEY_UP: m_keys.up = down; break;
+		case GLFW_KEY_S:
+		case GLFW_KEY_DOWN: m_keys.down = down; break;
+		case GLFW_KEY_A:
+		case GLFW_KEY_LEFT: m_keys.left = down; break;
+		case GLFW_KEY_D:
+		case GLFW_KEY_RIGHT: m_keys.right = down; break;
+		case GLFW_KEY_SPACE: m_keys.bomb = down; break;
+		default: break;
+		}
+		if (!down) return;
+		if (key == GLFW_KEY_ESCAPE || (key == GLFW_KEY_ENTER && m_rift->over())) leaveRift();
+		else if (key == GLFW_KEY_P) m_hud.riftAutopilot = m_keys.autopilot = !m_keys.autopilot;
+		else if (key == GLFW_KEY_F) frameRift();
+		return;
+	}
 	if (!down) return;
 	if (m_quest) {
 		if (m_quest->over()) {
@@ -482,6 +582,37 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		const std::vector<int> open = questChoices(*m_quest);
 		if (n < 1 || n > int(open.size())) return false;
 		chooseQuest(*m_quest, open[size_t(n - 1)]);
+	} else if (op == "rift") {	// rift [TIER]: (debug) open a rift where the rig is and dive in
+		int tier = 1;
+		in >> tier;
+		if (m_battle || m_rift || m_quest) return false;
+		Agent& me = m_world.me();
+		me.docked = -1;
+		me.downTurns = 0;
+		m_world.pendingBattle = -1;
+		const int i = riftIn(m_world, me.subnet);
+		if (i >= 0) m_world.rifts.erase(m_world.rifts.begin() + i);
+		openRift(m_world, me.subnet, tier);
+		diveRift();
+		if (!m_rift) return false;
+	} else if (op == "dive") {	// dive: into the rift in the rig's subnet
+		diveRift();
+		if (!m_rift) return false;
+	} else if (op == "hold" || op == "release") {	// hold KEY / release KEY: keep a key down across frames
+		std::string name;
+		if (!(in >> name)) return false;
+		const int k = keyByName(name);
+		if (k < 0) return false;
+		onKey(k, op == "hold");
+	} else if (op == "aim") {	// aim X Y: rift: point the guns at an arena point
+		if (!m_rift || !(in >> m_keys.aim.x >> m_keys.aim.y)) return false;
+	} else if (op == "fire") {	// fire on|off: rift: hold the trigger
+		std::string v;
+		if (!m_rift || !(in >> v)) return false;
+		m_keys.fire = v == "on";
+	} else if (op == "autopilot") {	// autopilot: rift: the autopilot flies, or stops flying
+		if (!m_rift) return false;
+		m_hud.riftAutopilot = m_keys.autopilot = !m_keys.autopilot;
 	} else if (op == "credits") {	// credits N: (debug) set the player's credits
 		if (!(in >> m_world.me().credits)) return false;
 	} else if (op == "select") {
@@ -580,17 +711,48 @@ void GameApp::frame(float dt, bool capture)
 		m_gui.resize(w, h);
 		layout();
 		frameBattle();
+		frameRift();
 	}
 
 	m_map.update(dt);
 	m_bview.update(dt);
+	m_rview.update(dt);
 	m_hud.tick(dt);
+	glm::vec2 riftAim{ 0.f };
+	if (m_rift) {
+		RiftRun& r = *m_rift;
+		const RiftInput in = riftInput();
+		riftAim = in.aim;
+		riftAdvance(r, in, dt);
+		int sparks = 0;
+		for (const RiftEvent& e : r.events) {
+			switch (e.type) {
+			case RiftEvent::Type::Hit:
+				if (sparks++ < 4) m_effects.spawn("hit_spark", RiftView::toWorld(e.pos));
+				break;
+			case RiftEvent::Type::Kill: m_effects.spawn("purge_burst", RiftView::toWorld(e.pos)); break;
+			case RiftEvent::Type::PlayerHit: m_effects.spawn("hit_spark", RiftView::toWorld(e.pos)); break;
+			case RiftEvent::Type::ExitOpen: m_effects.spawn("liberation", RiftView::toWorld(e.pos, 0.f)); break;
+			default: break;
+			}
+		}
+		if (r.outcome == RiftOutcome::Crashed && !r.finished) m_effects.spawn("rig_crash", RiftView::toWorld(r.pos));
+		if (r.over() && !r.finished) {
+			const size_t before = m_world.news.size();
+			finishRift(m_world, r);
+			m_hud.riftSummary.clear();
+			for (size_t i = before; i < m_world.news.size(); ++i)
+				m_hud.riftSummary += (m_hud.riftSummary.empty() ? "" : " ") + m_world.news[i].text;
+		}
+	}
 	// hostiles engaged during the turn: fight once the rigs get there
-	if (!m_battle && m_world.pendingBattle >= 0 && !m_map.animating()) openBattle();
-	m_hud.busy = m_battle ? m_bview.animating() : m_map.animating();
+	if (!m_battle && !m_rift && m_world.pendingBattle >= 0 && !m_map.animating()) openBattle();
+	m_hud.busy = m_rift ? false : m_battle ? m_bview.animating() : m_map.animating();
 	m_list.clear();
 	m_lines.clear();
-	if (m_battle) {
+	if (m_rift) {
+		m_rview.build(*m_rift, riftAim, m_list, m_lines);
+	} else if (m_battle) {
 		glm::vec2 hover;
 		const bool hovering = !m_hud.overPanel(m_ui.mouse) && m_bview.ground(m_ui.mouse, view(), hover);
 		m_bview.build(m_world, *m_battle, hover, hovering, m_list, m_lines);
@@ -605,7 +767,7 @@ void GameApp::frame(float dt, bool capture)
 	fx::ViewportFrame vf;
 	vf.list = &m_list;
 	vf.assets = &m_assets;
-	vf.camera = m_battle ? &m_bview.camera : &m_map.camera;
+	vf.camera = m_rift ? &m_rview.camera : m_battle ? &m_bview.camera : &m_map.camera;
 	vf.lines = &m_lines;
 	vf.grid = false;	// our own floor: vsd's grid draws axis lines across the map
 	vf.background = glm::vec3(0.005f, 0.012f, 0.025f);

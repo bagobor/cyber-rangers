@@ -10,8 +10,10 @@
 #include "game/hud.h"
 #include "game/map_view.h"
 #include "game/meshes.h"
+#include "game/rift_view.h"
 #include "sim/battle.h"
 #include "sim/quest.h"
+#include "sim/rift.h"
 #include "sim/world.h"
 
 #include <core/assets.h>
@@ -63,6 +65,12 @@ private:
 	void leaveBattle();
 	void startQuestConsole(int contract);
 	void closeQuestConsole();
+	void diveRift();
+	/// Jacks out of a running rift (its summary stays up), or closes a finished one.
+	void leaveRift();
+	void frameRift();
+	/// The player's controls this frame, or the autopilot's.
+	RiftInput riftInput();
 	fx::Box view() const { return { 0.f, 0.f, float(m_width), float(m_height) }; }
 	bool inputStep(const std::string& step, int& wait, std::string& shot);
 
@@ -89,6 +97,15 @@ private:
 	std::vector<QuestDef> m_quests;		///< data/quests, loaded once
 	std::optional<QuestRun> m_quest;	///< the console, while a text quest runs
 	BattleView m_bview{ m_meshes };
+	std::optional<RiftRun> m_rift;		///< while the rig is inside a Zero-Day Rift
+	RiftView m_rview{ m_meshes };
+	struct RiftKeys {
+		bool up = false, down = false, left = false, right = false, bomb = false;	///< keyboard, held
+		bool fire = false, bombMouse = false;										///< mouse buttons, held
+		bool autopilot = false;
+		glm::vec2 aim{ 1.f, 0.f };		///< arena point
+		glm::vec2 lastMouse{ -1.f };	///< the aim follows the mouse only when it moves
+	} m_keys;
 	UiInput m_ui;
 	bool m_panning = false;
 	glm::vec2 m_panFrom{ 0.f };

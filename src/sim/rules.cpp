@@ -4,6 +4,7 @@
 #include "sim/contracts.h"
 #include "sim/fitting.h"
 #include "sim/internal.h"
+#include "sim/rift.h"
 
 #include <algorithm>
 #include <cmath>
@@ -828,6 +829,7 @@ void endTurn(World& w)
 			postContracts(w, w.rng, i);
 		}
 	detail::scanSmugglers(w);
+	detail::updateRifts(w);
 	for (Agent& a : w.agents)
 		if (a.downTurns > 0) --a.downTurns;
 	++w.cycle;
@@ -851,7 +853,7 @@ int score(const World& w)
 {
 	const Agent& p = w.me();
 	return p.kills * 100 + p.liberations * 400 + p.credits / 10 + std::max(0, p.tradeProfit) / 20 + p.contractsDone * 50 +
-		p.questsWon * 300;
+		p.questsWon * 300 + p.riftsCleared * 500;
 }
 
 } // namespace cr
