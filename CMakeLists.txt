@@ -5,6 +5,10 @@
 # renderer (fxrender, with the vsd-render backend) and gamegui, all fetched
 # at pinned commits. For local checkouts:
 #   -DFETCHCONTENT_SOURCE_DIR_FXFORGE=../fxforge
+#
+# Under Emscripten (web/build.sh) the game builds for the browser instead:
+# WebGPU through web/src, fxforge's core and GuiHost without Vulkan, and
+# gamegui's library alone.
 cmake_minimum_required(VERSION 3.28)
 project(cyber_rangers LANGUAGES C CXX)
 
@@ -15,6 +19,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(EMSCRIPTEN)
+	set(CR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+	# gamegui's Luau reports script errors with C++ exceptions: every object
+	# file uses WebAssembly's exception handling, so one can cross them.
+	add_compile_options(-fwasm-exceptions)
+	add_link_options(-fwasm-exceptions)
+	# No C++ modules here; the scanner would run without the --use-port
+	# flags and miss the ports' headers.
+	set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+endif()
 
 include(FetchContent)
 
@@ -79,7 +94,68 @@ endif()
 # ---------------------------------------------------------------------------
 # The game
 # ---------------------------------------------------------------------------
-if(CR_BUILD_GAME)
+set(CR_FXFORGE_TAG 3bc6785a1664ccc98f51c032f62f5cb78aed5a9b)	# fxforge PR 24 (branch vsd-fxaa), 2026-12-05
+
+if(CR_BUILD_GAME AND EMSCRIPTEN)
+	# fxforge's core only (no Vulkan); its GuiHost and painter are compiled
+	# in below with FXFORGE_NO_VULKAN. gamegui at fxforge's pin.
+	set(FXFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+	set(FXFORGE_BUILD_EDITOR OFF CACHE BOOL "" FORCE)
+	FetchContent_Declare(fxforge
+		GIT_REPOSITORY https://github.com/bagobor/fxforge.git
+		GIT_TAG        ${CR_FXFORGE_TAG}
+		EXCLUDE_FROM_ALL)
+	set(GAMEGUI_BUILD_SAMPLE OFF CACHE BOOL "" FORCE)
+	set(GAMEGUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+	FetchContent_Declare(gamegui
+		GIT_REPOSITORY https://github.com/bagobor/gamegui.git
+		GIT_TAG        10ad71e16035bd3f4e26897167e97c635bc79393
+		EXCLUDE_FROM_ALL)
+	FetchContent_MakeAvailable(fxforge gamegui)
+
+	add_executable(cyber_rangers
+		src/game/main.cpp
+		src/game/game_app.h src/game/game_app.cpp
+		src/game/meshes.h src/game/meshes.cpp
+		src/game/map_view.h src/game/map_view.cpp
+		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_jobs.cpp src/game/hud_rift.cpp
+		src/game/hud_endgame.cpp src/game/hud_ranger.cpp src/game/hud_menu.cpp src/game/hud_wing.cpp src/game/hud_exchange.cpp
+		src/game/effects.h src/game/effects.cpp
+		src/game/battle_view.h src/game/battle_view.cpp
+		src/game/rift_view.h src/game/rift_view.cpp
+		web/src/web_gpu.h web/src/web_gpu.cpp
+		web/src/gui_device.h web/src/gui_device.cpp
+		web/src/scene_renderer.h web/src/scene_renderer.cpp web/src/scene_shaders.h
+		${fxforge_SOURCE_DIR}/src/editor/gui_host.cpp
+		${fxforge_SOURCE_DIR}/src/editor/draw2d.cpp)
+	target_include_directories(cyber_rangers PRIVATE src web/src ${fxforge_SOURCE_DIR}/src)
+	target_link_libraries(cyber_rangers PRIVATE crsim fxcore guilib guiplatform_common)
+	# The data goes into the page's file system (cyber_rangers.data).
+	target_compile_definitions(cyber_rangers PRIVATE
+		FXFORGE_NO_VULKAN
+		CR_DATA_DIR="/data/cr"
+		FXFORGE_DATA_DIR="/data/fx"
+		GAMEGUI_DATA_DIR="/data/gui")
+	set(CR_WEB_PORTS --use-port=emdawnwebgpu --use-port=contrib.glfw3)
+	target_compile_options(cyber_rangers PRIVATE ${CR_WEB_PORTS} -Wall -Wextra)
+	target_link_options(cyber_rangers PRIVATE ${CR_WEB_PORTS}
+		-sALLOW_MEMORY_GROWTH=1
+		-sINITIAL_MEMORY=128MB
+		-sSTACK_SIZE=2MB
+		-sENVIRONMENT=web
+		-lidbfs.js
+		"SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js"
+		"SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/data@/data/cr"
+		"SHELL:--preload-file ${fxforge_SOURCE_DIR}/data@/data/fx"
+		"SHELL:--preload-file ${gamegui_SOURCE_DIR}/bin/data@/data/gui")
+	# The packager reads the data at link time: relink when any of it changes.
+	file(GLOB_RECURSE CR_WEB_DATA CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/data/*)
+	list(JOIN CR_WEB_DATA ";" CR_WEB_DATA)
+	set_target_properties(cyber_rangers PROPERTIES SUFFIX ".js"
+		LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js;${CR_WEB_DATA}")
+	add_custom_command(TARGET cyber_rangers POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/web/index.html $<TARGET_FILE_DIR:cyber_rangers>/index.html)
+elseif(CR_BUILD_GAME)
 	# fxforge brings gamegui, GLFW, slang-effects and vsd-render at its own
 	# pins. Only its libraries are used: EXCLUDE_FROM_ALL keeps the editor
 	# and its tools out of the default build.
@@ -88,7 +164,7 @@ if(CR_BUILD_GAME)
 	set(FXFORGE_VSD ON CACHE BOOL "" FORCE)
 	FetchContent_Declare(fxforge
 		GIT_REPOSITORY https://github.com/bagobor/fxforge.git
-		GIT_TAG        f20d8fd722ea5299d20db149da63d8ce3997a4e1	# main, 2026-12-05
+		GIT_TAG        ${CR_FXFORGE_TAG}
 		EXCLUDE_FROM_ALL)
 	FetchContent_MakeAvailable(fxforge)
 

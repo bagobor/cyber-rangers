@@ -18,6 +18,19 @@ glm::vec3 toWorld(glm::vec2 p) { return glm::vec3((p.x - kCentre.x) * kScale, 0.
 
 float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
 
+/// A repeatable number in [0, 1) per object and purpose, so each rig and
+/// swarm moves to its own rhythm instead of all in step.
+float hash01(int id, uint32_t salt)
+{
+	uint32_t x = uint32_t(id) * 747796405u + salt * 2891336453u + 0x9e3779b9u;
+	x ^= x >> 16;
+	x *= 0x7feb352du;
+	x ^= x >> 15;
+	x *= 0x846ca68bu;
+	x ^= x >> 16;
+	return float(x & 0xffffffu) / float(0x1000000);
+}
+
 glm::vec4 agentColor(const Agent& a)
 {
 	switch (a.kind) {
@@ -132,7 +145,7 @@ glm::vec3 MapView::serverPos(const World& w, int server) const
 	return c + glm::vec3(std::cos(a), 0.f, std::sin(a)) * 0.27f;
 }
 
-glm::vec3 MapView::restingPos(const World& w, int id) const
+glm::vec3 MapView::restingPos(const World& w, int id, float time) const
 {
 	const Agent& a = w.agents[size_t(id)];
 	// a wingman flies in formation behind and beside its leader
@@ -140,7 +153,7 @@ glm::vec3 MapView::restingPos(const World& w, int id) const
 		int k = 0;
 		for (const Agent& o : w.agents)
 			if (o.id < id && o.alive && o.kind == AgentKind::Wingman && o.leader == a.leader) ++k;
-		const glm::vec3 lead = restingPos(w, a.leader);
+		const glm::vec3 lead = restingPos(w, a.leader, time);
 		const glm::vec3 centre = a.travelling() ? subnetPos(w, a.destination) : subnetPos(w, a.subnet);
 		glm::vec3 back = lead - centre;
 		back.y = 0.f;
@@ -159,20 +172,44 @@ glm::vec3 MapView::restingPos(const World& w, int id) const
 		if (o.alive && !o.travelling() && o.subnet == a.subnet && (o.docked >= 0) == (a.docked >= 0) && o.kind != AgentKind::Wingman)
 			ring.push_back(o.id);
 	const int k = int(std::find(ring.begin(), ring.end(), id) - ring.begin());
-	const float spin = m_time * (a.docked >= 0 ? 0.f : 0.12f);
-	const float ang = 2.f * kPi * float(k) / float(std::max<size_t>(1, ring.size())) + spin + float(a.subnet) * 0.7f;
-	const float r = a.docked >= 0 ? 0.5f : 1.f;
-	const float h = a.docked >= 0 ? 0.42f : 0.3f;
+	const float slot = 2.f * kPi * float(k) / float(std::max<size_t>(1, ring.size())) + float(a.subnet) * 0.7f;
+	if (a.docked >= 0) return subnetPos(w, a.subnet) + glm::vec3(std::cos(slot) * 0.5f, 0.42f, std::sin(slot) * 0.5f);
+	// Each subnet's ring turns at its own pace; each rig in it drifts ahead
+	// and back of its slot, and flies its own radius and height. The drift
+	// is slower than the ring, so a rig never turns round.
+	const float ringSpeed = 0.072f + 0.1f * hash01(a.subnet, 1);
+	const float drift = 0.08f * std::sin(time * (0.35f + 0.3f * hash01(id, 2)) + 2.f * kPi * hash01(id, 3));
+	const float ang = slot + time * ringSpeed + drift;
+	const float r = 1.f + 0.16f * (hash01(id, 4) - 0.5f);
+	const float h = 0.3f + 0.1f * (hash01(id, 5) - 0.5f);
 	return subnetPos(w, a.subnet) + glm::vec3(std::cos(ang) * r, h, std::sin(ang) * r);
 }
 
-glm::vec3 MapView::agentPos(const World& w, int id) const
+glm::vec3 MapView::agentPos(const World& w, int id) const { return agentPosAt(w, id, m_time, m_anim); }
+
+glm::vec3 MapView::agentPosAt(const World& w, int id, float t, float anim) const
 {
-	const glm::vec3 to = restingPos(w, id);
-	if (m_anim >= 1.f) return to;
+	const glm::vec3 to = restingPos(w, id, t);
+	if (anim >= 1.f) return to;
 	const auto it = m_from.find(id);
 	if (it == m_from.end()) return to;
-	return glm::mix(it->second, to, smooth(m_anim));
+	return glm::mix(it->second, to, smooth(anim));
+}
+
+glm::vec3 MapView::heading(const World& w, int id) const
+{
+	const Agent& a = w.agents[size_t(id)];
+	// the motion over a short step ahead, turn animation included
+	const float h = 0.05f;
+	glm::vec3 v = agentPosAt(w, id, m_time + h, m_anim < 1.f ? std::min(1.f, m_anim + h / kTurnAnim) : 1.f) - agentPosAt(w, id, m_time, m_anim);
+	v.y = 0.f;
+	if (glm::length(v) > 2e-4f) return v;
+	// at rest: along the route, else along the orbit (the way the ring turns)
+	if (a.kind == AgentKind::Wingman && a.leader >= 0 && w.agents[size_t(a.leader)].alive) return heading(w, a.leader);
+	glm::vec3 d = a.travelling() ? subnetPos(w, a.destination) - subnetPos(w, a.subnet)
+								 : glm::cross(agentPos(w, id) - subnetPos(w, a.subnet), glm::vec3(0, 1, 0));
+	d.y = 0.f;
+	return d;
 }
 
 void MapView::beforeTurn(const World& w)
@@ -307,7 +344,7 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	for (const Rift& rift : w.rifts) {
 		const glm::vec3 c = subnetPos(w, rift.subnet) + glm::vec3(0.f, 0.62f, 0.f);
 		for (int k = 0; k <= rift.tier; ++k) {
-			const float spin = m_time * (1.4f + 0.5f * float(k)) * (k % 2 ? -1.f : 1.f);
+			const float spin = (m_time * (1.4f + 0.5f * float(k)) + 2.f * kPi * hash01(rift.subnet, 20 + uint32_t(k))) * (k % 2 ? -1.f : 1.f);
 			glm::mat4 m = glm::translate(glm::mat4(1.f), c + glm::vec3(0.f, 0.06f * float(k), 0.f));
 			m = glm::rotate(m, spin, glm::vec3(0, 1, 0));
 			m = glm::rotate(m, 0.35f + 0.45f * float(k), glm::vec3(1, 0, 0));
@@ -321,15 +358,24 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	for (const Agent& a : w.agents) {
 		if (!a.alive) continue;
 		const glm::vec3 p = agentPos(w, a.id);
-		// heading: along the motion, else around the orbit
-		glm::vec3 dir;
-		if (a.travelling()) dir = subnetPos(w, a.destination) - subnetPos(w, a.subnet);
-		else dir = glm::cross(glm::vec3(0, 1, 0), p - subnetPos(w, a.subnet));
-		dir.y = 0.f;
-		const float yaw = glm::length(dir) > 1e-4f ? std::atan2(-dir.z, dir.x) : 0.f;
+		// nose (+X) along the motion
+		const glm::vec3 dir = heading(w, a.id);
+		const float yaw = glm::length(dir) > 1e-6f ? std::atan2(-dir.z, dir.x) : 0.f;
 		glm::mat4 m = glm::translate(glm::mat4(1.f), p);
-		const float bob = std::sin(m_time * 2.f + float(a.id)) * 0.02f;
+		const float bob = std::sin(m_time * (1.3f + 1.4f * hash01(a.id, 6)) + 2.f * kPi * hash01(a.id, 7)) * (0.012f + 0.014f * hash01(a.id, 8));
 		m = glm::translate(m, glm::vec3(0, bob, 0));
+		// A rig circling a subnet leans into the turn: its up tilts towards
+		// the centre. The roll is about its nose, after the yaw.
+		auto banked = [&](float scale) {
+			glm::mat4 r = glm::rotate(m, yaw, glm::vec3(0, 1, 0));
+			if (!a.travelling() && a.docked < 0 && !animating() && a.kind != AgentKind::Wingman) {
+				const glm::vec3 side = glm::vec3(r[2]);	// the rig's +Z in the world
+				const glm::vec3 toCentre = subnetPos(w, a.subnet) - p;
+				const float lean = 0.3f + 0.12f * std::sin(m_time * 0.7f + 2.f * kPi * hash01(a.id, 9));
+				r = glm::rotate(r, glm::dot(side, toCentre) > 0.f ? lean : -lean, glm::vec3(1, 0, 0));
+			}
+			return glm::scale(r, glm::vec3(scale));
+		};
 		const glm::vec4 c = agentColor(a);
 		switch (a.kind) {
 		case AgentKind::Purger:
@@ -339,29 +385,23 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 				put(list, agentId(a.id), m_meshes.wardenPrime, glm::scale(m, glm::vec3(1.5f)), c, 3.f + pulse);
 				break;
 			}
-			m = glm::rotate(m, m_time * 1.3f + float(a.id), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
+			// each swarm tumbles at its own rate about its own axis
+			m = glm::rotate(m, m_time * (0.8f + 1.f * hash01(a.id, 10)) + 2.f * kPi * hash01(a.id, 11),
+				glm::normalize(glm::vec3(hash01(a.id, 12) - 0.5f, 1.f, hash01(a.id, 13) - 0.5f)));
 			put(list, agentId(a.id), m_meshes.swarm, m, c, 2.5f + pulse);
 			break;
 		case AgentKind::Pirate:
-			put(list, agentId(a.id), m_meshes.pirate, glm::rotate(m, yaw, glm::vec3(0, 1, 0)), c, 2.5f);
+			put(list, agentId(a.id), m_meshes.pirate, banked(1.f), c, 2.5f);
 			break;
 		case AgentKind::Player:
-			m = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(1.6f));
-			put(list, agentId(a.id), m_meshes.rig, m, c, 3.f + pulse);
+			put(list, agentId(a.id), m_meshes.rig, banked(1.6f), c, 3.f + pulse);
 			break;
 		case AgentKind::Ranger:
-			put(list, agentId(a.id), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(1.15f)), a.downTurns > 0 ? glm::vec4(0.4f, 0.4f, 0.4f, 1.f) : c, 2.f);
+			put(list, agentId(a.id), m_meshes.rig, banked(1.15f), a.downTurns > 0 ? glm::vec4(0.4f, 0.4f, 0.4f, 1.f) : c, 2.f);
 			break;
-		case AgentKind::Wingman: {
-			// heading: the leader's
-			const Agent& lead = w.agents[size_t(std::max(0, a.leader))];
-			glm::vec3 ld = lead.travelling() ? subnetPos(w, lead.destination) - subnetPos(w, lead.subnet)
-											 : glm::cross(glm::vec3(0, 1, 0), agentPos(w, lead.id) - subnetPos(w, lead.subnet));
-			ld.y = 0.f;
-			const float ly = glm::length(ld) > 1e-4f ? std::atan2(-ld.z, ld.x) : yaw;
-			put(list, agentId(a.id), m_meshes.rig, glm::scale(glm::rotate(m, ly, glm::vec3(0, 1, 0)), glm::vec3(1.2f)), c, 2.5f);
+		case AgentKind::Wingman:
+			put(list, agentId(a.id), m_meshes.rig, banked(1.2f), c, 2.5f);
 			break;
-		}
 		}
 	}
 }

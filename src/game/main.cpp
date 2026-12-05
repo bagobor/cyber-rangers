@@ -6,6 +6,12 @@
 
 #include "game/game_app.h"
 
+#ifdef __EMSCRIPTEN__
+#include "web_gpu.h"
+
+#include <emscripten/emscripten.h>
+#endif
+
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -23,6 +29,7 @@ void usage()
 		"  --turns N            play N turns of the AI before starting\n"
 		"  --width W --height H window size (default 1440x900)\n"
 		"  --renderer NAME      vsd (default) or classic\n"
+		"  --no-aa              no antialiasing (FXAA) over the 3D picture\n"
 		"  --validation         Vulkan validation layers\n"
 		"  --saves DIR          save folder (default: the user's; timed runs use a temp folder)\n"
 		"  --title              start on the title screen (a plain run without --seed or\n"
@@ -94,6 +101,7 @@ int main(int argc, char** argv)
 		else if (a == "--width") o.width = std::atoi(next());
 		else if (a == "--height") o.height = std::atoi(next());
 		else if (a == "--renderer") o.renderer = next();
+		else if (a == "--no-aa") o.antialias = false;
 		else if (a == "--validation") o.validation = true;
 		else if (a == "--frames") o.frames = std::atoi(next());
 		else if (a == "--screenshot") o.screenshot = next();
@@ -126,6 +134,20 @@ int main(int argc, char** argv)
 	// scripted runs never touch the player's own saves
 	if (o.saveDir.empty())
 		o.saveDir = o.frames > 0 ? (std::filesystem::temp_directory_path() / "cyber-rangers-timed-saves").string() : cr::defaultSaveDir();
+#ifdef __EMSCRIPTEN__
+	// The page's WebGPU device comes in a callback; the game starts there and
+	// keeps running after main() returns. web/index.html shows why it did not.
+	static cr::GameOptions options;
+	options = o;
+	cr::web::requestWebGpu([](const std::string& error) {
+		if (!error.empty()) std::cerr << "cyber_rangers: " << error << "\n";
+		static cr::GameApp app;
+		if (!error.empty() || app.run(options) != 0) EM_ASM({ if (Module.gameFailed) Module.gameFailed(); });
+		else EM_ASM({ if (Module.gameStarted) Module.gameStarted(); });
+	});
+	return 0;
+#else
 	cr::GameApp app;
 	return app.run(o);
+#endif
 }

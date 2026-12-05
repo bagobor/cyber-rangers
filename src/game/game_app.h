@@ -4,6 +4,10 @@
 // gamegui through fxforge's GuiHost, and the frame loop. Timed runs
 // (--frames, --input, --headless) step a fixed clock and ignore the real
 // mouse and keyboard, so a script or an agent can play and take pictures.
+//
+// The browser build (__EMSCRIPTEN__, web/) swaps the Vulkan context and
+// renderer for web/src's WebGPU device, scene renderer and gamegui device,
+// and lets the browser call the frame loop (step()) once a display frame.
 
 #include "game/battle_view.h"
 #include "game/effects.h"
@@ -20,8 +24,10 @@
 #include <core/assets.h>
 #include <core/player.h>
 #include <editor/gui_host.h>
+#ifndef __EMSCRIPTEN__
 #include <render/viewport_renderer.h>
 #include <render/vk_context.h>
+#endif
 
 #include <memory>
 #include <optional>
@@ -31,6 +37,11 @@
 struct GLFWwindow;
 
 namespace cr {
+
+namespace web {
+class GuiDevice;
+class SceneRenderer;
+}
 
 struct GameOptions {
 	uint64_t seed = 1;
@@ -43,6 +54,7 @@ struct GameOptions {
 	std::vector<std::string> input;	///< scripted steps, one a frame
 	bool validation = false;
 	std::string renderer;		///< "vsd" (default) or "classic"
+	bool antialias = true;		///< FXAA over the 3D picture (vsd renderer)
 	std::string saveDir;		///< where the save slots live
 	bool title = false;			///< start on the title screen
 };
@@ -55,10 +67,17 @@ class GameApp {
 public:
 	GameApp();
 	~GameApp();
+	/// Runs the game until it ends and returns the exit code. In the browser
+	/// it returns once the game is running and the browser drives the frames.
 	int run(const GameOptions& o);
 
 private:
 	bool init(const GameOptions& o, std::string& error);
+	/// One pass of the frame loop: input steps, a frame, screenshots. False
+	/// when the run is over (m_exitCode says how).
+	bool step();
+	/// After the last step: autosaves and closes. The exit code.
+	int finish();
 	void shutdown();
 	void frame(float dt, bool capture);
 	void layout();
@@ -114,13 +133,27 @@ private:
 	void onKey(int key, bool down);
 
 	GLFWwindow* m_window = nullptr;
+#ifdef __EMSCRIPTEN__
+	std::unique_ptr<web::SceneRenderer> m_scene;
+	web::GuiDevice* m_guiDevice = nullptr;	///< owned by m_gui
+#else
 	fx::vk::Context m_ctx;
 	std::unique_ptr<fx::ViewportRenderer> m_renderer;
+#endif
 	fx::GuiHost m_gui;
 	fx::AssetCache m_assets;
 	int m_width = 0, m_height = 0;
 	float m_pixelScale = 1.f;
 	bool m_liveInput = true;
+	bool m_antialias = true;	///< GameOptions::antialias
+
+	// the frame loop
+	GameOptions m_options;
+	std::vector<std::string> m_input;	///< the scripted steps, clicks expanded
+	size_t m_inputPos = 0;
+	int m_inputWait = 0;
+	double m_last = 0.0;
+	int m_frameNo = 0, m_exitCode = 0;
 
 	World m_world;
 	uint64_t m_seed = 1;

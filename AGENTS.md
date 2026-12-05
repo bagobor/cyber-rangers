@@ -54,6 +54,12 @@
   Market-Ops and Social Engineering. Token prices use their own `Rng`; keep `w.rng` out of
   finance so trading never changes the war. Server 21 is an exchange on the default seed:
   `dock 21; deposit N; borrow N; buytoken mesh|hype|q N; tab bank|tokens`.
+- The browser build lives in `web/` (`web/build.sh`; README, Browser build). `src/game` is
+  shared: guard Vulkan-only code with `#ifndef __EMSCRIPTEN__`, and keep the web frame in
+  `GameApp::frame()` in step with the native one. `web/src/scene_renderer.cpp` ports
+  fxforge's Renderer3D and vsd's lighting to WebGPU; when either changes look, compare a native
+  shot with the page. Test the page in Playwright, not the app's browser pane, which throttles
+  hidden tabs.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

@@ -11,6 +11,15 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#ifdef __EMSCRIPTEN__
+#include "gui_device.h"
+#include "scene_renderer.h"
+#include "web_gpu.h"
+
+#include <GLFW/emscripten_glfw3.h>
+#include <emscripten/emscripten.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -60,7 +69,10 @@ std::string defaultSaveDir()
 		const char* v = std::getenv(name);
 		return v ? v : "";
 	};
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+	(void)env;
+	return "/saves";	// IndexedDB, mounted by web/pre.js
+#elif defined(_WIN32)
 	const std::string base = env("APPDATA");
 	return (fs::path(base.empty() ? "." : base) / "Cyber Rangers" / "saves").string();
 #elif defined(__APPLE__)
@@ -78,23 +90,34 @@ GameApp::~GameApp() = default;
 
 bool GameApp::init(const GameOptions& o, std::string& error)
 {
+#ifndef __EMSCRIPTEN__
 	glfwInitVulkanLoader(vkGetInstanceProcAddr);
 	if (o.headless) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
+#endif
 	if (!glfwInit()) {
 		error = "GLFW could not start";
 		return false;
 	}
 	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 	m_liveInput = o.frames <= 0;
+	m_antialias = o.antialias;
 	if (!m_liveInput) {
 		glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
 		glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
 	}
+#ifdef __EMSCRIPTEN__
+	// the canvas at the browser's pixel density
+	glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+#endif
 	m_window = glfwCreateWindow(o.width, o.height, "Cyber Rangers", nullptr, nullptr);
 	if (!m_window) {
 		error = "could not open a window";
 		return false;
 	}
+#ifdef __EMSCRIPTEN__
+	// the canvas fills the page and follows its size
+	emscripten_glfw_make_canvas_resizable(m_window, "window", nullptr);
+#endif
 	glfwSetWindowUserPointer(m_window, this);
 	glfwSetCursorPosCallback(m_window, [](GLFWwindow* w, double x, double y) {
 		if (appOf(w)->m_liveInput) appOf(w)->onCursor(x, y);
@@ -114,6 +137,22 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 		if (appOf(w)->m_liveInput) appOf(w)->onChar(c);
 	});
 
+#ifdef __EMSCRIPTEN__
+	if (!web::gpu().init(error)) return false;
+	m_scene = std::make_unique<web::SceneRenderer>();
+	if (!m_scene->init(web::gpu(), error)) return false;
+	glfwGetWindowSize(m_window, &m_width, &m_height);
+	int fbw = 0, fbh = 0;
+	glfwGetFramebufferSize(m_window, &fbw, &fbh);
+	m_pixelScale = m_width > 0 ? float(fbw) / float(m_width) : 1.f;
+	const auto makeDevice = [this](std::shared_ptr<gui::filesystem> fs) {
+		auto d = std::make_shared<web::GuiDevice>(std::move(fs), web::gpu());
+		m_guiDevice = d.get();
+		return std::shared_ptr<gui::RenderDevice>(d);
+	};
+	if (!m_gui.init(makeDevice, { CR_DATA_DIR, FXFORGE_DATA_DIR, GAMEGUI_DATA_DIR }, m_width, m_height, m_pixelScale, error))
+		return false;
+#else
 	const float scale = std::clamp(o.scale, 0.25f, 4.f);
 	if (o.headless) {
 		if (!m_ctx.initOffscreen(uint32_t(std::lround(float(o.width) * scale)), uint32_t(std::lround(float(o.height) * scale)),
@@ -141,6 +180,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 
 	if (!m_gui.init(m_ctx, { CR_DATA_DIR, FXFORGE_DATA_DIR, GAMEGUI_DATA_DIR }, m_width, m_height, m_pixelScale, error))
 		return false;
+#endif
 	m_gui.showCursor(!m_liveInput);
 	m_gui.setDrawHandler([this](const std::string& panel, const fx::Box& area) { draw(panel, area); });
 	if (!m_gui.loadLayout("gui/layout.xml") || !m_gui.find("Hud")) {
@@ -169,7 +209,11 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	};
 	m_hud.onLoad = [this](const std::string& slot) { loadSlot(slot); };
 	m_hud.onStart = [this](const GenOptions& opt, uint64_t seed) { startCampaign(opt, seed); };
+#ifdef __EMSCRIPTEN__
+	m_hud.onQuit = [] {};	// a page has nothing to quit to
+#else
 	m_hud.onQuit = [this] { glfwSetWindowShouldClose(m_window, GLFW_TRUE); };
+#endif
 	m_hud.onQuitToTitle = [this] {
 		autosave();
 		m_playing = false;
@@ -199,11 +243,17 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 
 void GameApp::shutdown()
 {
+#ifdef __EMSCRIPTEN__
+	m_gui.shutdown();
+	m_guiDevice = nullptr;
+	m_scene.reset();
+#else
 	m_ctx.waitIdle();
 	m_gui.shutdown();
 	if (m_renderer) m_renderer->shutdown();
 	m_renderer.reset();
 	m_ctx.shutdown();
+#endif
 	if (m_window) glfwDestroyWindow(m_window);
 	m_window = nullptr;
 	glfwTerminate();
@@ -291,6 +341,10 @@ bool GameApp::saveSlot(const std::string& slot, bool quiet)
 		m_hud.toast("Could not save: " + why, true);
 		return false;
 	}
+#ifdef __EMSCRIPTEN__
+	// from the page's memory to IndexedDB, so the save outlives the tab
+	EM_ASM({ FS.syncfs(false, function(e) { if (e) console.warn('saves:', e); }); });
+#endif
 	if (!quiet) {
 		const auto s = std::find_if(std::begin(kSlots), std::end(kSlots), [&](const auto& k) { return slot == k.first; });
 		m_hud.toast(std::string("Saved to ") + (s != std::end(kSlots) ? s->second : slot.c_str()) + ", cycle " + std::to_string(m_world.cycle));
@@ -1001,71 +1055,103 @@ int GameApp::run(const GameOptions& o)
 		shutdown();
 		return 1;
 	}
+	m_options = o;
 
 	// a click spans frames (move, press, release), as real input does;
 	// gamegui hit-tests right only after a few updates
-	std::vector<std::string> input;
-	if (!o.input.empty()) input.push_back("wait 3");
+	m_input.clear();
+	if (!o.input.empty()) m_input.push_back("wait 3");
 	for (const std::string& step : o.input) {
 		std::istringstream in(step);
 		std::string op, x, y, b = "0";
 		in >> op;
 		if (op == "click" && (in >> x >> y)) {
 			in >> b;
-			input.push_back("move " + x + " " + y);
-			input.push_back("down " + b);
-			input.push_back("up " + b);
+			m_input.push_back("move " + x + " " + y);
+			m_input.push_back("down " + b);
+			m_input.push_back("up " + b);
 		} else {
-			input.push_back(step);
+			m_input.push_back(step);
 		}
 	}
-	size_t inputPos = 0;
-	int inputWait = 0;
+	m_inputPos = 0;
+	m_inputWait = 0;
+	m_last = glfwGetTime();
+	m_frameNo = 0;
+	m_exitCode = 0;
 
-	double last = glfwGetTime();
-	int frameNo = 0, exitCode = 0;
-	while (!glfwWindowShouldClose(m_window)) {
-		glfwPollEvents();
-		const double now = glfwGetTime();
-		float dt = std::min(float(now - last), 0.1f);
-		last = now;
-		if (o.frames > 0) dt = 1.f / 60.f;
-
-		std::string stepShot;
-		if (inputWait > 0) {
-			--inputWait;
-		} else if (inputPos < input.size()) {
-			if (!inputStep(input[inputPos], inputWait, stepShot)) {
-				std::cerr << "cyber_rangers: bad input step: " << input[inputPos] << "\n";
-				exitCode = 2;
-				break;
+#ifdef __EMSCRIPTEN__
+	emscripten_set_main_loop_arg(
+		[](void* p) {
+			GameApp* app = static_cast<GameApp*>(p);
+			if (!app->step()) {
+				emscripten_cancel_main_loop();
+				app->finish();
 			}
-			++inputPos;
-		}
-		const bool inputDone = inputPos >= input.size() && inputWait == 0;
-		const bool lastFrame = o.frames > 0 && frameNo + 1 >= o.frames && inputDone;
-		frame(dt, (lastFrame && !o.screenshot.empty()) || !stepShot.empty());
-		++frameNo;
+		},
+		this, 0, false);
+	return 0;
+#else
+	while (step()) {
+	}
+	return finish();
+#endif
+}
 
-		auto save = [&](const std::string& file) {
-			std::vector<uint8_t> rgba;
-			uint32_t w = 0, h = 0;
-			if (m_ctx.readPixels(rgba, w, h) && fx::writePng(file, rgba, w, h)) {
-				std::printf("screenshot %s (%ux%u)\n", file.c_str(), w, h);
-				return true;
-			}
-			std::cerr << "cyber_rangers: could not write " << file << "\n";
+bool GameApp::step()
+{
+	const GameOptions& o = m_options;
+	if (glfwWindowShouldClose(m_window)) return false;
+	glfwPollEvents();
+	const double now = glfwGetTime();
+	float dt = std::min(float(now - m_last), 0.1f);
+	m_last = now;
+	if (o.frames > 0) dt = 1.f / 60.f;
+
+	std::string stepShot;
+	if (m_inputWait > 0) {
+		--m_inputWait;
+	} else if (m_inputPos < m_input.size()) {
+		if (!inputStep(m_input[m_inputPos], m_inputWait, stepShot)) {
+			std::cerr << "cyber_rangers: bad input step: " << m_input[m_inputPos] << "\n";
+			m_exitCode = 2;
 			return false;
-		};
-		if (!stepShot.empty()) save(stepShot);
-		if (lastFrame) {
-			if (!o.screenshot.empty() && !save(o.screenshot)) exitCode = 1;
-			break;
 		}
+		++m_inputPos;
 	}
+	const bool inputDone = m_inputPos >= m_input.size() && m_inputWait == 0;
+	const bool lastFrame = o.frames > 0 && m_frameNo + 1 >= o.frames && inputDone;
+	frame(dt, (lastFrame && !o.screenshot.empty()) || !stepShot.empty());
+	++m_frameNo;
+
+	auto save = [&](const std::string& file) {
+#ifdef __EMSCRIPTEN__
+		std::cerr << "cyber_rangers: no screenshots in the browser (" << file << ")\n";
+		return false;
+#else
+		std::vector<uint8_t> rgba;
+		uint32_t w = 0, h = 0;
+		if (m_ctx.readPixels(rgba, w, h) && fx::writePng(file, rgba, w, h)) {
+			std::printf("screenshot %s (%ux%u)\n", file.c_str(), w, h);
+			return true;
+		}
+		std::cerr << "cyber_rangers: could not write " << file << "\n";
+		return false;
+#endif
+	};
+	if (!stepShot.empty()) save(stepShot);
+	if (lastFrame) {
+		if (!o.screenshot.empty() && !save(o.screenshot)) m_exitCode = 1;
+		return false;
+	}
+	return true;
+}
+
+int GameApp::finish()
+{
 	if (m_liveInput) autosave();	// the window closed mid-turn: keep what was done
 	shutdown();
-	return exitCode;
+	return m_exitCode;
 }
 
 void GameApp::frame(float dt, bool capture)
@@ -1129,17 +1215,42 @@ void GameApp::frame(float dt, bool capture)
 	m_effects.update(dt);
 	m_effects.collect(m_list);
 
+	const glm::vec3 background(0.005f, 0.012f, 0.025f);
+	const fx::OrbitCamera* camera = m_rift ? &m_rview.camera : m_battle ? &m_bview.camera : &m_map.camera;
+#ifdef __EMSCRIPTEN__
+	(void)capture;
+	int fbw = 0, fbh = 0;
+	glfwGetFramebufferSize(m_window, &fbw, &fbh);
+	web::Gpu& gpu = web::gpu();
+	if (!gpu.beginFrame(uint32_t(std::max(fbw, 0)), uint32_t(std::max(fbh, 0)), background)) return;
+	m_guiDevice->beginFrame();
+	web::SceneFrame sf;
+	sf.list = &m_list;
+	sf.assets = &m_assets;
+	sf.camera = camera;
+	sf.lines = &m_lines;
+	sf.background = background;
+	sf.width = gpu.width();
+	sf.height = gpu.height();
+	m_scene->prepare(sf);
+	m_gui.update(dt);
+	m_scene->record(gpu.pass());
+	m_gui.render();
+	m_guiDevice->endFrame();
+	gpu.endFrame();
+#else
 	if (!m_ctx.beginFrame()) return;
 	m_gui.beginFrame(m_ctx.cmd(), m_ctx.frameIndex(), m_ctx.extent());
 	fx::ViewportFrame vf;
 	vf.list = &m_list;
 	vf.assets = &m_assets;
-	vf.camera = m_rift ? &m_rview.camera : m_battle ? &m_bview.camera : &m_map.camera;
+	vf.camera = camera;
 	vf.lines = &m_lines;
 	vf.grid = false;	// our own floor: vsd's grid draws axis lines across the map
-	vf.background = glm::vec3(0.005f, 0.012f, 0.025f);
+	vf.background = background;
 	const VkExtent2D ext = m_ctx.extent();
 	vf.rect = VkRect2D{ { 0, 0 }, ext };
+	vf.fxaa = m_antialias;
 	m_renderer->prepare(vf);
 	m_ctx.beginPass(glm::vec4(vf.background, 1.f));
 	m_gui.update(dt);
@@ -1147,6 +1258,7 @@ void GameApp::frame(float dt, bool capture)
 	m_gui.render();
 	m_gui.endFrame();
 	m_ctx.endFrame(capture);
+#endif
 
 	m_ui.pressed = m_ui.released = false;
 }

@@ -7,6 +7,10 @@ pirates and Coalition security fight, trade and climb the leaderboard on their o
 The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes next is
 [docs/DESIGN.md](docs/DESIGN.md).
 
+**Play it in the browser:** [bagobor.github.io/cyber-rangers](https://bagobor.github.io/cyber-rangers/).
+It needs WebGPU: a current Chrome or Edge, Safari 26, or Firefox 141 or later on Windows.
+Saves stay in the browser.
+
 ![The network map at cycle 25](docs/map.png)
 
 ## What works
@@ -70,6 +74,20 @@ The simulation and its tests build alone, without Vulkan:
 ```bash
 cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./build/sim/crsim_tests
 ```
+
+### Browser build
+
+The browser version compiles the same game with Emscripten and draws with WebGPU
+(`web/src`: a scene renderer that matches the native look, and a gamegui device). You need
+Emscripten 7 and Ninja:
+
+```bash
+./web/build.sh
+```
+
+The page lands in `build/web/site`; serve that folder over HTTP and open it. The game data
+ships as `cyber_rangers.data`, and saves go to IndexedDB. A GitHub workflow
+(`.github/workflows/pages.yml`) builds it on every push and publishes `main` to GitHub Pages.
 
 ## Play
 
@@ -146,7 +164,8 @@ RIFT in the subnet panel:
 | Enter | Back to the network when the run is over |
 
 Cross the red ring to break off, then jump out before the next turn. `--seed N` (or `--turns
-N`) skips the title screen and starts a Standard campaign on that seed.
+N`) skips the title screen and starts a Standard campaign on that seed. The game smooths edges
+with FXAA; `--no-aa` turns it off.
 
 ## Scripted and headless runs
 
@@ -275,5 +294,7 @@ script never touches your own:
   `exchange`, `clinic`, `darknet`, the rift daemons `rift_drone`, `rift_turret`,
   `rift_sentinel`, `rift_warden`, and `warden_prime`, the Purger hive kernel. A shape without a file falls back to a stand-in built in
   `src/game/meshes.cpp`. Model in metres
-  with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across.
+  with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across. Keep trim
+parts on the body's surface: a neon part that floats free of the hull reads as debris once the
+model moves.
 - **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`.

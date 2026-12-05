@@ -11,7 +11,7 @@
 #include <editor/draw2d.h>
 #include <core/player.h>
 #include <render/camera.h>
-#include <render/renderer3d.h>
+#include <render/line_vertex.h>
 
 #include <map>
 #include <vector>
@@ -59,7 +59,13 @@ public:
 	float time() const { return m_time; }
 
 private:
-	glm::vec3 restingPos(const World& w, int agent) const;
+	/// Where an agent sits at map time `t` once the turn's move is over.
+	glm::vec3 restingPos(const World& w, int agent, float t) const;
+	/// Where an agent is at map time `t`, `anim` into the turn's move.
+	glm::vec3 agentPosAt(const World& w, int agent, float t, float anim) const;
+	/// Which way an agent flies (y = 0, not normalized): along its motion
+	/// right now, else along its route or its orbit.
+	glm::vec3 heading(const World& w, int agent) const;
 	glm::vec3 serverPos(const World& w, int server) const;
 	void put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
 		glm::vec4 bodyTint = glm::vec4(1.f)) const;
