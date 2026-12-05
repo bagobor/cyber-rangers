@@ -317,6 +317,23 @@ point a level on six skills.
 - **Specialization.** The source with the most experience names the Ranger: Net-Enforcer
   (combat), Data-Broker (trade), Fixer (contracts), Black-Hat (darknet), Rift Diver or Frontline
   Ranger (the war). Under 100 experience the Ranger is a Rookie.
+- **AI Rangers** spend their points as they level, on a plan that suits their temperament
+  (`detail::aiLearn`). Each skill has a weight, and the next point goes to the skill furthest
+  behind its share:
+
+  | Temperament | Targeting | Evasion | Systems | Market-Ops | Social |
+  |---|---|---|---|---|---|
+  | Hunter (aggression over 0.6) | 3 | 3 | 2 | 0 | 1 |
+  | Trader (aggression under 0.35) | 0 | 2 | 1 | 3 | 2 |
+  | The rest | 2 | 2 | 1 | 2 | 1 |
+
+  Botnet Command stays untrained: drones fly only with the player's rig. Off-screen fights count
+  the skills too: Targeting cuts the 20% miss chance by 3 points a point and adds 3% damage a
+  point, and the target's Evasion takes 5% a point off each hit. In a rift dive each point of
+  Targeting or Evasion adds 2% to the chance of clearing it, and Systems Engineering cuts the
+  patch bill at a hub. In battles beside the player their skills work as the player's do. The
+  NetFeed reports when an AI Ranger masters a skill, and the leaderboard shows each Ranger's
+  level.
 - **Quests** see the skills as counters named `targeting`, `evasion`, `systems`, `market`,
   `social` and `botnet`, so a `.quest` file can offer `* [social >= 2] ...` without declaring
   them. Help Desk Con and Cell 404 now have one such choice each.
@@ -330,7 +347,11 @@ Balance, from probes over 30 seeds (December 2026):
   cycle 100: seven points, enough to max one skill and start a second, never all six (30
   points).
 - AI Rangers earn experience by the same rules (mostly from trade) and stand at level 3.6 on
-  average at cycle 100. They spend no points.
+  average at cycle 100, with 2.6 points spent, and at 4.7 by cycle 200. With the player
+  sitting the war out (`tools/balance/ai_rangers.cpp`), their skills barely move the front: at
+  cycle 100, 7.9 subnets fallen against 8.2 with the skills wiped, 2.3 liberated against 1.7,
+  and the Purgers take the network in 14 of 30 seeds by cycle 200 either way. The war still
+  needs the player.
 - Against Warden Prime at cycle 80 (40 seeds, autopilot), a Bulwark Mk II wins 0 times bare,
   22 with Targeting 5, 21 with Botnet Command 5, 2 with Evasion 5 (which keeps it alive, 100
   rounds on average, without the damage to finish), 31 with Targeting 5 and Evasion 2. A

@@ -277,3 +277,43 @@ TEST_CASE("quest files may test skills without declaring them")
 		error);
 	CHECK(checkQuest(q).empty());
 }
+
+TEST_CASE("AI Rangers spend their points on a plan that suits them")
+{
+	World w = generate(1);
+	std::vector<int> rangers;
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Ranger) rangers.push_back(a.id);
+	REQUIRE(rangers.size() >= 2);
+	Agent& hunter = w.agents[size_t(rangers[0])];
+	Agent& trader = w.agents[size_t(rangers[1])];
+	hunter.aggression = 0.9f;
+	trader.aggression = 0.1f;
+	const size_t news = w.news.size();
+	detail::gainXp(w, hunter, XpSource::Combat, xpForLevel(9));
+	detail::gainXp(w, trader, XpSource::Trade, xpForLevel(9));
+	for (const Agent* a : { &hunter, &trader }) {
+		CHECK(level(*a) == 9);
+		CHECK(skillPoints(*a) == 0);	// all eight spent
+		CHECK(skillLevel(*a, Skill::Botnet) == 0);
+	}
+	// hunter weights 3:3:2:1 over Targeting, Evasion, Systems, Social
+	CHECK(skillLevel(hunter, Skill::Targeting) == 3);
+	CHECK(skillLevel(hunter, Skill::Evasion) == 2);
+	CHECK(skillLevel(hunter, Skill::Systems) == 2);
+	CHECK(skillLevel(hunter, Skill::Social) == 1);
+	CHECK(skillLevel(hunter, Skill::MarketOps) == 0);
+	CHECK(skillLevel(trader, Skill::MarketOps) >= 3);
+	CHECK(skillLevel(trader, Skill::Targeting) == 0);
+	CHECK(w.news.size() == news);	// no Ranger is at a peak yet
+
+	// evasion from the skill reaches the rig, as it does for the player
+	const float before = hunter.evasion;
+	detail::gainXp(w, hunter, XpSource::Combat, xpForLevel(30));
+	CHECK(skillLevel(hunter, Skill::Targeting) == kMaxSkill);
+	CHECK(skillLevel(hunter, Skill::Evasion) == kMaxSkill);
+	CHECK(hunter.evasion == doctest::Approx(before + 0.15f));
+	CHECK(skillPoints(hunter) > 0);	// nothing left it wants: Market-Ops and Botnet stay untrained
+	CHECK(skillLevel(hunter, Skill::MarketOps) == 0);
+	CHECK(w.news.size() > news);	// "... masters Targeting ..."
+}

@@ -565,9 +565,11 @@ void fight(World& w, int subnet)
 		std::vector<int> foes;
 		for (int o : present)
 			if (o != id && hostile(a, w.agents[size_t(o)])) foes.push_back(o);
-		if (foes.empty() || w.rng.chance(0.2f)) continue;	// miss
+		if (foes.empty() || w.rng.chance(0.2f - skillAccuracy(a))) continue;	// miss
 		const int t = foes[size_t(w.rng.below(int(foes.size())))];
-		damage[t] += int(std::lround(float(a.attack) * w.rng.range(0.6f, 1.4f)));
+		// Targeting hits harder, Evasion takes the edge off what comes in
+		const float hit = float(a.attack) * w.rng.range(0.6f, 1.4f) * skillDamage(a) * (1.f - skillEvasion(w.agents[size_t(t)]));
+		damage[t] += int(std::lround(hit));
 		lastHit[t] = id;
 	}
 	// the Coalition's fleet fires at Purgers
@@ -747,7 +749,7 @@ void repairDocked(World& w)
 		if (!a.alive || a.kind != AgentKind::Ranger || a.docked < 0 || a.hull >= a.maxHull) continue;
 		const int fix = std::min({ 25, a.maxHull - a.hull, a.credits / 2 });
 		a.hull += fix;
-		a.credits -= fix * 2;
+		a.credits -= int(std::lround(float(fix * 2) * patchFactor(a)));
 		for (Mount& m : a.mounts) m.wear = std::max(0.f, m.wear - 0.2f);
 		for (Module& m : a.modules) m.wear = std::max(0.f, m.wear - 0.2f);
 		refit(a);

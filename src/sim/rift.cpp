@@ -616,7 +616,7 @@ void detail::updateRifts(World& w)
 			a.subnet = rift.subnet;
 			w.rifts.erase(w.rifts.begin() + std::ptrdiff_t(i));
 			const std::string where = w.subnets[size_t(rift.subnet)].name;
-			if (w.rng.chance(0.75f - 0.15f * float(rift.tier - 1))) {
+			if (w.rng.chance(0.75f - 0.15f * float(rift.tier - 1) + riftClearBonus(a))) {
 				++a.riftsCleared;
 				if (w.rng.chance(0.5f) && int(a.relics.size()) < kRelicSlots) {
 					const Relic relic = Relic(w.rng.below(kRelics));

@@ -14,6 +14,9 @@
 //   Social Engineering   bigger contract and quest payouts; quests can test it
 //   Botnet Command       allied botnet drones fight beside the rig in battles
 //
+// AI Rangers spend their points as they level (detail::aiLearn), and their
+// skills count in off-screen fights and rift dives too.
+//
 // Console quests see the skills as counters named by skillKey(): a .quest
 // file can offer a choice with [social >= 2] without declaring it.
 //
@@ -61,12 +64,17 @@ float buyFactor(const Agent& a);		///< multiplies market buy prices
 float sellFactor(const Agent& a);		///< multiplies market sell prices
 float rewardFactor(const Agent& a);		///< multiplies contract and quest pay
 float riftDamageTaken(const Agent& a);	///< multiplies damage the rig takes in a rift
+float riftClearBonus(const Agent& a);	///< added to an AI Ranger's chance to clear a rift it dives
 /// Botnet drones that join the rig's battles.
 int botnetDrones(const Agent& a);
 
 namespace detail {
 /// Experience for an agent; the player hears about a new level.
 void gainXp(World& w, Agent& a, XpSource from, int xp);
+/// An AI Ranger spends its skill points on a plan that suits its temperament:
+/// hunters on Targeting and Evasion, traders on Market-Ops and Social
+/// Engineering. gainXp calls it on every level an AI Ranger gains.
+void aiLearn(World& w, Agent& a);
 } // namespace detail
 
 } // namespace cr

@@ -651,7 +651,9 @@ void Hud::leaderPanel(fx::Painter& p, const fx::Box& b)
 		char buf[64];
 		std::snprintf(buf, sizeof buf, "%2d", ++n);
 		p.text({ in.x0, y, in.x0 + 22.f, y + 20.f }, buf, ui::dim, fx::Align::Right, true);
-		p.text({ in.x0 + 30.f, y, in.x1 - 116.f, y + 20.f }, a.name, c, fx::Align::Left, true);
+		std::snprintf(buf, sizeof buf, "L%d", level(a));
+		p.text({ in.x0 + 28.f, y, in.x0 + 54.f, y + 20.f }, buf, ui::dim, fx::Align::Left, true);
+		p.text({ in.x0 + 56.f, y, in.x1 - 116.f, y + 20.f }, a.name, c, fx::Align::Left, true);
 		std::snprintf(buf, sizeof buf, "%d pts", a.rankPoints());
 		p.text({ in.x1 - 116.f, y, in.x1 - 50.f, y + 20.f }, buf, c, fx::Align::Right, true);
 		std::snprintf(buf, sizeof buf, "%d kill%s", a.kills, a.kills == 1 ? "" : "s");

@@ -14,3 +14,4 @@ c++ -std=c++20 -O2 -Isrc -Ibuild/sim/_deps/glm-src tools/balance/levelling.cpp b
 - `levelling.cpp`: how fast an active player levels over a campaign (Milestone 7).
 - `skills_vs_prime.cpp CYCLE`: Warden Prime against Bulwarks with skill mixes (Milestones 6, 7).
 - `skills_small_fight.cpp SWARMS [TIER]`: what each combat skill does in a small fight.
+- `ai_rangers.cpp SKILLS`: the war without the player, AI Ranger skills on (1) or wiped (0).
