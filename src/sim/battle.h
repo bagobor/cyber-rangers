@@ -12,7 +12,9 @@
 //   4. damage lands: firewall first, then hull; firewalls recharge a little.
 //
 // Firing wears a mount, and hull hits can wear a random one; wear costs
-// accuracy and damage and a mount at full wear stops working. A unit that
+// accuracy and damage and a mount at full wear stops working. Modules and
+// relics add accuracy, damage, repairs and a firewall snapback; Purger
+// hits leave corruption in the rig. A unit that
 // ends a move outside the arena's ring has broken off. finishBattle writes
 // hull, wear, kills and bounties back to the World.
 
@@ -39,6 +41,12 @@ struct Combatant {
 	float speed = 3.f;
 	float evasion = 0.f;
 	std::vector<Mount> mounts;
+	std::vector<Module> modules;	///< worn by hits, written back afterwards
+	float accuracy = 0.f;		///< fitting and corruption: added to every hit chance
+	float damage = 1.f;			///< fitting and stims: multiplies every hit
+	int patchPerRound = 0;		///< Auto-Patcher
+	bool snap = false;			///< Firewall Snapback still unused
+	float corruption = 0.f;		///< Purger hits on the hull raise it
 	std::vector<int> cooldown;	///< rounds each mount still rests (0 = ready)
 	bool alive = true;
 	bool escaped = false;
@@ -96,8 +104,9 @@ int fireTarget(const Battle& b, int from, int mount);
 /// Plays one round (the AI plots its units first).
 void battleRound(Battle& b);
 
-/// Writes the result back to the World: hull, wear, deaths, bounties,
-/// news; a lost battle reboots the player at a safe hub. Once.
+/// Writes the result back to the World: hull, wear, corruption, deaths,
+/// bounties, the player's Data-Siphon salvage and relic finds, news; a lost
+/// battle reboots the player at a safe hub. Once.
 void finishBattle(World& w, Battle& b);
 
 } // namespace cr

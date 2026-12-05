@@ -1,6 +1,9 @@
 #include "game/hud.h"
 
+#include "sim/fitting.h"
+
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace cr {
@@ -108,7 +111,7 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	const float bottom = area.y1 - feedH - 22.f;
 	subnetPanel(p, { area.x0 + 12.f, top, area.x0 + 322.f, bottom });
 	if (m_w.me().docked >= 0)
-		marketPanel(p, { area.x1 - 484.f, top, area.x1 - 12.f, std::min(bottom, top + 330.f) });
+		dockPanel(p, { area.x1 - 484.f, top, area.x1 - 12.f, bottom });
 	else
 		leaderPanel(p, { area.x1 - 292.f, top, area.x1 - 12.f, std::min(bottom, top + 300.f) });
 	feedPanel(p, { area.x0 + 12.f, area.y1 - feedH - 12.f, area.x1 - 262.f, area.y1 - 12.f });
@@ -132,7 +135,9 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, buf, ui::bad, fx::Align::Center, true, true);
 		} else if (s.infection > 0.f && !s.deep) {
 			char buf[32];
-			std::snprintf(buf, sizeof buf, "%s %d%%", s.quarantined ? "quarantined" : "infected", int(s.infection * 100.f + 0.5f));
+			// a quarantined subnet's infection shows in the subnet panel; the short label keeps neighbours apart
+			if (s.quarantined) std::snprintf(buf, sizeof buf, "quarantined");
+			else std::snprintf(buf, sizeof buf, "infected %d%%", int(s.infection * 100.f + 0.5f));
 			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, buf, ui::warn, fx::Align::Center, true, true);
 		}
 	}
@@ -235,8 +240,16 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			const Server& server = m_w.servers[size_t(sv)];
 			const fx::Box r = row(in, y, 28.f);
 			p.text({ r.x0, r.y0, r.x1 - 70.f, r.y0 + 14.f }, server.name, ui::text, fx::Align::Left, true);
-			p.text({ r.x0, r.y0 + 14.f, r.x1 - 70.f, r.y1 }, server.trades ? "market" : "services come in milestone 3", ui::dim, fx::Align::Left, true);
-			if (here && server.trades) {
+			const char* what = "services come later";
+			switch (server.kind) {
+			case ServerKind::Hub: what = "market, shop"; break;
+			case ServerKind::Darknet: what = "contraband, black market"; break;
+			case ServerKind::Clinic: what = "patch bay, stims, recompiling"; break;
+			default: break;
+			}
+			const bool dockable = server.trades || server.kind == ServerKind::Clinic;
+			p.text({ r.x0, r.y0 + 14.f, r.x1 - 70.f, r.y1 }, what, ui::dim, fx::Align::Left, true);
+			if (here && dockable) {
 				if (me.docked == sv) {
 					if (button(p, { r.x1 - 64.f, r.y0, r.x1, r.y1 }, "Undock", !busy)) orderUndock(m_w, m_w.player);
 				} else {
@@ -269,13 +282,70 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 	}
 }
 
-void Hud::marketPanel(fx::Painter& p, const fx::Box& b)
+bool Hud::openTab(const std::string& name)
+{
+	const Agent& me = m_w.me();
+	if (me.docked < 0) return false;
+	const ServerKind k = m_w.servers[size_t(me.docked)].kind;
+	const bool ok = name == "rig" || (name == "market" && m_w.servers[size_t(me.docked)].trades) ||
+		(name == "shop" && (k == ServerKind::Hub || k == ServerKind::Darknet)) || (name == "clinic" && k == ServerKind::Clinic);
+	if (!ok) return false;
+	m_tab = name;
+	m_tabServer = me.docked;
+	m_scroll = 0.f;
+	return true;
+}
+
+void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
+{
+	const Agent& me = m_w.me();
+	const Server& s = m_w.servers[size_t(me.docked)];
+	// the tabs this server has
+	std::vector<std::pair<std::string, std::string>> tabs;	// id, label
+	if (s.trades) tabs.push_back({ "market", "MARKET" });
+	if (s.kind == ServerKind::Hub) tabs.push_back({ "shop", "SHOP" });
+	if (s.kind == ServerKind::Darknet) tabs.push_back({ "shop", "BLACK MARKET" });
+	if (s.kind == ServerKind::Clinic) tabs.push_back({ "clinic", "CLINIC" });
+	tabs.push_back({ "rig", "YOUR RIG" });
+	if (m_tabServer != me.docked || std::none_of(tabs.begin(), tabs.end(), [&](const auto& t) { return t.first == m_tab; })) {
+		m_tab = tabs.front().first;
+		m_tabServer = me.docked;
+		m_scroll = 0.f;
+	}
+
+	panel(p, b, s.name.c_str());
+	const fx::Box in = b.inset(10.f);
+	float x = in.x0;
+	const float ty = b.y0 + 30.f;
+	for (const auto& [id, label] : tabs) {
+		const float w = p.textWidth(label, true) + 22.f;
+		const fx::Box t{ x, ty, x + w, ty + 22.f };
+		const bool on = id == m_tab;
+		if (on) p.roundRect(t, ui::accent, 3.f, ui::edge, 1.f);
+		else if (button(p, t, label)) {
+			m_tab = id;
+			m_scroll = 0.f;
+		}
+		if (on) p.text(t, label, ui::text, fx::Align::Center, true);
+		x += w + 4.f;
+	}
+	if (button(p, { in.x1 - 70.f, ty, in.x1, ty + 22.f }, "Undock", !busy)) {
+		orderUndock(m_w, m_w.player);
+		return;
+	}
+	const fx::Box body{ in.x0, ty + 30.f, in.x1, in.y1 };
+	p.pushClip(body);
+	if (m_tab == "market") marketTab(p, body, body.y0);
+	else if (m_tab == "shop") shopTab(p, body, body.y0 - m_scroll);
+	else if (m_tab == "clinic") clinicTab(p, body, body.y0);
+	else rigTab(p, body, body.y0 - m_scroll);
+	p.popClip();
+}
+
+void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 {
 	Agent& me = m_w.me();
 	Server& s = m_w.servers[size_t(me.docked)];
-	panel(p, b, ("MARKET  " + s.name).c_str());
-	const fx::Box in = b.inset(10.f);
-	float y = b.y0 + 32.f;
 	const float cName = in.x0, cStock = in.x0 + 150.f, cBuy = in.x0 + 198.f, cSell = in.x0 + 240.f, cHold = in.x0 + 282.f,
 				cBtn = in.x0 + 316.f;
 	auto header = [&](float x, const char* t) { p.text({ x, y, x + 60.f, y + 14.f }, t, ui::dim, fx::Align::Left, true); };
@@ -307,15 +377,225 @@ void Hud::marketPanel(fx::Painter& p, const fx::Box& b)
 			sell(m_w, m_w.player, g, me.cargo[size_t(gi)]);
 		y += 24.f;
 	}
-	y += 8.f;
-	const int cost = patchCost(me);
-	const std::string label = cost > 0 ? "PATCH RIG  (" + thousands(cost) + " cr)" : "Rig intact";
-	if (button(p, { in.x0, y, in.x0 + 200.f, y + 26.f }, label, !busy && cost > 0) && !patch(m_w, m_w.player, &why)) toast(why, true);
-	if (button(p, { in.x1 - 100.f, y, in.x1, y + 26.f }, "Undock", !busy)) orderUndock(m_w, m_w.player);
-	y += 34.f;
+	y += 10.f;
 	if (me.tradeProfit != 0)
 		p.text({ in.x0, y, in.x1, y + 16.f }, "Trade profit so far: " + thousands(me.tradeProfit) + " cr",
 			me.tradeProfit > 0 ? ui::good : ui::bad, fx::Align::Left, true);
+}
+
+namespace {
+
+std::string itemName(const ShopItem& it)
+{
+	switch (it.kind) {
+	case ShopItem::Kind::Chassis: return std::string(chassisSpec(it.id).name) + " chassis";
+	case ShopItem::Kind::Weapon: return std::string(weaponSpec(Weapon(it.id)).name) + " " + tierName(it.tier);
+	case ShopItem::Kind::Module: return std::string(moduleName(ModuleKind(it.id))) + " " + tierName(it.tier);
+	case ShopItem::Kind::Relic: return std::string(relicName(Relic(it.id))) + " (relic)";
+	}
+	return "?";
+}
+
+std::string chassisLine(const ChassisSpec& c)
+{
+	char buf[160];
+	std::snprintf(buf, sizeof buf, "hull %d  hold %d  %d mounts  %d slots  speed %.1f  fw %d", c.hull, c.capacity, c.mounts, c.slots,
+		c.speed, c.firewall);
+	return buf;
+}
+
+std::string weaponLine(Weapon w, int tier)
+{
+	const WeaponSpec& s = weaponSpec(w);
+	const Mount m{ w, tier };
+	char buf[160];
+	std::snprintf(buf, sizeof buf, "dmg %d  range %.0f  %d%% acc%s%s", weaponDamage(m), s.range, int(weaponAccuracy(m) * 100.f + 0.5f),
+		s.splash > 0.f ? "  splash" : "", s.homing ? "  homing  1 shot/3 rounds" : "");
+	return buf;
+}
+
+std::string itemLine(const ShopItem& it)
+{
+	switch (it.kind) {
+	case ShopItem::Kind::Chassis: return chassisLine(chassisSpec(it.id));
+	case ShopItem::Kind::Weapon: return weaponLine(Weapon(it.id), it.tier);
+	case ShopItem::Kind::Module: return moduleEffect(ModuleKind(it.id), it.tier);
+	case ShopItem::Kind::Relic: return relicEffect(Relic(it.id));
+	}
+	return "";
+}
+
+} // namespace
+
+void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
+{
+	const Agent& me = m_w.me();
+	const Server& s = m_w.servers[size_t(me.docked)];
+	const bool own = s.kind == ServerKind::Hub && m_w.subnets[size_t(s.subnet)].owner == me.faction;
+	const ChassisSpec& c = chassisSpec(me.chassis);
+	char buf[160];
+	std::snprintf(buf, sizeof buf, "Free: %d of %d mounts, %d of %d module slots%s", c.mounts - int(me.mounts.size()), c.mounts,
+		c.slots - int(me.modules.size()), c.slots, own ? ".  15% off: your faction" : "");
+	p.text({ in.x0, y, in.x1, y + 16.f }, buf, own ? ui::good : ui::dim, fx::Align::Left, true);
+	y += 22.f;
+	ShopItem::Kind last = ShopItem::Kind(255);
+	std::string why;
+	for (int i = 0; i < int(s.shop.size()); ++i) {
+		const ShopItem& it = s.shop[size_t(i)];
+		if (it.kind != last) {
+			static const char* heads[] = { "CHASSIS  (your old one counts in at 60%)", "ATTACK SUITES", "CORE MODULES", "ZERO-DAY RELICS" };
+			p.text({ in.x0, y, in.x1, y + 16.f }, heads[int(it.kind)], ui::cyan, fx::Align::Left, true);
+			y += 18.f;
+			last = it.kind;
+		}
+		const fx::Box r{ in.x0, y, in.x1, y + 32.f };
+		const bool mine = it.kind == ShopItem::Kind::Chassis && it.id == me.chassis;
+		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
+		p.text({ r.x0 + 4.f, r.y0, r.x1 - 150.f, r.y0 + 16.f }, itemName(it), it.kind == ShopItem::Kind::Relic ? ui::warn : ui::text, fx::Align::Left,
+			true);
+		p.text({ r.x0 + 4.f, r.y0 + 15.f, r.x1 - 60.f, r.y0 + 30.f }, itemLine(it), ui::dim, fx::Align::Left, true);
+		const int price = shopPrice(m_w, me, me.docked, i);
+		p.text({ r.x1 - 150.f, r.y0, r.x1 - 62.f, r.y0 + 16.f }, mine ? "fitted" : price == 0 ? std::string("free swap") : thousands(price) + " cr",
+			price > me.credits ? ui::bad : ui::warn, fx::Align::Right, true);
+		if (!mine && button(p, { r.x1 - 56.f, r.y0 + 2.f, r.x1, r.y0 + 22.f }, "BUY", !busy && price <= me.credits)) {
+			if (buyItem(m_w, m_w.player, i, &why)) toast("Fitted: " + itemName(it));
+			else toast(why, true);
+		}
+		y += 34.f;
+	}
+}
+
+void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
+{
+	Agent& me = m_w.me();
+	const Server& s = m_w.servers[size_t(me.docked)];
+	const bool canSell = s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet;
+	const ChassisSpec& c = chassisSpec(me.chassis);
+	char buf[200];
+	std::string why;
+	p.text({ in.x0, y, in.x1, y + 20.f }, std::string(c.name) + " chassis", glm::vec4(1.f));
+	y += 20.f;
+	p.text({ in.x0, y, in.x1, y + 16.f }, c.blurb, ui::dim, fx::Align::Left, true);
+	y += 18.f;
+	std::snprintf(buf, sizeof buf, "Hull %d/%d   Firewall %d   Hold %d   Speed %.1f   Evasion %d%%", me.hull, me.maxHull, me.maxFirewall,
+		me.capacity, me.speed, int(me.evasion * 100.f + 0.5f));
+	p.text({ in.x0, y, in.x1, y + 16.f }, buf, ui::text, fx::Align::Left, true);
+	y += 18.f;
+	if (me.corruption > 0.f || me.stimCycles > 0) {
+		std::string st;
+		if (me.corruption > 0.f) st += "Corruption " + std::to_string(int(me.corruption * 100.f + 0.5f)) + "% (a clinic purges it)   ";
+		if (me.stimCycles > 0) st += "Stim: " + std::to_string(me.stimCycles) + " cycles";
+		p.text({ in.x0, y, in.x1, y + 16.f }, st, me.corruption > 0.f ? ui::bad : ui::good, fx::Align::Left, true);
+		y += 18.f;
+	}
+	const int cost = patchCost(me);
+	if (button(p, { in.x0, y + 2.f, in.x0 + 220.f, y + 26.f }, cost > 0 ? "PATCH HULL AND WEAR  (" + thousands(cost) + " cr)" : "Rig intact",
+			!busy && cost > 0) &&
+		!patch(m_w, m_w.player, &why))
+		toast(why, true);
+	y += 34.f;
+
+	auto sellButton = [&](ShopItem::Kind kind, int index, bool allowed) {
+		const int value = sellValue(me, kind, index);
+		const fx::Box btn{ in.x1 - 96.f, y - 1.f, in.x1, y + 15.f };
+		if (button(p, btn, "SELL " + thousands(value), !busy && allowed)) {
+			if (sellFitted(m_w, m_w.player, kind, index, &why)) toast("Sold for " + thousands(value) + " cr");
+			else toast(why, true);
+			return true;
+		}
+		return false;
+	};
+	auto wearText = [&](float wear, const fx::Box& r) {
+		std::snprintf(buf, sizeof buf, wear >= 1.f ? "BROKEN" : "wear %d%%", int(std::min(wear, 1.f) * 100.f + 0.5f));
+		p.text(r, buf, wear >= 1.f ? ui::bad : wear > 0.6f ? ui::warn : ui::dim, fx::Align::Right, true);
+	};
+
+	std::snprintf(buf, sizeof buf, "ATTACK SUITES  %d / %d", int(me.mounts.size()), c.mounts);
+	p.text({ in.x0, y, in.x1, y + 16.f }, buf, ui::cyan, fx::Align::Left, true);
+	y += 18.f;
+	for (int i = 0; i < int(me.mounts.size()); ++i) {
+		const Mount& m = me.mounts[size_t(i)];
+		p.text({ in.x0 + 4.f, y, in.x1 - 170.f, y + 16.f }, std::string(weaponSpec(m.weapon).name) + " " + tierName(m.tier), ui::text, fx::Align::Left, true);
+		wearText(m.wear, { in.x1 - 170.f, y, in.x1 - 102.f, y + 16.f });
+		if (canSell && sellButton(ShopItem::Kind::Weapon, i, true)) return;
+		p.text({ in.x0 + 4.f, y + 15.f, in.x1, y + 30.f }, weaponLine(m.weapon, m.tier), ui::dim, fx::Align::Left, true);
+		y += 32.f;
+	}
+	y += 6.f;
+	std::snprintf(buf, sizeof buf, "CORE MODULES  %d / %d", int(me.modules.size()), c.slots);
+	p.text({ in.x0, y, in.x1, y + 16.f }, buf, ui::cyan, fx::Align::Left, true);
+	y += 18.f;
+	for (int i = 0; i < int(me.modules.size()); ++i) {
+		const Module& m = me.modules[size_t(i)];
+		p.text({ in.x0 + 4.f, y, in.x1 - 170.f, y + 16.f }, std::string(moduleName(m.kind)) + " " + tierName(m.tier), ui::text, fx::Align::Left, true);
+		wearText(m.wear, { in.x1 - 170.f, y, in.x1 - 102.f, y + 16.f });
+		if (canSell && sellButton(ShopItem::Kind::Module, i, true)) return;
+		p.text({ in.x0 + 4.f, y + 15.f, in.x1, y + 30.f }, moduleEffect(m.kind, m.tier), ui::dim, fx::Align::Left, true);
+		y += 32.f;
+	}
+	y += 6.f;
+	std::snprintf(buf, sizeof buf, "ZERO-DAY RELICS  %d / %d", int(me.relics.size()), kRelicSlots);
+	p.text({ in.x0, y, in.x1, y + 16.f }, buf, ui::cyan, fx::Align::Left, true);
+	y += 18.f;
+	if (me.relics.empty()) {
+		p.text({ in.x0 + 4.f, y, in.x1, y + 16.f }, "None yet. A Data-Siphon digs them out of the wrecks you leave.", ui::dim, fx::Align::Left, true);
+		y += 18.f;
+	}
+	for (int i = 0; i < int(me.relics.size()); ++i) {
+		const Relic r = me.relics[size_t(i)];
+		p.text({ in.x0 + 4.f, y, in.x1 - 102.f, y + 16.f }, relicName(r), ui::warn, fx::Align::Left, true);
+		if (canSell && sellButton(ShopItem::Kind::Relic, i, s.kind == ServerKind::Darknet)) return;
+		p.text({ in.x0 + 4.f, y + 15.f, in.x1, y + 30.f }, relicEffect(r), ui::dim, fx::Align::Left, true);
+		y += 32.f;
+	}
+	if (!canSell) {
+		y += 6.f;
+		p.text({ in.x0, y, in.x1, y + 16.f }, "Sell fittings at a hub or a darknet relay.", ui::dim, fx::Align::Left, true);
+	}
+}
+
+void Hud::clinicTab(fx::Painter& p, const fx::Box& in, float y)
+{
+	Agent& me = m_w.me();
+	std::string why;
+	char buf[200];
+	auto para = [&](const std::string& t, glm::vec4 c) {
+		p.text({ in.x0, y, in.x1, y + 16.f }, t, c, fx::Align::Left, true);
+		y += 16.f;
+	};
+	para("PURGE CORRUPTION", ui::cyan);
+	para("Purger hits leave code in the rig. It costs accuracy and evasion.", ui::dim);
+	y += 4.f;
+	std::snprintf(buf, sizeof buf, "Corruption %d%%", int(me.corruption * 100.f + 0.5f));
+	p.text({ in.x0, y, in.x0 + 140.f, y + 18.f }, buf, me.corruption > 0.f ? ui::bad : ui::good, fx::Align::Left, true);
+	bar(p, { in.x0 + 140.f, y + 6.f, in.x1 - 170.f, y + 12.f }, me.corruption, ui::bad);
+	const int cost = purgeCost(me);
+	if (button(p, { in.x1 - 160.f, y, in.x1, y + 22.f }, cost > 0 ? "PURGE  (" + thousands(cost) + " cr)" : "Rig clean", !busy && cost > 0) &&
+		!purgeCorruption(m_w, m_w.player, &why))
+		toast(why, true);
+	y += 34.f;
+
+	para("COMBAT STIM", ui::cyan);
+	std::snprintf(buf, sizeof buf, "+15%% damage and +0.5 speed in battles for %d cycles.", kStimCycles);
+	para(buf, ui::dim);
+	y += 4.f;
+	if (me.stimCycles > 0) p.text({ in.x0, y, in.x1 - 170.f, y + 18.f }, "Active: " + std::to_string(me.stimCycles) + " cycles left", ui::good, fx::Align::Left, true);
+	if (button(p, { in.x1 - 160.f, y, in.x1, y + 22.f }, "STIM  (" + thousands(kStimPrice) + " cr)", !busy && me.credits >= kStimPrice)) {
+		if (buyStim(m_w, m_w.player, &why)) toast("Stim running");
+		else toast(why, true);
+	}
+	y += 34.f;
+
+	para("OS RECOMPILATION", ui::cyan);
+	const Faction to = recompileTarget(m_w, m_w.player);
+	para(std::string("Your core OS runs ") + factionName(me.faction) + ".", ui::dim);
+	para(std::string("This clinic compiles ") + factionName(to) + ". Hubs of your own", ui::dim);
+	para("faction sell to you at 15% off.", ui::dim);
+	y += 4.f;
+	if (button(p, { in.x0, y, in.x1, y + 26.f }, "RECOMPILE TO " + std::string(factionName(to)) + "  (" + thousands(kRecompilePrice) + " cr)",
+			!busy && to != me.faction && to != Faction::None && me.credits >= kRecompilePrice, true)) {
+		if (!recompileOS(m_w, m_w.player, &why)) toast(why, true);
+	}
 }
 
 void Hud::leaderPanel(fx::Painter& p, const fx::Box& b)
@@ -531,8 +811,10 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 		const WeaponSpec& s = weaponSpec(mount.weapon);
 		const fx::Box r = row(in, y, 48.f);
 		p.rect({ r.x0, r.y0 + 2.f, r.x0 + 3.f, r.y1 - 4.f }, weaponColor(mount.weapon));
-		p.text({ r.x0 + 10.f, r.y0, r.x1 - 60.f, r.y0 + 15.f }, s.name, mount.armed && !mount.broken() ? ui::text : ui::dim, fx::Align::Left, true);
-		std::snprintf(buf, sizeof buf, "range %.0f  dmg %d%s%s", s.range, s.damage, s.splash > 0.f ? "  splash" : "", s.homing ? "  homing" : "");
+		p.text({ r.x0 + 10.f, r.y0, r.x1 - 60.f, r.y0 + 15.f }, std::string(s.name) + " " + tierName(mount.tier),
+			mount.armed && !mount.broken() ? ui::text : ui::dim, fx::Align::Left, true);
+		std::snprintf(buf, sizeof buf, "range %.0f  dmg %d%s%s", s.range, int(std::lround(float(weaponDamage(mount)) * me.damage)),
+			s.splash > 0.f ? "  splash" : "", s.homing ? "  homing" : "");
 		p.text({ r.x0 + 10.f, r.y0 + 15.f, r.x1 - 60.f, r.y0 + 30.f }, buf, ui::dim, fx::Align::Left, true);
 		// what it will do this round
 		std::string status;

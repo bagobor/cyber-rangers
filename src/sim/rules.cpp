@@ -1,6 +1,7 @@
 // The rules: names, prices, orders, and one turn of the whole network.
 
 #include "sim/world.h"
+#include "sim/fitting.h"
 #include "sim/internal.h"
 
 #include <algorithm>
@@ -77,19 +78,21 @@ const WeaponSpec& weaponSpec(Weapon w)
 void outfit(Agent& a, Rng& rng)
 {
 	a.mounts.clear();
+	a.modules.clear();
+	a.relics.clear();
 	switch (a.kind) {
 	case AgentKind::Player:
+		a.chassis = kPathfinder;
 		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket }, { Weapon::LogicBomb } };
-		a.maxFirewall = 30;
-		a.speed = 3.5f;
-		a.evasion = 0.12f;
+		a.modules = { { ModuleKind::FirewallGen } };
 		break;
 	case AgentKind::Ranger:
+		// traders fly Couriers, the rest Pathfinders
+		a.chassis = a.aggression < 0.3f ? 0 : kPathfinder;
 		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket } };
 		if (a.aggression > 0.6f) a.mounts.push_back({ Weapon::LogicBomb });
-		a.maxFirewall = 15 + rng.below(11);
-		a.speed = 3.2f;
-		a.evasion = 0.08f;
+		a.modules = { { ModuleKind::FirewallGen } };
+		if (rng.chance(0.3f)) a.modules.push_back({ ModuleKind::Router });
 		break;
 	case AgentKind::Pirate:
 		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket } };
@@ -103,6 +106,10 @@ void outfit(Agent& a, Rng& rng)
 		a.speed = 4.f;	// swarms outrun rigs: no kiting them forever
 		a.evasion = 0.f;
 		break;
+	}
+	if (a.chassis >= 0) {
+		refit(a);
+		a.hull = a.maxHull;
 	}
 }
 
@@ -139,10 +146,16 @@ int World::countIn(int subnet, AgentKind kind) const
 // prices
 // ---------------------------------------------------------------------------
 
-int jumpTurns(const World& w, int from, int to)
+int jumpTurns(const World& w, int from, int to, const Agent* rig)
 {
 	const float d = glm::distance(w.subnets[size_t(from)].pos, w.subnets[size_t(to)].pos);
-	return std::max(1, int(std::ceil(d / kJumpSpeed)));
+	float speed = kJumpSpeed;
+	int less = 0;
+	if (rig) {
+		speed *= 1.f + 0.15f * moduleStrength(*rig, ModuleKind::Router);
+		less = hasRelic(*rig, Relic::JumpLattice) ? 1 : 0;
+	}
+	return std::max(1, int(std::ceil(d / speed)) - less);
 }
 
 int marketPrice(const Server& s, Good g)
@@ -189,7 +202,7 @@ bool orderJump(World& w, int id, int subnet, std::string* why)
 	if (!w.linked(a.subnet, subnet)) return fail(why, "no jump link to that subnet");
 	a.docked = -1;
 	a.destination = subnet;
-	a.travelTotal = a.travelLeft = jumpTurns(w, a.subnet, subnet);
+	a.travelTotal = a.travelLeft = jumpTurns(w, a.subnet, subnet, &a);
 	return true;
 }
 
@@ -367,6 +380,7 @@ void thinkRanger(World& w, Agent& a)
 		}
 	}
 	sellEverything(w, a);
+	detail::aiShop(w, a);
 	a.goalServer = -1;
 	const TradePlan plan = bestTrade(w, a);
 	if (plan.good >= 0 && plan.perUnit >= 4) {
@@ -697,6 +711,8 @@ void repairDocked(World& w)
 		a.hull += fix;
 		a.credits -= fix * 2;
 		for (Mount& m : a.mounts) m.wear = std::max(0.f, m.wear - 0.2f);
+		for (Module& m : a.modules) m.wear = std::max(0.f, m.wear - 0.2f);
+		refit(a);
 	}
 }
 
@@ -710,6 +726,7 @@ int patchCost(const Agent& a)
 {
 	int cost = (a.maxHull - a.hull) * 2;
 	for (const Mount& m : a.mounts) cost += int(std::lround(std::min(m.wear, 1.f) * kMountPatchCost));
+	for (const Module& m : a.modules) cost += int(std::lround(std::min(m.wear, 1.f) * kMountPatchCost));
 	return cost;
 }
 
@@ -723,20 +740,23 @@ bool patch(World& w, int id, std::string* why)
 	a.hull += points;
 	a.credits -= points * 2;
 	bool fixed = points > 0;
-	for (Mount& m : a.mounts) {
-		const float wear = std::min(m.wear, 1.f);
+	auto mend = [&](float& w) {
+		const float wear = std::min(w, 1.f);
 		const int cost = int(std::lround(wear * kMountPatchCost));
-		if (cost <= 0) continue;
+		if (cost <= 0) return;
 		if (a.credits >= cost) {
 			a.credits -= cost;
-			m.wear = 0.f;
+			w = 0.f;
 			fixed = true;
 		} else if (a.credits > 0) {
-			m.wear = wear - float(a.credits) / kMountPatchCost;
+			w = wear - float(a.credits) / kMountPatchCost;
 			a.credits = 0;
 			fixed = true;
 		}
-	}
+	};
+	for (Mount& m : a.mounts) mend(m.wear);
+	for (Module& m : a.modules) mend(m.wear);
+	refit(a);
 	return fixed || fail(why, "not enough credits");
 }
 
@@ -787,6 +807,17 @@ void endTurn(World& w)
 	spawn(w);
 	economy(w);
 	repairDocked(w);
+	// Auto-Patchers mend rigs in flight; clinic stims wear off
+	for (Agent& a : w.agents) {
+		if (!a.alive || a.chassis < 0) continue;
+		const int mend = int(std::lround(4.f * moduleStrength(a, ModuleKind::AutoPatcher)));
+		if (mend > 0) a.hull = std::min(a.maxHull, a.hull + mend);
+		if (a.stimCycles > 0 && --a.stimCycles == 0) refit(a);
+	}
+	// shops restock
+	if (w.cycle % 15 == 14)
+		for (Server& s : w.servers)
+			if (!w.subnets[size_t(s.subnet)].quarantined) stockShop(w.rng, s, w.subnets[size_t(s.subnet)].owner);
 	for (Agent& a : w.agents)
 		if (a.downTurns > 0) --a.downTurns;
 	++w.cycle;

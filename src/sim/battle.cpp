@@ -1,6 +1,7 @@
 // Turn-based combat inside a subnet (battle.h).
 
 #include "sim/battle.h"
+#include "sim/fitting.h"
 #include "sim/internal.h"
 
 #include <algorithm>
@@ -36,6 +37,15 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.speed = a.speed;
 	c.evasion = a.evasion;
 	c.mounts = a.mounts;
+	c.modules = a.modules;
+	c.corruption = a.corruption;
+	if (a.chassis >= 0) {
+		const RigBonus bonus = rigBonus(a);
+		c.accuracy = bonus.accuracy;
+		c.damage = bonus.damage;
+		c.patchPerRound = bonus.patchPerRound;
+		c.snap = bonus.firewallSnap;
+	}
 	return c;
 }
 
@@ -196,7 +206,7 @@ float hitChance(const Battle& b, int from, int to, int mount)
 	const Mount& m = c.mounts[size_t(mount)];
 	const WeaponSpec& s = weaponSpec(m.weapon);
 	const float d = glm::distance(c.pos, b.units[size_t(to)].pos);
-	float p = s.accuracy * (1.f - 0.3f * std::min(m.wear, 1.f));
+	float p = (weaponAccuracy(m) + c.accuracy) * (1.f - 0.3f * std::min(m.wear, 1.f));
 	if (!s.homing) p *= 1.f - 0.35f * std::min(1.f, d / s.range);
 	p *= 1.f - b.units[size_t(to)].evasion;
 	return std::clamp(p, 0.05f, 0.97f);
@@ -292,8 +302,8 @@ void battleRound(Battle& b)
 			shot.toPos = b.units[size_t(t)].pos;
 			shot.hit = b.rng.chance(hitChance(b, u, t, m));
 			if (shot.hit) {
-				const float scale = (1.f - 0.4f * std::min(mount.wear, 1.f)) * b.rng.range(0.8f, 1.2f);
-				shot.damage = std::max(1, int(std::lround(float(s.damage) * scale)));
+				const float scale = c.damage * (1.f - 0.4f * std::min(mount.wear, 1.f)) * b.rng.range(0.8f, 1.2f);
+				shot.damage = std::max(1, int(std::lround(float(weaponDamage(mount)) * scale)));
 				hits.push_back({ t, shot.damage, u });
 				if (s.splash > 0.f)
 					for (int k = 0; k < int(b.units.size()); ++k) {
@@ -321,9 +331,19 @@ void battleRound(Battle& b)
 			taken += rest;
 			absorbed += soak;
 		}
-		if (rest > 0 && !t.mounts.empty() && b.rng.chance(0.25f)) {
-			Mount& worn = t.mounts[size_t(b.rng.below(int(t.mounts.size())))];
-			worn.wear = std::min(1.f, worn.wear + 0.06f);
+		// a hull hit can wear any weapon or module; Purger code sticks
+		const int fitted = int(t.mounts.size() + t.modules.size());
+		if (rest > 0 && fitted > 0 && b.rng.chance(0.25f)) {
+			const int k = b.rng.below(fitted);
+			float& wear = k < int(t.mounts.size()) ? t.mounts[size_t(k)].wear : t.modules[size_t(k) - t.mounts.size()].wear;
+			wear = std::min(1.f, wear + 0.06f);
+		}
+		if (rest > 0 && t.agent >= 0 && b.units[size_t(h.from)].side == BattleSide::Purger)
+			t.corruption = std::min(1.f, t.corruption + 0.02f);
+		if (t.firewall == 0 && t.snap && t.hull > 0) {
+			t.snap = false;
+			t.firewall = t.maxFirewall;
+			if (h.to == b.player) b.log.push_back("R" + std::to_string(b.round) + ": the Firewall Snapback relic refills your firewall.");
 		}
 		if (t.hull <= 0) {
 			t.alive = false;
@@ -335,7 +355,10 @@ void battleRound(Battle& b)
 		}
 	}
 	for (Combatant& c : b.units) {
-		if (c.active()) c.firewall = std::min(c.maxFirewall, c.firewall + std::max(1, c.maxFirewall / 10));
+		if (c.active()) {
+			c.firewall = std::min(c.maxFirewall, c.firewall + std::max(1, c.maxFirewall / 10));
+			c.hull = std::min(c.maxHull, c.hull + c.patchPerRound);
+		}
 		for (int& cd : c.cooldown) cd = std::max(0, cd - 1);
 	}
 	if (!me.escaped)
@@ -374,11 +397,35 @@ void finishBattle(World& w, Battle& b)
 		Agent& a = w.agents[size_t(c.agent)];
 		a.hull = std::max(0, c.hull);
 		a.mounts = c.mounts;
+		a.modules = c.modules;
+		a.corruption = c.corruption;
+		refit(a);
 		if (c.alive) continue;
 		const Combatant* by = c.downedBy >= 0 ? &b.units[size_t(c.downedBy)] : nullptr;
 		Agent* killer = by && by->agent >= 0 ? &w.agents[size_t(by->agent)] : nullptr;
 		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) detail::deleted(w, a, killer, b.subnet);
 		else detail::retreat(w, a, by ? by->name : std::string("hostile code"));
+	}
+	// what the player's Data-Siphon pulls out of the wrecks
+	Agent& me = w.me();
+	const RigBonus bonus = rigBonus(me);
+	for (const Combatant& c : b.units) {
+		if (c.alive || c.escaped || c.downedBy != b.player || c.agent < 0) continue;
+		if (bonus.salvage > 0) {
+			me.credits += bonus.salvage;
+			w.say(NewsKind::Player, "Your Data-Siphon salvages " + std::to_string(bonus.salvage) + " credits from " + c.name + ".");
+		}
+		if (w.rng.chance(bonus.relicChance)) {
+			const Relic r = Relic(w.rng.below(kRelics));
+			if (int(me.relics.size()) < kRelicSlots) {
+				me.relics.push_back(r);
+				refit(me);
+				w.say(NewsKind::Player, std::string("A Zero-Day Relic falls out of ") + c.name + ": " + relicName(r) + " (" + relicEffect(r) + ").");
+			} else {
+				me.credits += relicPrice(r) / 2;
+				w.say(NewsKind::Player, std::string("No room for another relic: you sell the ") + relicName(r) + " on the spot.");
+			}
+		}
 	}
 	// the player's own result last: the feed reads bottom up
 	if (b.outcome == BattleOutcome::Won)

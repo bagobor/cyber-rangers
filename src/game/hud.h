@@ -13,6 +13,7 @@
 
 #include <editor/draw2d.h>
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <vector>
@@ -49,6 +50,10 @@ public:
 	/// The part of the window the panels leave for the map.
 	static fx::Box mapArea(const fx::Box& area);
 	void toast(const std::string& msg, bool error = false);
+	/// Mouse wheel over a panel: scrolls a long shop or rig list.
+	void scroll(float dy) { m_scroll = std::max(0.f, m_scroll - dy * 30.f); }
+	/// Docked tabs, by name: "market", "shop", "rig", "clinic" (scripts use it).
+	bool openTab(const std::string& name);
 	void tick(float dt) { m_toastTime = std::max(0.f, m_toastTime - dt); }
 
 private:
@@ -57,7 +62,11 @@ private:
 	void topBar(fx::Painter& p, const fx::Box& area);
 	void labels(fx::Painter& p, const fx::Box& area);
 	void subnetPanel(fx::Painter& p, const fx::Box& b);
-	void marketPanel(fx::Painter& p, const fx::Box& b);
+	void dockPanel(fx::Painter& p, const fx::Box& b);
+	void marketTab(fx::Painter& p, const fx::Box& in, float y);
+	void shopTab(fx::Painter& p, const fx::Box& in, float y);
+	void rigTab(fx::Painter& p, const fx::Box& in, float y);
+	void clinicTab(fx::Painter& p, const fx::Box& in, float y);
 	void leaderPanel(fx::Painter& p, const fx::Box& b);
 	void feedPanel(fx::Painter& p, const fx::Box& b);
 	void turnPanel(fx::Painter& p, const fx::Box& b);
@@ -77,6 +86,9 @@ private:
 	std::string m_toast;
 	bool m_toastError = false;
 	float m_toastTime = 0.f;
+	std::string m_tab;			///< the docked panel's tab
+	int m_tabServer = -1;		///< the server the tab belongs to
+	float m_scroll = 0.f;
 };
 
 } // namespace cr

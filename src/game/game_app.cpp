@@ -297,7 +297,10 @@ void GameApp::onButton(int button, bool down)
 
 void GameApp::onScroll(double dy)
 {
-	if (m_hud.overPanel(m_ui.mouse)) return;
+	if (m_hud.overPanel(m_ui.mouse)) {
+		if (!m_battle) m_hud.scroll(float(dy));
+		return;
+	}
 	if (m_battle) m_bview.camera.zoom(float(dy));
 	else m_map.camera.zoom(float(dy));
 }
@@ -401,6 +404,20 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int u = -1;
 		if (!m_battle || !(in >> u)) return false;
 		if (!plotTarget(*m_battle, m_battle->player, u)) return false;
+	} else if (op == "tab") {	// tab NAME: market, shop, rig or clinic while docked
+		std::string name;
+		if (!(in >> name) || !m_hud.openTab(name)) return false;
+	} else if (op == "dock") {	// dock SERVER: (debug) put the rig at a server, docked
+		int sv = -1;
+		if (!(in >> sv) || sv < 0 || sv >= int(m_world.servers.size()) || m_battle) return false;
+		Agent& me = m_world.me();
+		me.subnet = m_world.servers[size_t(sv)].subnet;
+		me.destination = -1;
+		std::string why;
+		if (!orderDock(m_world, m_world.player, sv, &why)) return false;
+		m_hud.selected = me.subnet;
+	} else if (op == "credits") {	// credits N: (debug) set the player's credits
+		if (!(in >> m_world.me().credits)) return false;
 	} else if (op == "select") {
 		if (!(in >> m_hud.selected)) return false;
 	} else {

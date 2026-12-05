@@ -81,8 +81,56 @@ The screen is `src/game/battle_view.cpp` (arena, units, plot, shots) and the bat
 `src/game/hud.cpp` (units, rig and mounts, combat log, Execute). Hits throw `hit_spark`, kills
 `purge_burst` or `rig_crash`.
 
+## Milestone 3: rig fitting, shops and the clinic
+
+A rig is now a chassis with attack suites, core modules and Zero-Day Relics fitted to it
+(`src/sim/fitting.h`). `refit()` works out hull, hold, firewall, speed and evasion from the
+fitting, and battles read their bonuses from `rigBonus()`.
+
+- **Chassis.** Six frames, each with its own hull, hold, weapon mounts, module slots, speed,
+  evasion and base firewall:
+
+  | Chassis | Hull | Hold | Mounts | Slots | Speed | Evasion | Firewall | Price | Tech |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Courier | 90 | 60 | 2 | 2 | 3.6 | 14% | 10 | 2,500 | 1, any hub |
+  | Pathfinder | 120 | 40 | 3 | 3 | 3.5 | 12% | 15 | 4,000 | 1, Standard-OS |
+  | Hauler | 140 | 110 | 2 | 3 | 3.0 | 6% | 15 | 6,500 | 2, Proxy-Guild |
+  | Bulwark | 230 | 50 | 4 | 3 | 2.9 | 4% | 30 | 9,500 | 2, Iron-Nodes |
+  | Wraith | 110 | 35 | 3 | 4 | 4.4 | 22% | 25 | 11,000 | 3, Neural-Weavers |
+  | Arbiter | 180 | 60 | 5 | 5 | 3.8 | 15% | 35 | 21,000 | 3, Core-Architects |
+
+  Every rig starts on a Pathfinder. A new chassis must carry what is fitted and what is in the
+  hold; the old one counts in at 60% of its price.
+- **Marks.** Attack suites and modules come in Mk I to Mk III. Each mark adds 30% damage and 4%
+  accuracy to a weapon and scales a module's effect; prices run ×1, ×2.2 and ×4.
+- **Core modules.** Overclock Router (battle speed, faster jumps), Firewall Generator (+15
+  firewall a mark), Auto-Patcher (hull back each round and each cycle), Data-Siphon (credits
+  from each kill, better relic odds) and Ping-Radar (to hit). Hull hits wear modules as they
+  wear mounts; a worn module is weaker and a broken one does nothing. Patching mends both.
+- **Zero-Day Relics.** Jump Lattice (a cycle off every jump), Payload Amplifier (+20% damage),
+  Firewall Snapback (the firewall refills once a battle) and Ghost Handshake (+8% evasion).
+  Four slots. Each kill has a 3% chance to leave one, 3% more per Data-Siphon mark; darknet
+  relays sometimes sell one, and only they buy them back.
+- **Shops.** A hub sells chassis and marks up to its faction's tech level (Neural-Weavers and
+  Core-Architects 3, the rest 2), with a specialty that is always on the shelf. A darknet relay
+  sells five random items of any mark at a 35% markup, and now and then a relic. Hubs of your
+  own faction take 15% off. Fitted items sell back for half their price, less wear. Shops
+  restock every 15 cycles in open subnets.
+- **The Cyber-Clinic.** Purges corruption (600 credits per full point), sells a combat stim
+  (+15% damage and +0.5 speed for 12 cycles, 300 credits) and recompiles the rig's OS into the
+  clinic's faction (2,500 credits), which moves the faction discount.
+- **Corruption.** Each Purger hit on the hull adds 2% corruption. At 10% corruption a rig loses
+  3 points of accuracy and 5% of its evasion, until a clinic purges it.
+- **AI Rangers.** After they sell their hold, Rangers with 1,800 credits or more buy a better
+  mark of a weapon or a module they lack. Cautious ones start on a Courier.
+- **Balance check.** With the starting Pathfinder (Firewall Generator Mk I), the numbers from
+  Milestone 2 hold: one or two early swarms always lose, three lose 37 times in 40, and four
+  win 25 times in 40.
+
+The screens are tabs in the docked panel of `src/game/hud.cpp`: MARKET, SHOP (BLACK MARKET at a
+relay), CLINIC and YOUR RIG, which lists the fitting with wear, SELL buttons and the patch.
+
 ## Later milestones
-3. Rig fitting: chassis, modules, attack suites, relics; shops and the clinic.
 4. Contracts and console text quests.
 5. Zero-Day Rifts: the real-time arcade mode.
 6. R&D, the handshake protocol, Warden Prime, the endings and the final score.

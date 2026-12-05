@@ -12,6 +12,9 @@
 - Combat rules live in `src/sim/battle.cpp` with tests in `tests/battle_test.cpp`. After a
   balance change, play many battles on autopilot (as those tests do) and compare win rates with
   the numbers in docs/DESIGN.md, Milestone 2.
+- Fitting rules (chassis, modules, relics, shops, the clinic) live in `src/sim/fitting.cpp` with
+  tests in `tests/fitting_test.cpp`. A rig's stats come from `refit()`; call it after changing
+  what is fitted. `dock SERVER`, `tab NAME` and `credits N` open a shop screen in a headless run.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

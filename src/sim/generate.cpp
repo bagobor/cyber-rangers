@@ -2,6 +2,7 @@
 // markets, and the agents a campaign starts with.
 
 #include "sim/world.h"
+#include "sim/fitting.h"
 
 #include <algorithm>
 #include <cmath>
@@ -208,6 +209,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		s.name = w.subnets[size_t(subnet)].name + " " + serverKindName(kind);
 		s.trades = kind == ServerKind::Hub || kind == ServerKind::Darknet;
 		setupMarket(rng, s, w.subnets[size_t(subnet)].owner);
+		stockShop(rng, s, w.subnets[size_t(subnet)].owner);
 		w.subnets[size_t(subnet)].servers.push_back(int(w.servers.size()));
 		w.servers.push_back(std::move(s));
 	};

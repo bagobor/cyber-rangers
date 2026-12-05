@@ -34,7 +34,9 @@ add_library(crsim STATIC
 	src/sim/internal.h
 	src/sim/rules.cpp
 	src/sim/battle.h
-	src/sim/battle.cpp)
+	src/sim/battle.cpp
+	src/sim/fitting.h
+	src/sim/fitting.cpp)
 target_include_directories(crsim PUBLIC src)
 target_link_libraries(crsim PUBLIC glm::glm)
 if(MSVC)
@@ -51,7 +53,7 @@ if(CR_BUILD_TESTS)
 		SOURCE_SUBDIR  none)
 	FetchContent_MakeAvailable(doctest)
 	enable_testing()
-	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp)
+	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp tests/fitting_test.cpp)
 	target_include_directories(crsim_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
 	target_link_libraries(crsim_tests PRIVATE crsim)
 	add_test(NAME crsim_tests COMMAND crsim_tests)

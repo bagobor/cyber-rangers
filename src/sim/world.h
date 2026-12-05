@@ -79,9 +79,35 @@ const WeaponSpec& weaponSpec(Weapon w);
 /// A weapon on a rig. Wear lowers accuracy and damage; at 1 the mount is broken.
 struct Mount {
 	Weapon weapon = Weapon::Icebreaker;
+	int tier = 1;		///< Mk I .. Mk III
 	float wear = 0.f;
 	bool armed = true;	///< the player can switch a mount off to spare it
 	bool broken() const { return wear >= 1.f; }
+};
+
+/// Core modules (fitting.h has what each does).
+enum class ModuleKind : uint8_t { Router, FirewallGen, AutoPatcher, DataSiphon, PingRadar };
+constexpr int kModuleKinds = 5;
+
+struct Module {
+	ModuleKind kind = ModuleKind::FirewallGen;
+	int tier = 1;
+	float wear = 0.f;	///< weakens the module; at 1 it does nothing
+	bool broken() const { return wear >= 1.f; }
+};
+
+/// Zero-Day Relics: rare, found not bought (fitting.h).
+enum class Relic : uint8_t { JumpLattice, PayloadAmp, FirewallSnap, GhostHandshake };
+constexpr int kRelics = 4;
+constexpr int kRelicSlots = 4;
+
+/// Something a server sells: a chassis (id = chassis index), a weapon, a module or a relic.
+struct ShopItem {
+	enum class Kind : uint8_t { Chassis, Weapon, Module, Relic };
+	Kind kind = Kind::Weapon;
+	int id = 0;			///< chassis index, Weapon, ModuleKind or Relic
+	int tier = 1;
+	int price = 0;		///< before the faction discount
 };
 
 // ---------------------------------------------------------------------------
@@ -100,6 +126,7 @@ struct Server {
 	/// The stock at which a good sells at its base price.
 	GoodArray equilibrium{};
 	bool trades = true;	///< has a market
+	std::vector<ShopItem> shop;	///< hubs and darknet relays; restocked now and then
 };
 
 struct Subnet {
@@ -135,10 +162,18 @@ struct Agent {
 
 	int hull = 100, maxHull = 100;
 	int attack = 10;			///< strength in fights the player does not join
+	/// The rig: chassis index (fitting.h), or -1 for swarms and black-hats,
+	/// whose stats are set directly. For a rig, refit() derives maxHull,
+	/// capacity, maxFirewall, speed and evasion from the fitting.
+	int chassis = -1;
 	std::vector<Mount> mounts;	///< attack suites, for battles
+	std::vector<Module> modules;
+	std::vector<Relic> relics;
 	int maxFirewall = 0;		///< absorbs damage first; full at the start of a battle
 	float speed = 3.f;			///< battle units per round
 	float evasion = 0.f;		///< taken off every hit chance against it
+	float corruption = 0.f;		///< Purger code in the rig, 0..1: costs accuracy and evasion; a clinic purges it
+	int stimCycles = 0;			///< a clinic's combat stim still works this many cycles
 	int credits = 0;
 	GoodArray cargo{};
 	int capacity = 40;
@@ -229,7 +264,8 @@ World generate(uint64_t seed, const GenOptions& o = {});
 
 /// Map units a rig covers per turn.
 constexpr float kJumpSpeed = 14.f;
-int jumpTurns(const World& w, int from, int to);
+/// Turns a jump takes; a rig's Overclock Router and relics shorten it.
+int jumpTurns(const World& w, int from, int to, const Agent* rig = nullptr);
 
 /// What a server pays for one unit, and what it asks.
 int marketPrice(const Server& s, Good g);
@@ -243,10 +279,13 @@ void orderUndock(World& w, int agent);
 bool buy(World& w, int agent, Good g, int qty, std::string* why = nullptr);
 bool sell(World& w, int agent, Good g, int qty, std::string* why = nullptr);
 
-/// Gives an agent the mounts, firewall and speed of its kind.
+/// Gives an agent the rig (or the stats) of its kind.
 void outfit(Agent& a, Rng& rng);
+/// Derives a rig's maxHull, capacity, maxFirewall, speed and evasion from its
+/// chassis, modules, relics, stims and corruption. No-op without a chassis.
+void refit(Agent& a);
 
-/// Patching a docked rig: 2 credits a hull point, 120 credits a fully worn mount.
+/// Patching a docked rig: 2 credits a hull point, 120 credits a fully worn mount or module.
 int patchCost(const Agent& a);
 bool patch(World& w, int agent, std::string* why = nullptr);
 
