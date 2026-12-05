@@ -1,3 +1,4 @@
 build/
 .cache/
 *.png.tmp
+*.blend1

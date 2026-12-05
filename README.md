@@ -65,14 +65,16 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 ./build/game/cyber_rangers --headless --input "click 1330 136; key space; wait 60; shot after.png"
 ```
 
-`--help` lists the steps (`move`, `click`, `key`, `wait`, `shot`, `jump`, `select`, `effect`).
+`--help` lists the steps (`move`, `click`, `key`, `wait`, `shot`, `jump`, `select`, `effect`,
+`look`).
 
 ## Assets
 
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
   or with `fxtool set`.
-- **Models**: the game draws stand-in meshes built in code (`src/game/meshes.cpp`). A Blender
-  export at `data/models/<name>.glb` (and `<name>_trim.glb` for the neon parts) replaces the
-  stand-in of that name: `platform`, `deep`, `hub`, `ranger_node`, `rnd`, `exchange`, `clinic`,
-  `darknet`, `rig`, `pirate`, `swarm`.
+- **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. Made so far: `rig`,
+  `pirate`, `swarm`, `platform`, `hub`. Shapes without a file (`deep`, `ranger_node`, `rnd`,
+  `exchange`, `clinic`, `darknet`) use stand-ins built in `src/game/meshes.cpp`. Model in metres
+  with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across.
 - **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`.

@@ -278,6 +278,12 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int s = -1;
 		if (!(in >> name >> s) || s < 0 || s >= int(m_world.subnets.size())) return false;
 		m_effects.spawn(name, m_map.subnetPos(m_world, s) + glm::vec3(0.f, 0.2f, 0.f));
+	} else if (op == "look") {	// look SUBNET DISTANCE: camera on a subnet
+		int s = -1;
+		float d = 0.f;
+		if (!(in >> s >> d) || s < 0 || s >= int(m_world.subnets.size())) return false;
+		m_map.camera.target = m_map.subnetPos(m_world, s);
+		m_map.camera.distance = d;
 	} else if (op == "select") {
 		if (!(in >> m_hud.selected)) return false;
 	} else {
