@@ -22,6 +22,9 @@ namespace cr {
 class Rng {
 public:
 	explicit Rng(uint64_t seed = 1) : m_state(seed) {}
+	/// The whole state, for save games (save.h).
+	uint64_t state() const { return m_state; }
+	void setState(uint64_t s) { m_state = s; }
 	uint64_t next()
 	{
 		uint64_t z = (m_state += 0x9E3779B97F4A7C15ull);
@@ -281,16 +284,33 @@ struct Research {
 	bool compiled = false;	///< the handshake protocol is ready to load
 };
 
+/// The new-game screen's two choices (campaignOptions() turns them into numbers).
+enum class NetworkSize : uint8_t { Small, Standard, Large };
+enum class Pressure : uint8_t { Low, Standard, High };
+const char* networkSizeName(NetworkSize n);
+const char* pressureName(Pressure p);
+
 struct GenOptions {
-	int subnets = 18;
+	int subnets = 18;				///< at most: the ones that do not fit are dropped
 	int rangers = 10;
 	int pirates = 3;
 	int startSwarms = 3;
 	glm::vec2 size{ 100.f, 60.f };	///< map units
+	/// Scales how fast new swarms spawn and how many the network can hold.
+	float pressure = 1.f;
+	/// The player's Ranger handle; empty = "You".
+	std::string handle;
+	NetworkSize network = NetworkSize::Standard;	///< what the numbers came from, for the screen
+	Pressure difficulty = Pressure::Standard;
 };
+
+/// A campaign's numbers from the new-game screen's choices. Standard and
+/// Standard give the defaults above.
+GenOptions campaignOptions(NetworkSize n, Pressure p, const std::string& handle = {});
 
 struct World {
 	uint64_t seed = 0;
+	GenOptions options;			///< what generate() was given
 	int cycle = 0;
 	Rng rng;
 	std::vector<Subnet> subnets;

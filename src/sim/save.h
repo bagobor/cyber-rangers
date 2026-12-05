@@ -1,0 +1,50 @@
+#pragma once
+
+// Save games: the whole World as text, between turns.
+//
+// A save holds everything a World holds, the random number generator's state
+// included, so a loaded game plays on exactly as the saved one would have.
+// Battles, rifts and console quests in progress are not saved: the game saves
+// only on the map. A pending battle is saved and opens again after loading.
+//
+// The file starts with "cyber-rangers-save VERSION" and a one-line summary
+// (readSaveInfo) that the load screen reads without parsing the rest. A file
+// from another version does not load. When a struct in world.h gains a
+// field, add it to save.cpp and raise kSaveVersion.
+
+#include "sim/world.h"
+
+#include <iosfwd>
+#include <string>
+
+namespace cr {
+
+constexpr int kSaveVersion = 1;
+
+/// What the load screen shows of a save.
+struct SaveInfo {
+	int version = 0;
+	std::string handle;
+	int cycle = 0;
+	uint64_t seed = 0;
+	int level = 1;
+	int score = 0;
+	NetworkSize network = NetworkSize::Standard;
+	Pressure difficulty = Pressure::Standard;
+	Ending ending = Ending::None;
+	int64_t savedAt = 0;	///< seconds since 1970, from the caller
+};
+
+SaveInfo saveInfo(const World& w, int64_t savedAt = 0);
+
+void writeSave(const World& w, std::ostream& out, int64_t savedAt = 0);
+/// False (with `why`) on a damaged file or another version; `w` is untouched then.
+bool readSave(std::istream& in, World& w, std::string* why = nullptr);
+/// The summary line only.
+bool readSaveInfo(std::istream& in, SaveInfo& info, std::string* why = nullptr);
+
+bool saveToFile(const World& w, const std::string& path, int64_t savedAt = 0, std::string* why = nullptr);
+bool loadFromFile(const std::string& path, World& w, std::string* why = nullptr);
+bool readSaveInfoFile(const std::string& path, SaveInfo& info, std::string* why = nullptr);
+
+} // namespace cr

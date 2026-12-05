@@ -11,7 +11,8 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 
 ## What works
 
-- A generated network of 18 subnets, five factions, servers with their own markets.
+- A generated network of five factions and servers with their own markets: Small (up to 14
+  subnets), Standard (18) or Large (26), under Low, Standard or High Purger pressure.
 - Trading: 8 data goods, prices that follow stock, contraband at darknet relays.
 - Jumps along links, one cycle per turn. AI Rangers trade and hunt; swarms infect and quarantine
   subnets; fleets and Rangers liberate them. The NetFeed reports it.
@@ -37,6 +38,9 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
   for Targeting, Evasion, Systems Engineering, Market-Ops, Social Engineering or Botnet Command,
   which brings botnet drones into your battles. Some console quests offer a choice only a
   skilled Ranger gets.
+- Campaigns: a title screen, a new-game screen (your Ranger handle, the network seed, its size
+  and the Purger pressure), save and load in three slots plus a quick save, and an autosave
+  after every cycle.
 - Effects from fxforge where shots land, swarms die, rigs crash and subnets come back.
 
 ![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
@@ -66,6 +70,19 @@ cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./
 ./build/game/cyber_rangers
 ```
 
+The game opens on the title screen: CONTINUE loads the newest save, NEW CAMPAIGN asks for a
+handle, a seed, the network size and the Purger pressure.
+
+![The new-campaign screen](docs/newgame.png)
+
+Esc on the map opens the menu: resume, save to a slot, load, start a new campaign or quit to
+the title. F5 saves to the quick save slot and F9 loads it. The game autosaves after every
+cycle, after a battle, a rift run or a console job, and when you quit. Saves live in
+`~/Library/Application Support/Cyber Rangers/saves` on macOS, `%APPDATA%\Cyber Rangers\saves`
+on Windows and `~/.local/share/cyber-rangers/saves` on Linux; `--saves DIR` picks another
+folder. A battle, rift or console job in progress is not saved: save on the map. A battle that
+was about to start when you saved starts again after loading.
+
 | Input | Action |
 |---|---|
 | Click a subnet | Select it |
@@ -75,6 +92,8 @@ cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./
 | Wheel | Zoom |
 | F | Frame the whole network |
 | K | Open the Ranger panel: level, experience and skills |
+| Esc | Open the menu: save, load, new campaign, quit to the title |
+| F5, F9 | Quick save, quick load |
 
 Dock at a hub to open its market, shop, job board and your rig; a darknet relay has a black
 market and its own jobs (and a trace on Vex Corrin once R&D names him), a clinic its services,
@@ -92,7 +111,8 @@ next turn starts a battle:
 | H | Broadcast the handshake (with it loaded, in a fight with Warden Prime) |
 
 After the handshake a dialog asks what to do with Warden Prime: R sends the swarms home, T
-deletes it. When the war is over the final score comes up, and N starts a new network.
+deletes it. When the war is over the final score comes up, and N opens the new-campaign
+screen.
 
 A console job opens a console over the map:
 
@@ -115,8 +135,8 @@ RIFT in the subnet panel:
 | Esc | Jack out (keep the shards, lose a tenth of the hull) |
 | Enter | Back to the network when the run is over |
 
-Cross the red ring to break off, then jump out before the next turn. `--seed N` picks another
-network.
+Cross the red ring to break off, then jump out before the next turn. `--seed N` (or `--turns
+N`) skips the title screen and starts a Standard campaign on that seed.
 
 ## Scripted and headless runs
 
@@ -192,6 +212,22 @@ experience:
 ```
 
 ![The Ranger panel at level 7, one point to spend](docs/ranger.png)
+
+`--title` starts on the title screen, `menu NAME` opens a screen (`title`, `newgame`, `pause`,
+`save`, `load`, `none`), `type TEXT` types into the new-campaign screen's focused field, and
+`savegame SLOT` and `loadgame SLOT` save and load (`autosave`, `quicksave`, `slot1` to
+`slot3`). Timed runs keep their saves in a temp folder unless `--saves DIR` names one, so a
+script never touches your own:
+
+```bash
+./build/game/cyber_rangers --headless --title --input "wait 10; shot title.png"
+```
+
+```bash
+./build/game/cyber_rangers --headless --input "key space; wait 70; savegame slot1; key space; wait 70; loadgame slot1; wait 5; shot loaded.png"
+```
+
+![The title screen](docs/title.png)
 
 ## Assets
 

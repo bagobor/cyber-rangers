@@ -1,6 +1,7 @@
 #include "game/game_app.h"
 
 #include "sim/contracts.h"
+#include "sim/save.h"
 #include "sim/skills.h"
 
 #include <core/video.h>
@@ -9,9 +10,13 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
+#include <random>
 #include <sstream>
 
 namespace cr {
@@ -29,12 +34,42 @@ int keyByName(const std::string& n)
 	if (n == "right") return GLFW_KEY_RIGHT;
 	if (n == "up") return GLFW_KEY_UP;
 	if (n == "down") return GLFW_KEY_DOWN;
+	if (n == "backspace") return GLFW_KEY_BACKSPACE;
+	if (n == "tab") return GLFW_KEY_TAB;
+	if (n == "f5") return GLFW_KEY_F5;
+	if (n == "f9") return GLFW_KEY_F9;
 	if (n.size() == 1 && n[0] >= 'a' && n[0] <= 'z') return GLFW_KEY_A + (n[0] - 'a');
 	if (n.size() == 1 && n[0] >= '0' && n[0] <= '9') return GLFW_KEY_0 + (n[0] - '0');
 	return -1;
 }
 
+/// The save slots, in the load screen's order.
+const std::pair<const char*, const char*> kSlots[] = { { "autosave", "Autosave" }, { "quicksave", "Quick save" },
+	{ "slot1", "Slot 1" }, { "slot2", "Slot 2" }, { "slot3", "Slot 3" } };
+
+int64_t now() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+
 } // namespace
+
+std::string defaultSaveDir()
+{
+	namespace fs = std::filesystem;
+	auto env = [](const char* name) -> std::string {
+		const char* v = std::getenv(name);
+		return v ? v : "";
+	};
+#if defined(_WIN32)
+	const std::string base = env("APPDATA");
+	return (fs::path(base.empty() ? "." : base) / "Cyber Rangers" / "saves").string();
+#elif defined(__APPLE__)
+	const std::string home = env("HOME");
+	return (fs::path(home.empty() ? "." : home) / "Library" / "Application Support" / "Cyber Rangers" / "saves").string();
+#else
+	const std::string xdg = env("XDG_DATA_HOME"), home = env("HOME");
+	const fs::path base = !xdg.empty() ? fs::path(xdg) : fs::path(home.empty() ? "." : home) / ".local" / "share";
+	return (base / "cyber-rangers" / "saves").string();
+#endif
+}
 
 GameApp::GameApp() = default;
 GameApp::~GameApp() = default;
@@ -69,7 +104,12 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 		if (appOf(w)->m_liveInput) appOf(w)->onScroll(dy);
 	});
 	glfwSetKeyCallback(m_window, [](GLFWwindow* w, int k, int, int a, int) {
-		if (appOf(w)->m_liveInput && a != GLFW_REPEAT) appOf(w)->onKey(k, a == GLFW_PRESS);
+		if (!appOf(w)->m_liveInput) return;
+		// held backspace repeats in a text field; other keys act once
+		if (a != GLFW_REPEAT || k == GLFW_KEY_BACKSPACE) appOf(w)->onKey(k, a != GLFW_RELEASE);
+	});
+	glfwSetCharCallback(m_window, [](GLFWwindow* w, unsigned c) {
+		if (appOf(w)->m_liveInput) appOf(w)->onChar(c);
 	});
 
 	const float scale = std::clamp(o.scale, 0.25f, 4.f);
@@ -114,9 +154,31 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	std::vector<std::string> questErrors;
 	m_quests = loadQuests(std::string(CR_DATA_DIR) + "/quests", &questErrors);
 	for (const std::string& e : questErrors) std::cerr << "cyber_rangers: quest " << e << "\n";
+	m_saveDir = o.saveDir;
+	m_timed = o.frames > 0;
 	newGame(o.seed);
 	for (int t = 0; t < o.turns; ++t) endTurn(m_world);
 	frameMap();
+	m_hud.saveDir = m_saveDir;
+	m_hud.onRefreshSlots = [this] { refreshSlots(); };
+	m_hud.onSave = [this](const std::string& slot) {
+		saveSlot(slot, false);
+		refreshSlots();
+	};
+	m_hud.onLoad = [this](const std::string& slot) { loadSlot(slot); };
+	m_hud.onStart = [this](const GenOptions& opt, uint64_t seed) { startCampaign(opt, seed); };
+	m_hud.onQuit = [this] { glfwSetWindowShouldClose(m_window, GLFW_TRUE); };
+	m_hud.onQuitToTitle = [this] {
+		autosave();
+		m_playing = false;
+		m_hud.openMenu(Hud::Menu::Title);
+	};
+	m_playing = !o.title;
+	if (o.title) {
+		openNewGame(o.seed);	// fills the form for NEW CAMPAIGN
+		m_hud.openMenu(Hud::Menu::Title);
+		m_map.frame(m_world, view(), view());	// the backdrop fills the window
+	}
 	m_hud.onEndTurn = [this] { endTurnAnimated(); };
 	m_hud.onJump = [this](int s) { jump(s); };
 	m_hud.onExecute = [this] { executeRound(); };
@@ -126,7 +188,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_hud.onLeaveRift = [this] { leaveRift(); };
 	m_hud.onHandshake = [this] { handshake(); };
 	m_hud.onEndWar = [this](bool terminate) { endWarNow(terminate); };
-	m_hud.onNewGame = [this] { newGame(m_seed + 1); };
+	m_hud.onNewGame = [this] { openNewGame(m_seed + 1); };
 	m_hud.onAutopilot = [this] {
 		if (m_battle && !m_battle->over() && !m_bview.animating()) aiPlot(*m_battle, m_battle->player);
 	};
@@ -160,9 +222,8 @@ void GameApp::draw(const std::string& panel, const fx::Box& area)
 	m_hud.draw(p, area, m_ui);
 }
 
-void GameApp::newGame(uint64_t seed)
+void GameApp::resetScreens()
 {
-	m_seed = seed;
 	m_battle.reset();
 	m_quest.reset();
 	m_rift.reset();
@@ -171,13 +232,106 @@ void GameApp::newGame(uint64_t seed)
 	m_hud.quest = nullptr;
 	m_hud.rift = nullptr;
 	m_hud.riftView = nullptr;
-	m_world = generate(seed);
+	m_hud.rangerOpen = false;
+	m_map.finishAnimation();
+}
+
+void GameApp::newGame(uint64_t seed, const GenOptions& options)
+{
+	m_seed = seed;
+	resetScreens();
+	m_world = generate(seed, options);
 	std::vector<QuestOffer> offers;
 	for (const QuestDef& q : m_quests) offers.push_back(q.offer());
 	setQuestCatalogue(m_world, std::move(offers));
 	m_hud.selected = m_world.me().subnet;
 	frameMap();
 }
+
+void GameApp::openNewGame(uint64_t seed)
+{
+	Hud::NewGameForm& f = m_hud.form;
+	const GenOptions& o = m_world.options;
+	f.handle = o.handle;
+	f.network = o.network;
+	f.pressure = o.difficulty;
+	if (!m_timed) {
+		std::random_device rd;
+		seed = (uint64_t(rd()) << 20 ^ rd()) % 1000000000ull;
+	}
+	f.seed = std::to_string(seed);
+	f.focus = 0;
+	m_hud.openMenu(Hud::Menu::NewGame);
+}
+
+void GameApp::startCampaign(const GenOptions& options, uint64_t seed)
+{
+	newGame(seed, options);
+	m_playing = true;
+	m_hud.menu = Hud::Menu::None;
+	m_hud.toast("Campaign started, seed " + std::to_string(seed) + ". Good luck, Ranger.");
+	autosave();
+}
+
+std::string GameApp::slotPath(const std::string& slot) const
+{
+	return (std::filesystem::path(m_saveDir) / (slot + ".crsave")).string();
+}
+
+bool GameApp::saveSlot(const std::string& slot, bool quiet)
+{
+	if (!canSave()) {
+		if (!quiet) m_hud.toast("Finish the battle, rift or console job first", true);
+		return false;
+	}
+	std::string why;
+	if (!saveToFile(m_world, slotPath(slot), now(), &why)) {
+		m_hud.toast("Could not save: " + why, true);
+		return false;
+	}
+	if (!quiet) {
+		const auto s = std::find_if(std::begin(kSlots), std::end(kSlots), [&](const auto& k) { return slot == k.first; });
+		m_hud.toast(std::string("Saved to ") + (s != std::end(kSlots) ? s->second : slot.c_str()) + ", cycle " + std::to_string(m_world.cycle));
+	}
+	return true;
+}
+
+bool GameApp::loadSlot(const std::string& slot)
+{
+	if (m_battle || m_rift || m_quest) return false;
+	World w;
+	std::string why;
+	if (!loadFromFile(slotPath(slot), w, &why)) {
+		m_hud.toast("Could not load: " + why, true);
+		return false;
+	}
+	resetScreens();
+	m_world = std::move(w);
+	m_seed = m_world.seed;
+	m_playing = true;
+	m_hud.selected = m_world.me().travelling() ? m_world.me().destination : m_world.me().subnet;
+	m_hud.menu = Hud::Menu::None;
+	frameMap();
+	m_hud.toast("Loaded " + m_world.me().name + ", cycle " + std::to_string(m_world.cycle));
+	return true;
+}
+
+void GameApp::refreshSlots()
+{
+	m_hud.slots.clear();
+	for (const auto& [name, label] : kSlots) {
+		Hud::Slot s;
+		s.name = name;
+		s.label = label;
+		const std::string path = slotPath(name);
+		std::error_code ec;
+		s.exists = std::filesystem::exists(path, ec);
+		if (s.exists && !readSaveInfoFile(path, s.info, &s.error) && s.error.empty()) s.error = "damaged save";
+		m_hud.slots.push_back(std::move(s));
+	}
+}
+
+void GameApp::onChar(unsigned codepoint) { m_hud.typeChar(codepoint); }
 
 void GameApp::handshake()
 {
@@ -208,6 +362,7 @@ void GameApp::endTurnAnimated()
 	if (m_map.animating() || m_battle || m_quest || m_rift || m_world.pendingBattle >= 0 || campaignHeld()) return;
 	m_map.beforeTurn(m_world);
 	endTurn(m_world);
+	autosave();
 	// bursts where things happened, as the rigs get there
 	for (const SimEvent& e : m_world.events) {
 		const glm::vec3 at = m_map.subnetPos(m_world, e.subnet);
@@ -277,6 +432,7 @@ void GameApp::leaveBattle()
 	m_hud.battle = nullptr;
 	m_hud.battleView = nullptr;
 	m_hud.selected = m_world.me().subnet;
+	autosave();
 }
 
 void GameApp::jump(int subnet)
@@ -323,6 +479,7 @@ void GameApp::leaveRift()
 	m_hud.rift = nullptr;
 	m_hud.riftView = nullptr;
 	m_hud.selected = m_world.me().subnet;
+	autosave();
 }
 
 void GameApp::frameRift()
@@ -466,10 +623,16 @@ void GameApp::closeQuestConsole()
 	finishQuest(m_world, *m_quest);
 	m_quest.reset();
 	m_hud.quest = nullptr;
+	autosave();
 }
 
 void GameApp::onKey(int key, bool down)
 {
+	if (down && (key == GLFW_KEY_F5 || key == GLFW_KEY_F9) && !canSave()) {
+		m_hud.toast(std::string(key == GLFW_KEY_F5 ? "Saving" : "Loading") + " waits until the " +
+			(m_battle ? "battle" : m_rift ? "rift run" : "console job") + " is over", true);
+		return;
+	}
 	if (m_rift) {
 		switch (key) {
 		case GLFW_KEY_W:
@@ -518,12 +681,30 @@ void GameApp::onKey(int key, bool down)
 		}
 		return;
 	}
+	if (m_hud.menu != Hud::Menu::None) {
+		const bool newGame = m_hud.menu == Hud::Menu::NewGame;
+		if (key == GLFW_KEY_ESCAPE) m_hud.menuBack();
+		else if (newGame && key == GLFW_KEY_BACKSPACE) m_hud.backspace();
+		else if (newGame && key == GLFW_KEY_TAB) m_hud.form.focus ^= 1;
+		else if (newGame && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)) startCampaign(m_hud.formOptions(), m_hud.formSeed());
+		return;
+	}
+	if (key == GLFW_KEY_F5) {
+		saveSlot("quicksave", false);
+		return;
+	}
+	if (key == GLFW_KEY_F9) {
+		loadSlot("quicksave");
+		return;
+	}
 	if (m_world.ending != Ending::None) {
-		if (key == GLFW_KEY_N) newGame(m_seed + 1);
+		if (key == GLFW_KEY_N) openNewGame(m_seed + 1);
+		else if (key == GLFW_KEY_ESCAPE) m_hud.openMenu(Hud::Menu::Pause);
 		return;
 	}
 	if (m_world.handshakeSent) {
 		if (key == GLFW_KEY_R || key == GLFW_KEY_T) endWarNow(key == GLFW_KEY_T);
+		else if (key == GLFW_KEY_ESCAPE) m_hud.openMenu(Hud::Menu::Pause);
 		return;
 	}
 	if (m_hud.rangerOpen) {
@@ -538,7 +719,7 @@ void GameApp::onKey(int key, bool down)
 	switch (key) {
 	case GLFW_KEY_SPACE:
 	case GLFW_KEY_ENTER: endTurnAnimated(); break;
-	case GLFW_KEY_ESCAPE: m_hud.selected = -1; break;
+	case GLFW_KEY_ESCAPE: m_hud.openMenu(Hud::Menu::Pause); break;
 	case GLFW_KEY_F: frameMap(); break;
 	case GLFW_KEY_A:
 	case GLFW_KEY_LEFT: m_map.camera.target.x -= step; break;
@@ -721,10 +902,31 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (e == std::end(kNames)) return false;
 		m_world.ending = e->second;
 		m_world.endedAt = at;
-	} else if (op == "newgame") {	// newgame [SEED]
+	} else if (op == "newgame") {	// newgame [SEED]: a new network now, same handle, size and pressure
 		uint64_t seed = m_seed + 1;
 		in >> seed;
-		newGame(seed);
+		newGame(seed, m_world.options);
+	} else if (op == "savegame") {	// savegame SLOT
+		std::string slot;
+		if (!(in >> slot) || !saveSlot(slot, false)) return false;
+	} else if (op == "loadgame") {	// loadgame SLOT
+		std::string slot;
+		if (!(in >> slot) || !loadSlot(slot)) return false;
+	} else if (op == "menu") {	// menu title|newgame|pause|save|load|none
+		std::string name;
+		if (!(in >> name)) return false;
+		static const std::pair<const char*, Hud::Menu> kMenus[] = { { "none", Hud::Menu::None }, { "title", Hud::Menu::Title },
+			{ "newgame", Hud::Menu::NewGame }, { "pause", Hud::Menu::Pause }, { "save", Hud::Menu::Save }, { "load", Hud::Menu::Load } };
+		const auto m = std::find_if(std::begin(kMenus), std::end(kMenus), [&](const auto& k) { return name == k.first; });
+		if (m == std::end(kMenus)) return false;
+		if (m->second == Hud::Menu::NewGame) openNewGame(m_seed + 1);
+		else if (m->second == Hud::Menu::None) m_hud.menu = Hud::Menu::None;
+		else m_hud.openMenu(m->second);
+	} else if (op == "type") {	// type TEXT: characters into the focused field
+		std::string rest;
+		std::getline(in, rest);
+		if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+		for (char c : rest) onChar(unsigned(uint8_t(c)));
 	} else if (op == "skills") {	// skills: open or close the Ranger panel
 		if (m_battle || m_rift || m_quest) return false;
 		m_hud.rangerOpen = !m_hud.rangerOpen;
@@ -825,6 +1027,7 @@ int GameApp::run(const GameOptions& o)
 			break;
 		}
 	}
+	if (m_liveInput) autosave();	// the window closed mid-turn: keep what was done
 	shutdown();
 	return exitCode;
 }

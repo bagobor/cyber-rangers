@@ -98,10 +98,66 @@ void setupMarket(Rng& rng, Server& s, Faction owner)
 
 } // namespace
 
+const char* networkSizeName(NetworkSize n)
+{
+	switch (n) {
+	case NetworkSize::Small: return "Small";
+	case NetworkSize::Standard: return "Standard";
+	case NetworkSize::Large: return "Large";
+	}
+	return "?";
+}
+
+const char* pressureName(Pressure p)
+{
+	switch (p) {
+	case Pressure::Low: return "Low";
+	case Pressure::Standard: return "Standard";
+	case Pressure::High: return "High";
+	}
+	return "?";
+}
+
+GenOptions campaignOptions(NetworkSize n, Pressure p, const std::string& handle)
+{
+	GenOptions o;
+	o.network = n;
+	o.difficulty = p;
+	o.handle = handle;
+	switch (n) {
+	case NetworkSize::Small:
+		o.subnets = 14;
+		o.rangers = 7;
+		o.pirates = 2;
+		o.size = { 86.f, 52.f };
+		break;
+	case NetworkSize::Standard: break;
+	case NetworkSize::Large:
+		o.subnets = 26;
+		o.rangers = 14;
+		o.pirates = 4;
+		o.size = { 124.f, 74.f };
+		break;
+	}
+	switch (p) {
+	case Pressure::Low:
+		o.startSwarms = 2;
+		o.pressure = 0.7f;
+		break;
+	case Pressure::Standard: break;
+	case Pressure::High:
+		o.startSwarms = 5;
+		o.pressure = 1.35f;
+		break;
+	}
+	return o;
+}
+
 World generate(uint64_t seed, const GenOptions& o)
 {
 	World w;
 	w.seed = seed;
+	w.options = o;
 	w.rng = Rng(seed);
 	Rng& rng = w.rng;
 
@@ -262,7 +318,7 @@ World generate(uint64_t seed, const GenOptions& o)
 			if (pref > far) { far = pref; home = s; }
 		}
 		Agent p;
-		p.name = "You";
+		p.name = o.handle.empty() ? "You" : o.handle;
 		p.kind = AgentKind::Player;
 		p.faction = Faction::StandardOS;
 		p.subnet = home;

@@ -35,6 +35,12 @@
   After changing experience or a skill, compare the levelling and battle numbers with
   docs/DESIGN.md, Milestone 7, and rerun `tools/balance/` (its README has the commands). AI
   Rangers spend points in `detail::aiLearn()`. Botnet drones must stay last in `Battle::units`.
+- Save games live in `src/sim/save.cpp` (`tests/save_test.cpp`). When a struct in `world.h`
+  gains a field, add it to its `io()` there in declaration order and raise `kSaveVersion`; the
+  test that plays a loaded copy beside the original catches a field that changes play but is
+  missing. Index or enum fields also need a check in `sane()`. The menus are
+  `src/game/hud_menu.cpp`; `menu NAME`, `type TEXT`, `savegame SLOT` and `loadgame SLOT` drive
+  them headless, in a temp save folder.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

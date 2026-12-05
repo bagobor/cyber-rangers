@@ -364,7 +364,51 @@ The screen: the top bar shows LEVEL N and the unspent points; K or a click opens
 panel with the experience bar, where it came from, the specialization and a row a skill with
 pips, the effect now and at the next point, and a + button. The NetFeed reports each new level.
 
+## Milestone 8: campaigns, saves and the new-game screen
+
+- **Save games** live in `src/sim/save.h`. A save is the whole `World` as text: every field of
+  every struct, the random number generator's state included, with floats written as their bit
+  patterns. A loaded game plays on exactly as the saved one would have; the tests play two
+  copies side by side and compare them. The first line is `cyber-rangers-save 1` and a summary
+  (handle, cycle, seed, level, score, network, pressure, ending, time saved) that the load
+  screen reads without parsing the rest. A file from another version, or one with an index or
+  value out of range, does not load and leaves the running game alone. Writes go to a `.tmp`
+  file first and replace the save only when complete.
+- **What is not saved**: a battle, rift run or console job in progress. The game saves only on
+  the map; F5 and F9 say so when pressed elsewhere. `World::pendingBattle` is saved, so a fight
+  that was about to start opens again after loading.
+- **Slots**: `autosave`, `quicksave` and `slot1` to `slot3`, as `.crsave` files in the user's
+  data folder (Application Support on macOS, `%APPDATA%` on Windows, `$XDG_DATA_HOME` or
+  `~/.local/share` elsewhere). The game autosaves after every cycle, after a battle, a rift run
+  or a console job, when you quit to the title and when the window closes, but only while a
+  campaign is on: the title screen's backdrop network never overwrites the autosave. Timed runs
+  (`--input`, `--frames`, `--headless`) use a temp folder unless `--saves DIR` names one.
+- **Campaign options** (`campaignOptions()` in `world.h`), stored in `World::options` and saved:
+
+  | Network | Subnets (at most) | AI Rangers | Black-hats | Map |
+  |---|---|---|---|---|
+  | Small | 14 | 7 | 2 | 86 × 52 |
+  | Standard | 18 | 10 | 3 | 100 × 60 |
+  | Large | 26 | 14 | 4 | 124 × 74 |
+
+  | Purger pressure | Swarms at the start | Spawn chance and cap |
+  |---|---|---|
+  | Low | 2 | × 0.7 |
+  | Standard | 3 | × 1 |
+  | High | 5 | × 1.35 |
+
+  The placement of subnets is rejection sampling, so a network may hold a few fewer subnets
+  than its size allows (over 200 seeds: 13.2, 17.2 and 25.2 on average). Standard and Standard
+  are the old defaults, so every seed makes the same network it made before. The handle names
+  the player's rig on the leaderboard and in AI Rangers' news; battles still call it "You".
+- **Screens** (`src/game/hud_menu.cpp`): the title screen (CONTINUE with the newest save, NEW
+  CAMPAIGN, LOAD CAMPAIGN, QUIT) over the network of the `--seed`; the new-campaign screen
+  (handle, seed with REROLL, network size, Purger pressure); the menu Esc opens on the map
+  (resume, save, load, new campaign, quit to the title); the save and load screens with a row a
+  slot. A plain run starts on the title; `--seed` or `--turns` start a Standard campaign at
+  once, as before.
+
 ## Later milestones
 
-Nothing is scheduled. Candidates: save and load with a new-game screen, wingmen,
-crypto-exchanges and loans, difficulty sliders, community championships on a shared seed.
+Nothing is scheduled. Candidates: wingmen, crypto-exchanges and loans, community championships
+on a shared seed (a seed and campaign options are all a championship needs now).

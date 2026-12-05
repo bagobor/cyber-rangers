@@ -668,11 +668,12 @@ void reinforce(World& w)
 void spawn(World& w)
 {
 	// new swarms in fallen subnets and the Deep Subnet
-	const int cap = std::min(24, 5 + w.cycle / 8);
+	const float pressure = w.options.pressure;
+	const int cap = std::min(int(24.f * pressure), int(float(5 + w.cycle / 8) * pressure));
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
 		const Subnet& s = w.subnets[size_t(i)];
 		if (!s.quarantined || purgerCount(w) >= cap) continue;
-		if (!w.rng.chance(s.deep ? 0.35f : 0.08f)) continue;
+		if (!w.rng.chance((s.deep ? 0.35f : 0.08f) * pressure)) continue;
 		Agent a;
 		a.id = int(w.agents.size());
 		a.name = "Swarm #" + std::to_string(w.nextSwarmNumber++);

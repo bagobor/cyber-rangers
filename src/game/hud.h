@@ -6,6 +6,8 @@
 // Zero-Day Rift, its own small HUD (hud_rift.cpp).
 // During a battle: the units, the player's rig and its mounts, the combat
 // log and the Execute button.
+// The title screen, the new-game screen, the Esc menu and the save and load
+// screens draw over the map (hud_menu.cpp).
 // Immediate mode: draw() lays out, paints and acts on the mouse in one go,
 // inside gamegui's On_Draw of the full-window Hud panel.
 
@@ -13,6 +15,7 @@
 #include "game/map_view.h"
 #include "game/rift_view.h"
 #include "sim/quest.h"
+#include "sim/save.h"
 #include "sim/world.h"
 
 #include <editor/draw2d.h>
@@ -47,6 +50,47 @@ public:
 	std::function<void()> onHandshake;		///< battle: broadcast the handshake to Warden Prime
 	std::function<void(bool terminate)> onEndWar;	///< after the handshake: reroute home or delete
 	std::function<void()> onNewGame;		///< the war is over: a new network
+
+	// menus (hud_menu.cpp) -------------------------------------------------
+	enum class Menu : uint8_t { None, Title, NewGame, Pause, Save, Load };
+	/// Over the map; anything but None takes the mouse and the keys.
+	Menu menu = Menu::None;
+	/// A save slot as the save and load screens list it.
+	struct Slot {
+		std::string name;		///< file name without .crsave: "autosave", "quicksave", "slot1"...
+		std::string label;		///< "Autosave", "Slot 1"...
+		bool exists = false;
+		SaveInfo info;
+		std::string error;		///< a file that does not load: why
+	};
+	std::vector<Slot> slots;	///< filled by onRefreshSlots
+	std::string saveDir;		///< shown at the foot of the load screen
+	/// The new-game screen's fields.
+	struct NewGameForm {
+		std::string handle;
+		std::string seed;
+		NetworkSize network = NetworkSize::Standard;
+		Pressure pressure = Pressure::Standard;
+		int focus = 0;			///< 0 handle, 1 seed
+	} form;
+	std::function<void()> onRefreshSlots;
+	std::function<void(const std::string& slot)> onSave;
+	std::function<void(const std::string& slot)> onLoad;
+	std::function<void(const GenOptions& options, uint64_t seed)> onStart;
+	std::function<void()> onQuit;			///< the title screen's Quit: close the game
+	std::function<void()> onQuitToTitle;	///< the menu's Quit to title: autosave, then the title
+	/// Opens a menu; the save and load screens refresh their slots.
+	void openMenu(Menu m);
+	/// Esc in a menu: one screen back.
+	void menuBack();
+	/// A typed character, for the new-game screen's fields.
+	void typeChar(unsigned codepoint);
+	void backspace();
+	/// The newest save that loads, or null.
+	const Slot* newestSlot() const;
+	/// The new-game screen's choices as generate() wants them.
+	GenOptions formOptions() const;
+	uint64_t formSeed() const;
 
 	/// Set while a battle is on screen.
 	Battle* battle = nullptr;
@@ -106,6 +150,18 @@ private:
 	void logPanel(fx::Painter& p, const fx::Box& b);
 	void executePanel(fx::Painter& p, const fx::Box& b);
 	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
+
+	// hud_menu.cpp
+	void drawMenu(fx::Painter& p, const fx::Box& area);
+	void titleScreen(fx::Painter& p, const fx::Box& area);
+	void newGameScreen(fx::Painter& p, const fx::Box& area);
+	void pauseMenu(fx::Painter& p, const fx::Box& area);
+	void slotsScreen(fx::Painter& p, const fx::Box& area, bool saving);
+	/// A text field; a click focuses it.
+	void field(fx::Painter& p, const fx::Box& b, const std::string& value, const std::string& placeholder, bool focused, int index);
+	/// A row of buttons, one lit: returns the one clicked, or -1.
+	int choice(fx::Painter& p, const fx::Box& b, const std::vector<std::string>& labels, int lit);
+	Menu m_menuFrom = Menu::None;	///< where the save, load and new-game screens go back to
 
 	/// Level, experience and the six skills. Modal. (hud_ranger.cpp)
 	void rangerPanel(fx::Painter& p, const fx::Box& area);

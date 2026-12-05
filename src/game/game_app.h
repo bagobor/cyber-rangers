@@ -43,7 +43,13 @@ struct GameOptions {
 	std::vector<std::string> input;	///< scripted steps, one a frame
 	bool validation = false;
 	std::string renderer;		///< "vsd" (default) or "classic"
+	std::string saveDir;		///< where the save slots live
+	bool title = false;			///< start on the title screen
 };
+
+/// The save folder of a normal run: Application Support on macOS, %APPDATA%
+/// on Windows, $XDG_DATA_HOME (or ~/.local/share) elsewhere.
+std::string defaultSaveDir();
 
 class GameApp {
 public:
@@ -73,11 +79,32 @@ private:
 	/// The player's controls this frame, or the autopilot's.
 	RiftInput riftInput();
 	/// A fresh network from `seed`, the screens reset.
-	void newGame(uint64_t seed);
+	void newGame(uint64_t seed, const GenOptions& options = {});
+	/// Closes any battle, rift or console quest without settling it.
+	void resetScreens();
+	/// The new-game screen, filled in from the campaign on the map.
+	void openNewGame(uint64_t seed);
+	void startCampaign(const GenOptions& options, uint64_t seed);
+	std::string slotPath(const std::string& slot) const;
+	/// Only on the map: not in a battle, a rift or a console quest.
+	bool canSave() const { return !m_battle && !m_rift && !m_quest; }
+	/// `quiet`: no toast when it works (autosaves).
+	bool saveSlot(const std::string& slot, bool quiet);
+	bool loadSlot(const std::string& slot);
+	void refreshSlots();
+	/// Only while a campaign is in play: never the title screen's backdrop.
+	void autosave()
+	{
+		if (m_playing && canSave()) saveSlot("autosave", true);
+	}
+	void onChar(unsigned codepoint);
 	void handshake();
 	void endWarNow(bool terminate);
 	/// The war is over, or waits on the choice after the handshake: the map takes no orders.
-	bool campaignHeld() const { return m_world.ending != Ending::None || m_world.handshakeSent || m_hud.rangerOpen; }
+	bool campaignHeld() const
+	{
+		return m_world.ending != Ending::None || m_world.handshakeSent || m_hud.rangerOpen || m_hud.menu != Hud::Menu::None;
+	}
 	fx::Box view() const { return { 0.f, 0.f, float(m_width), float(m_height) }; }
 	bool inputStep(const std::string& step, int& wait, std::string& shot);
 
@@ -97,6 +124,9 @@ private:
 
 	World m_world;
 	uint64_t m_seed = 1;
+	std::string m_saveDir;
+	bool m_timed = false;		///< a scripted or headless run: fixed seeds, no random reroll
+	bool m_playing = false;		///< a campaign is on (not the title screen's backdrop)
 	Meshes m_meshes;
 	MapView m_map{ m_meshes };
 	Hud m_hud{ m_world, m_map };

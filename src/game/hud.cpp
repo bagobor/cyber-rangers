@@ -85,12 +85,18 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		m_lastPanels = m_panels;
 		return;
 	}
+	// the title and new-game screens show the map alone behind them
+	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) {
+		drawMenu(p, area);
+		m_lastPanels = m_panels;
+		return;
+	}
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
 	// under an open console or a modal the panels draw but take no clicks
 	const UiInput blocked;
 	const bool ended = m_w.ending != Ending::None;
 	const bool deciding = !ended && m_w.handshakeSent;
-	if (quest || ended || deciding || rangerOpen) m_in = &blocked;
+	if (quest || ended || deciding || rangerOpen || menu != Menu::None) m_in = &blocked;
 
 	labels(p, area);
 	jobMarkers(p, area);
@@ -110,7 +116,10 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		m_in = &in;
 		consolePanel(p, area);
 	}
-	if (ended || deciding) {
+	if (menu != Menu::None) {
+		m_in = &in;
+		drawMenu(p, area);
+	} else if (ended || deciding) {
 		m_in = &in;
 		if (ended) endingPanel(p, area);
 		else decisionPanel(p, area);
@@ -192,6 +201,11 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 		const std::string label = "LEVEL " + std::to_string(level(me)) + (points > 0 ? "  +" + std::to_string(points) : "") + "  [K]";
 		const float w = p.textWidth(label, true) + 20.f;
 		if (!battle && button(p, { x, bar.y0 + 8.f, x + w, bar.y1 - 8.f }, label, true, points > 0)) rangerOpen = !rangerOpen;
+		x += w + 10.f;
+	}
+	if (!battle) {
+		const float w = p.textWidth("MENU  [Esc]", true) + 20.f;
+		if (button(p, { x, bar.y0 + 8.f, x + w, bar.y1 - 8.f }, "MENU  [Esc]") && !quest) openMenu(Menu::Pause);
 		x += w + 16.f;
 	}
 
