@@ -28,6 +28,10 @@
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.
   After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
+- Skills and experience live in `src/sim/skills.cpp` (`tests/skills_test.cpp`). Grant
+  experience through `detail::gainXp()` so the specialization and the level news stay right;
+  apply a skill through its factor function (`wearFactor()`, `rewardFactor()`, ...), never by
+  reading `Agent::skills` in another rule. `xp N SOURCE` and `learn SKILL` set it up headless.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

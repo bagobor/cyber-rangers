@@ -1,4 +1,5 @@
 #include "sim/rift.h"
+#include "sim/skills.h"
 #include "sim/fitting.h"
 #include "sim/internal.h"
 
@@ -100,6 +101,7 @@ void fireHostile(RiftRun& r, glm::vec2 from, glm::vec2 dir, float speed, float d
 void hurtRig(RiftRun& r, float damage)
 {
 	if (r.invulnerable > 0.f || r.over()) return;
+	damage *= r.takenMul;
 	const float onWall = std::min(r.firewall, damage);
 	r.firewall -= onWall;
 	r.hull -= damage - onWall;
@@ -337,6 +339,7 @@ RiftRun startRift(World& w)
 	r.speed = 10.f + 1.2f * me.speed;
 	const RigBonus bonus = rigBonus(me);
 	r.damageMul = bonus.damage;
+	r.takenMul = riftDamageTaken(me);
 	r.patchRate = 0.25f * float(bonus.patchPerRound);
 	r.magnet = 4.f + 2.f * moduleStrength(me, ModuleKind::DataSiphon);
 	for (int i = 0; i < int(me.mounts.size()); ++i) {
@@ -543,7 +546,7 @@ void finishRift(World& w, RiftRun& r)
 	// wear from firing, as in battles
 	for (const RiftGun& g : r.guns)
 		if (g.mount >= 0 && g.mount < int(me.mounts.size()))
-			me.mounts[size_t(g.mount)].wear = std::min(1.f, me.mounts[size_t(g.mount)].wear + float(g.shots) * weaponSpec(g.weapon).wearPerShot * 0.1f);
+			me.mounts[size_t(g.mount)].wear = std::min(1.f, me.mounts[size_t(g.mount)].wear + float(g.shots) * weaponSpec(g.weapon).wearPerShot * 0.1f * wearFactor(me));
 	if (r.outcome == RiftOutcome::Crashed) {
 		detail::retreat(w, me, "rogue daemons in a Zero-Day Rift");
 		return;
@@ -561,6 +564,7 @@ void finishRift(World& w, RiftRun& r)
 	}
 	// cleared: the cache
 	++me.riftsCleared;
+	detail::gainXp(w, me, XpSource::Rifts, 100 * r.tier);
 	const float relicOdds[] = { 0.4f, 0.65f, 0.9f };
 	std::string cache;
 	if (w.rng.chance(relicOdds[size_t(r.tier - 1)])) {

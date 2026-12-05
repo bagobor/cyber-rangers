@@ -115,6 +115,7 @@ struct RiftRun {
 	float invulnerable = 0.f;		///< after a hit
 	float magnet = 4.f;				///< shards fly to the rig from this far
 	float damageMul = 1.f;
+	float takenMul = 1.f;			///< the rig's Evasion skill
 	float patchRate = 0.f;			///< hull per second from an Auto-Patcher
 	std::vector<RiftGun> guns;
 

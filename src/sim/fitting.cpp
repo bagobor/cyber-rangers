@@ -1,6 +1,7 @@
 // Rig fitting, shops and the Cyber-Clinic (fitting.h).
 
 #include "sim/fitting.h"
+#include "sim/skills.h"
 #include "sim/internal.h"
 
 #include <algorithm>
@@ -158,8 +159,8 @@ bool hasRelic(const Agent& a, Relic r) { return std::find(a.relics.begin(), a.re
 RigBonus rigBonus(const Agent& a)
 {
 	RigBonus b;
-	b.accuracy = 0.04f * moduleStrength(a, ModuleKind::PingRadar) - 0.3f * a.corruption;
-	b.damage = (hasRelic(a, Relic::PayloadAmp) ? 1.2f : 1.f) * (a.stimCycles > 0 ? 1.15f : 1.f);
+	b.accuracy = 0.04f * moduleStrength(a, ModuleKind::PingRadar) - 0.3f * a.corruption + skillAccuracy(a);
+	b.damage = (hasRelic(a, Relic::PayloadAmp) ? 1.2f : 1.f) * (a.stimCycles > 0 ? 1.15f : 1.f) * skillDamage(a);
 	b.patchPerRound = int(std::lround(2.f * moduleStrength(a, ModuleKind::AutoPatcher)));
 	b.firewallSnap = hasRelic(a, Relic::FirewallSnap);
 	const float siphon = moduleStrength(a, ModuleKind::DataSiphon);
@@ -178,7 +179,7 @@ void refit(Agent& a)
 	a.maxFirewall = c.firewall + int(std::lround(15.f * moduleStrength(a, ModuleKind::FirewallGen)));
 	a.speed = c.speed + 0.4f * moduleStrength(a, ModuleKind::Router) + (a.stimCycles > 0 ? 0.5f : 0.f);
 	const float evasion = c.evasion + (hasRelic(a, Relic::GhostHandshake) ? 0.08f : 0.f);
-	a.evasion = evasion * (1.f - 0.5f * std::clamp(a.corruption, 0.f, 1.f));
+	a.evasion = evasion * (1.f - 0.5f * std::clamp(a.corruption, 0.f, 1.f)) + skillEvasion(a);
 }
 
 int techTier(Faction f)

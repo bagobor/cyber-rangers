@@ -279,7 +279,50 @@ and rings, turning in the maw of the Deep Subnet on the map and drawn large in t
 map labels it WARDEN PRIME and a traced Vex Corrin VEX CORRIN. The top bar shows the research or
 the handshake and the fragments carried.
 
+## Milestone 7: Ranger skills and experience
+
+The rules live in `src/sim/skills.h`. A Ranger earns experience from what they do and spends a
+point a level on six skills.
+
+- **Levels.** Level L needs 50·L·(L−1) experience in all: 100 for level 2, 300 for level 3,
+  4500 for level 10. Each level past the first is one skill point, and a skill takes up to 5.
+- **Experience.**
+
+  | Source | Experience |
+  |---|---|
+  | Combat | 40 a swarm or black-hat deleted, 300 for Vex Corrin |
+  | Trade | a twenty-fifth of the profit on each sale |
+  | Contracts | 60 a contract, 120 a console quest won |
+  | Darknet | 80 a smuggling run, 120 a darknet console quest won |
+  | Rifts | 100 × the rift's mark when cleared |
+  | The war | 150 a liberation, 5 a fragment delivered, 500 for Warden Prime, 500 for ending the war |
+
+- **Skills**, per point:
+
+  | Skill | Effect |
+  |---|---|
+  | Targeting | +3% hit chance, +4% damage, in battles and rifts |
+  | Evasion | +2.5% evasion; 4% less damage taken in rifts |
+  | Systems Engineering | 10% less wear, 8% smaller patch bills |
+  | Market-Ops | buy 1% cheaper, sell 1% dearer (a server never pays more than it asks) |
+  | Social Engineering | 6% more contract and console quest pay |
+  | Botnet Command | a botnet drone for every two points (rounded up) |
+
+  Botnet drones fight on the rig's side: hull 35 + 10 a point, firewall 5 a point,
+  an Icebreaker Mk I, Mk II from 2 points, Mk III from 4. A drone lost does not count against
+  the subnet's security daemons.
+- **Specialization.** The source with the most experience names the Ranger: Net-Enforcer
+  (combat), Data-Broker (trade), Fixer (contracts), Black-Hat (darknet), Rift Diver or Frontline
+  Ranger (the war). Under 100 experience the Ranger is a Rookie.
+- **Quests** see the skills as counters named `targeting`, `evasion`, `systems`, `market`,
+  `social` and `botnet`, so a `.quest` file can offer `* [social >= 2] ...` without declaring
+  them. Help Desk Con and Cell 404 now have one such choice each.
+
+The screen: the top bar shows LEVEL N and the unspent points; K or a click opens the Ranger
+panel with the experience bar, where it came from, the specialization and a row a skill with
+pips, the effect now and at the next point, and a + button. The NetFeed reports each new level.
+
 ## Later milestones
 
-Nothing is scheduled. Candidates: Ranger skills and experience, wingmen, crypto-exchanges and
-loans, difficulty sliders, community championships on a shared seed.
+Nothing is scheduled. Candidates: save and load with a new-game screen, wingmen,
+crypto-exchanges and loans, difficulty sliders, community championships on a shared seed.

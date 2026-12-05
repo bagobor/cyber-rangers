@@ -18,6 +18,7 @@ The shift audit locks the queue in {minutes} minutes.
 * Open a ticket as a confused customer | minutes-1 -> customer
 * Pose as an auditor from Compliance | minutes-1 -> auditor
 * Try the default password, just in case -> default 15% default_fail
+* [social >= 2] Open a chat as its own vendor's customer-success manager, checking in | trust+2 minutes-1 -> rapport
 
 node customer
 HELPDESK-7: "I'm so sorry you're having trouble! Before we begin, could you confirm the name of your first router?"

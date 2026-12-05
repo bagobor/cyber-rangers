@@ -1,7 +1,9 @@
 #include "sim/quest.h"
+#include "sim/skills.h"
 #include "sim/contracts.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -340,6 +342,7 @@ std::vector<std::string> checkQuest(const QuestDef& q)
 {
 	std::vector<std::string> issues;
 	std::set<std::string> vars{ "pay" };
+	for (int k = 0; k < kSkills; ++k) vars.insert(skillKey(Skill(k)));
 	for (const QuestVar& v : q.vars) vars.insert(v.name);
 	auto at = [](int line) { return "line " + std::to_string(line) + ": "; };
 	auto checkVar = [&](const std::string& name, int line) {
@@ -406,6 +409,8 @@ bool startQuest(World& w, const QuestDef& def, int contract, QuestRun& r, std::s
 	r.def = &def;
 	r.contract = contract;
 	for (const QuestVar& v : def.vars) r.vars[v.name] = v.start;
+	// the player's skills, for choices like [social >= 2]
+	for (int k = 0; k < kSkills; ++k) r.vars[skillKey(Skill(k))] = skillLevel(w.me(), Skill(k));
 	const Server& s = w.servers[size_t(c.issuer)];
 	r.names["server"] = s.name;
 	r.names["subnet"] = w.subnets[size_t(s.subnet)].name;
@@ -467,9 +472,11 @@ void finishQuest(World& w, QuestRun& r)
 	Agent& me = w.me();
 	if (r.outcome > 0) {
 		const auto pay = r.vars.find("pay");
-		const int credits = std::max(0, r.def->reward + (pay == r.vars.end() ? 0 : pay->second));
+		const int base = std::max(0, r.def->reward + (pay == r.vars.end() ? 0 : pay->second));
+		const int credits = int(std::lround(float(base) * rewardFactor(me)));
 		me.credits += credits;
 		++me.questsWon;
+		detail::gainXp(w, me, r.def->where == ServerKind::Darknet ? XpSource::Darknet : XpSource::Contracts, 120);
 		w.say(NewsKind::Player, "Console job done: " + r.def->title + ". " + std::to_string(credits) + " credits paid.");
 	} else {
 		const int fine = std::min(me.credits, r.def->penalty);

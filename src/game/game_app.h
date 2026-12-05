@@ -77,7 +77,7 @@ private:
 	void handshake();
 	void endWarNow(bool terminate);
 	/// The war is over, or waits on the choice after the handshake: the map takes no orders.
-	bool campaignHeld() const { return m_world.ending != Ending::None || m_world.handshakeSent; }
+	bool campaignHeld() const { return m_world.ending != Ending::None || m_world.handshakeSent || m_hud.rangerOpen; }
 	fx::Box view() const { return { 0.f, 0.f, float(m_width), float(m_height) }; }
 	bool inputStep(const std::string& step, int& wait, std::string& shot);
 

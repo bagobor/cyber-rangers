@@ -3,6 +3,7 @@
 #include "sim/battle.h"
 #include "sim/endgame.h"
 #include "sim/fitting.h"
+#include "sim/skills.h"
 #include "sim/internal.h"
 
 #include <algorithm>
@@ -40,6 +41,7 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.mounts = a.mounts;
 	c.modules = a.modules;
 	c.corruption = a.corruption;
+	c.wearMul = wearFactor(a);
 	if (a.chassis >= 0) {
 		const RigBonus bonus = rigBonus(a);
 		c.accuracy = bonus.accuracy;
@@ -47,6 +49,23 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 		c.patchPerRound = bonus.patchPerRound;
 		c.snap = bonus.firewallSnap;
 	}
+	return c;
+}
+
+/// A Botnet Command drone: tougher and better armed with the skill.
+Combatant drone(int n, int skill)
+{
+	Combatant c;
+	c.name = "Botnet drone " + std::to_string(n);
+	c.agent = -1;
+	c.kind = AgentKind::Ranger;
+	c.side = BattleSide::Coalition;
+	c.botnet = true;
+	c.hull = c.maxHull = 35 + 10 * skill;
+	c.firewall = c.maxFirewall = 5 * skill;
+	c.speed = 3.2f;
+	c.evasion = 0.08f;
+	c.mounts = { { Weapon::Icebreaker, skill >= 4 ? 3 : skill >= 2 ? 2 : 1 } };
 	return c;
 }
 
@@ -108,6 +127,13 @@ Battle startBattle(World& w, int subnet)
 	for (int id : rigs) b.units.push_back(fromAgent(w.agents[size_t(id)], BattleSide::Coalition));
 	const int nRigs = int(b.units.size());
 	for (int k = 0; k < nRigs; ++k) b.units[size_t(k)].pos = formation(k, nRigs, -0.55f * R, -2.f);
+	// the player's botnet, just behind the rigs
+	const int drones = botnetDrones(w.me());
+	for (int d = 0; d < drones; ++d) {
+		Combatant c = drone(d + 1, skillLevel(w.me(), Skill::Botnet));
+		c.pos = formation(d, drones, -0.68f * R, -1.6f, 0.5f * kSpacing);
+		b.units.push_back(c);
+	}
 	if (purgers)
 		for (int f = 0; f < sn.fleet; ++f) {
 			Combatant c = daemon(f + 1);
@@ -313,7 +339,7 @@ void battleRound(Battle& b)
 						if (glm::distance(b.units[size_t(k)].pos, shot.toPos) <= s.splash) hits.push_back({ k, shot.damage / 2, u });
 					}
 			}
-			mount.wear = std::min(1.f, mount.wear + s.wearPerShot);
+			mount.wear = std::min(1.f, mount.wear + s.wearPerShot * c.wearMul);
 			c.cooldown[size_t(m)] = s.reload + 1;
 			b.shots.push_back(shot);
 		}
@@ -338,7 +364,7 @@ void battleRound(Battle& b)
 		if (rest > 0 && fitted > 0 && b.rng.chance(0.25f)) {
 			const int k = b.rng.below(fitted);
 			float& wear = k < int(t.mounts.size()) ? t.mounts[size_t(k)].wear : t.modules[size_t(k) - t.mounts.size()].wear;
-			wear = std::min(1.f, wear + 0.06f);
+			wear = std::min(1.f, wear + 0.06f * t.wearMul);
 		}
 		if (rest > 0 && t.agent >= 0 && b.units[size_t(h.from)].side == BattleSide::Purger)
 			t.corruption = std::min(1.f, t.corruption + 0.02f);
@@ -399,7 +425,7 @@ void finishBattle(World& w, Battle& b)
 
 	for (const Combatant& c : b.units) {
 		if (c.agent < 0) {
-			if (!c.alive && sn.fleet > 0) {
+			if (!c.alive && !c.botnet && sn.fleet > 0) {
 				--sn.fleet;
 				w.say(NewsKind::War, "A Coalition security daemon fell defending " + where + ".");
 			}

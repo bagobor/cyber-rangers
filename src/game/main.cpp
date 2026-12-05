@@ -42,7 +42,8 @@ void usage()
 		"                       deliver | load | overclock mount|module N | trace |\n"
 		"                       handshake | reroute | terminate | newgame [SEED] |\n"
 		"                       fragments N, research N, fit arbiter, ending NAME [CYCLE]\n"
-		"                       (debug); battle -1 fights in the Deep Subnet\n"
+		"                       (debug); battle -1 fights in the Deep Subnet |\n"
+		"                       skills | learn SKILL | xp N [SOURCE] (debug)\n"
 		"  --headless           no window: draw offscreen\n"
 		"  --scale F            headless pixels per window unit (default 1)\n"
 		"\n"
@@ -51,7 +52,7 @@ void usage()
 		"in a battle: click the arena to plot a move, click a hostile to lock it,\n"
 		"A plots for you, Space executes the round, H broadcasts the handshake\n"
 		"after the handshake: R reroutes the swarms home, T deletes Warden Prime;\n"
-		"when the war is over, N starts a new network\n"
+		"when the war is over, N starts a new network; K opens the Ranger panel\n"
 		"in a Zero-Day Rift: WASD moves, the mouse aims, left button fires, right button\n"
 		"or Space drops logic-bombs, P hands over to the autopilot, Esc jacks out\n";
 }

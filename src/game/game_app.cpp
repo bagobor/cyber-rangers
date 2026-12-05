@@ -1,6 +1,7 @@
 #include "game/game_app.h"
 
 #include "sim/contracts.h"
+#include "sim/skills.h"
 
 #include <core/video.h>
 
@@ -525,6 +526,14 @@ void GameApp::onKey(int key, bool down)
 		if (key == GLFW_KEY_R || key == GLFW_KEY_T) endWarNow(key == GLFW_KEY_T);
 		return;
 	}
+	if (m_hud.rangerOpen) {
+		if (key == GLFW_KEY_K || key == GLFW_KEY_ESCAPE) m_hud.rangerOpen = false;
+		return;
+	}
+	if (key == GLFW_KEY_K) {
+		m_hud.rangerOpen = true;
+		return;
+	}
 	const float step = m_map.camera.distance * 0.04f;
 	switch (key) {
 	case GLFW_KEY_SPACE:
@@ -716,6 +725,22 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		uint64_t seed = m_seed + 1;
 		in >> seed;
 		newGame(seed);
+	} else if (op == "skills") {	// skills: open or close the Ranger panel
+		if (m_battle || m_rift || m_quest) return false;
+		m_hud.rangerOpen = !m_hud.rangerOpen;
+	} else if (op == "learn") {	// learn SKILL: spend a point (targeting, evasion, systems, market, social, botnet)
+		std::string key;
+		Skill s;
+		if (!(in >> key) || !skillByKey(key, s) || !learnSkill(m_world, m_world.player, s)) return false;
+	} else if (op == "xp") {	// xp N [SOURCE]: (debug) experience, from combat unless named
+		int n = 0;
+		std::string from = "combat";
+		if (!(in >> n)) return false;
+		in >> from;
+		int k = 0;
+		while (k < kXpSources && from != xpSourceName(XpSource(k)) && !(from == "war" && k == int(XpSource::War))) ++k;
+		if (k == kXpSources) return false;
+		detail::gainXp(m_world, m_world.me(), XpSource(k), n);
 	} else if (op == "credits") {	// credits N: (debug) set the player's credits
 		if (!(in >> m_world.me().credits)) return false;
 	} else if (op == "select") {

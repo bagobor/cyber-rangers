@@ -1,6 +1,7 @@
 // R&D, the handshake protocol, Warden Prime, Vex Corrin and the endings (endgame.h).
 
 #include "sim/endgame.h"
+#include "sim/skills.h"
 #include "sim/contracts.h"
 #include "sim/fitting.h"
 
@@ -99,6 +100,7 @@ bool deliverFragments(World& w, int agent, std::string* why)
 	a.fragments = 0;
 	a.fragmentsDelivered += n;
 	a.credits += n * kFragmentCredits;
+	detail::gainXp(w, a, XpSource::War, 5 * n);
 	const bool done = w.research.compiled;
 	const std::string server = dockedAt(w, agent)->name;
 	if (a.kind == AgentKind::Player)
@@ -213,6 +215,7 @@ void detail::vexDeleted(World& w, Agent* killer)
 	if (killer && killer->kind == AgentKind::Player) {
 		++killer->kills;
 		killer->credits += kVexBounty;
+		detail::gainXp(w, *killer, XpSource::Combat, 300);
 		w.say(NewsKind::Player, "You wipe Vex Corrin. The identity trade loses its broker. Coalition bounty: " +
 			std::to_string(kVexBounty) + " credits.");
 	} else {
@@ -273,6 +276,7 @@ void endWar(World& w, bool terminate)
 	if (!w.handshakeSent || w.ending != Ending::None) return;
 	Agent& me = w.me();
 	Agent& prime = w.agents[size_t(w.wardenPrime)];
+	detail::gainXp(w, me, XpSource::War, 500);
 	if (terminate) {
 		prime.alive = false;
 		++me.kills;
@@ -291,6 +295,7 @@ void detail::primeDeleted(World& w, Agent* killer)
 	if (killer && killer->kind != AgentKind::Pirate) {
 		++killer->kills;
 		killer->credits += 5000;
+		detail::gainXp(w, *killer, XpSource::War, 500);
 	}
 	silenceSwarms(w);
 	end(w, w.handshakeSent ? Ending::Ruthless : Ending::Deleted);

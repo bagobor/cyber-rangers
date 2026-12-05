@@ -3,6 +3,7 @@
 
 #include "sim/endgame.h"
 #include "sim/fitting.h"
+#include "sim/skills.h"
 #include "sim/rift.h"
 
 #include <algorithm>
@@ -89,7 +90,7 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	const UiInput blocked;
 	const bool ended = m_w.ending != Ending::None;
 	const bool deciding = !ended && m_w.handshakeSent;
-	if (quest || ended || deciding) m_in = &blocked;
+	if (quest || ended || deciding || rangerOpen) m_in = &blocked;
 
 	labels(p, area);
 	jobMarkers(p, area);
@@ -113,6 +114,9 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		m_in = &in;
 		if (ended) endingPanel(p, area);
 		else decisionPanel(p, area);
+	} else if (rangerOpen && !quest) {
+		m_in = &in;
+		rangerPanel(p, area);
 	}
 
 	m_lastPanels = m_panels;
@@ -183,6 +187,13 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 		item("R&D", m_w.handshakeSent ? "handshake sent" : me.handshake ? "handshake loaded" : "handshake ready", ui::good);
 	else item("R&D", std::to_string(m_w.research.points) + " / " + std::to_string(kHandshakeGoal), ui::text);
 	if (me.fragments > 0) item("FRAGMENTS", std::to_string(me.fragments), ui::bad);
+	{
+		const int points = skillPoints(me);
+		const std::string label = "LEVEL " + std::to_string(level(me)) + (points > 0 ? "  +" + std::to_string(points) : "") + "  [K]";
+		const float w = p.textWidth(label, true) + 20.f;
+		if (!battle && button(p, { x, bar.y0 + 8.f, x + w, bar.y1 - 8.f }, label, true, points > 0)) rangerOpen = !rangerOpen;
+		x += w + 16.f;
+	}
 
 	std::string status;
 	if (battle)

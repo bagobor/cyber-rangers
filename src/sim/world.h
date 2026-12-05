@@ -101,6 +101,13 @@ enum class Relic : uint8_t { JumpLattice, PayloadAmp, FirewallSnap, GhostHandsha
 constexpr int kRelics = 4;
 constexpr int kRelicSlots = 4;
 
+/// Ranger skills (skills.h): experience buys a point a level, up to kMaxSkill in each.
+enum class Skill : uint8_t { Targeting, Evasion, Systems, MarketOps, Social, Botnet };
+constexpr int kSkills = 6;
+/// Where experience came from: the largest share names the Ranger's specialization.
+enum class XpSource : uint8_t { Combat, Trade, Contracts, Darknet, Rifts, War };
+constexpr int kXpSources = 6;
+
 /// Something a server sells: a chassis (id = chassis index), a weapon, a module or a relic.
 struct ShopItem {
 	enum class Kind : uint8_t { Chassis, Weapon, Module, Relic };
@@ -227,6 +234,9 @@ struct Agent {
 	int fragments = 0;			///< Purger code fragments in the hold (no hold space)
 	int fragmentsDelivered = 0;	///< to R&D Sandbox Servers
 	bool handshake = false;		///< carries the compiled handshake protocol (endgame.h)
+	int xp = 0;					///< experience (skills.h)
+	std::array<int, kSkills> skills{};			///< points spent in each skill
+	std::array<int, kXpSources> xpFrom{};		///< experience by where it came from
 	int retreats = 0;
 	int downTurns = 0;			///< turns left patching up after a retreat
 
@@ -336,6 +346,9 @@ int jumpTurns(const World& w, int from, int to, const Agent* rig = nullptr);
 int marketPrice(const Server& s, Good g);
 int buyPrice(const Server& s, Good g);
 int sellPrice(const Server& s, Good g);
+/// The same for one rig: its Market-Ops skill moves both (skills.h).
+int buyPriceFor(const Agent& a, const Server& s, Good g);
+int sellPriceFor(const Agent& a, const Server& s, Good g);
 
 /// Player and AI orders. False (with `why`) when the order is not possible now.
 bool orderJump(World& w, int agent, int subnet, std::string* why = nullptr);

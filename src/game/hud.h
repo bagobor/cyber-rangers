@@ -62,6 +62,7 @@ public:
 
 	int selected = -1;
 	bool busy = false;	///< a turn is animating: no orders
+	bool rangerOpen = false;	///< the Ranger panel (level, skills) is up over the map
 
 	void draw(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	/// Whether a point is over a panel drawn last frame (the map ignores it).
@@ -105,6 +106,9 @@ private:
 	void logPanel(fx::Painter& p, const fx::Box& b);
 	void executePanel(fx::Painter& p, const fx::Box& b);
 	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
+
+	/// Level, experience and the six skills. Modal. (hud_ranger.cpp)
+	void rangerPanel(fx::Painter& p, const fx::Box& area);
 
 	// hud_endgame.cpp
 	void rndTab(fx::Painter& p, const fx::Box& in, float y);

@@ -53,6 +53,7 @@ Cell 404. Mothwick looks up from a bunk drawn in sixteen colours. "Oh good. A pe
 
 The lock is a hash of a password nobody wrote down.
 * Brute-force the hash | time-2 noise+1 -> cell_open
+* [systems >= 2] Patch the lock's firmware to a version with a known bug | time-1 -> cell_open
 * Ask Mothwick for the password -> ask_mothwick
 * Look under the mat. It's a template: somebody always leaves a key under the mat -> cell_open 60% mat_empty
 

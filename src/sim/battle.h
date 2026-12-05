@@ -52,6 +52,8 @@ struct Combatant {
 	bool escaped = false;
 	int downedBy = -1;			///< unit that dealt the last blow
 	bool boss = false;			///< Warden Prime or Vex Corrin: drawn larger
+	bool botnet = false;		///< one of the player's botnet drones (Botnet Command)
+	float wearMul = 1.f;		///< Systems Engineering: multiplies wear
 
 	bool active() const { return alive && !escaped; }
 };

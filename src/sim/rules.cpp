@@ -1,6 +1,7 @@
 // The rules: names, prices, orders, and one turn of the whole network.
 
 #include "sim/world.h"
+#include "sim/skills.h"
 #include "sim/contracts.h"
 #include "sim/endgame.h"
 #include "sim/fitting.h"
@@ -224,12 +225,24 @@ bool orderDock(World& w, int id, int server, std::string* why)
 
 void orderUndock(World& w, int id) { w.agents[size_t(id)].docked = -1; }
 
+int buyPriceFor(const Agent& a, const Server& s, Good g)
+{
+	const int p = buyPrice(s, g);
+	return p > 0 ? std::max(1, int(std::lround(float(p) * buyFactor(a)))) : 0;
+}
+
+int sellPriceFor(const Agent& a, const Server& s, Good g)
+{
+	const int p = sellPrice(s, g);
+	return p > 0 ? int(std::floor(float(p) * sellFactor(a))) : 0;
+}
+
 bool buy(World& w, int id, Good g, int qty, std::string* why)
 {
 	Agent& a = w.agents[size_t(id)];
 	if (a.docked < 0) return fail(why, "not docked");
 	Server& s = w.servers[size_t(a.docked)];
-	const int price = buyPrice(s, g);
+	const int price = buyPriceFor(a, s, g);
 	if (price <= 0) return fail(why, "not traded here");
 	qty = std::min({ qty, s.stock[size_t(g)], a.capacity - a.cargoUsed(), price > 0 ? a.credits / price : 0 });
 	if (qty <= 0) {
@@ -239,7 +252,7 @@ bool buy(World& w, int id, Good g, int qty, std::string* why)
 	}
 	// each unit at the price it has when bought: big buys move the market
 	for (int i = 0; i < qty; ++i) {
-		const int p = buyPrice(s, g);
+		const int p = buyPriceFor(a, s, g);
 		if (a.credits < p) { qty = i; break; }
 		a.credits -= p;
 		a.costBasis[size_t(g)] += p;
@@ -257,16 +270,19 @@ bool sell(World& w, int id, Good g, int qty, std::string* why)
 	if (sellPrice(s, g) <= 0) return fail(why, "not traded here");
 	qty = std::min(qty, a.cargo[size_t(g)]);
 	if (qty <= 0) return fail(why, "none in the hold");
+	int profit = 0;
 	for (int i = 0; i < qty; ++i) {
-		const int p = sellPrice(s, g);
+		const int p = sellPriceFor(a, s, g);
 		const int held = a.cargo[size_t(g)];
 		const int cost = held > 0 ? a.costBasis[size_t(g)] / held : 0;
 		a.credits += p;
 		a.tradeProfit += p - cost;
+		profit += p - cost;
 		a.costBasis[size_t(g)] -= cost;
 		--a.cargo[size_t(g)];
 		++s.stock[size_t(g)];
 	}
+	detail::gainXp(w, a, XpSource::Trade, profit / 25);
 	return true;
 }
 
@@ -488,6 +504,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		if (killer && killer->kind != AgentKind::Pirate) {
 			++killer->kills;
 			killer->credits += 150;
+			detail::gainXp(w, *killer, XpSource::Combat, 40);
 		}
 		if (killer && killer->kind != AgentKind::Pirate) detail::contractKill(w, *killer, subnet);
 		const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
@@ -504,6 +521,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		if (killer && killer->kind != AgentKind::Purger) {
 			++killer->kills;
 			killer->credits += 200;
+			detail::gainXp(w, *killer, XpSource::Combat, 40);
 		}
 		w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
 			(killer && killer->kind == AgentKind::Player ? std::string("You wipe black-hat ") : "Black-hat ") + t.name +
@@ -618,6 +636,7 @@ void spreadAndHeal(World& w)
 			for (int id : defenders) {
 				Agent& a = w.agents[size_t(id)];
 				++a.liberations;
+				detail::gainXp(w, a, XpSource::War, 150);
 				a.credits += 500;
 			}
 			const bool mine = std::any_of(defenders.begin(), defenders.end(), [&](int id) { return id == w.player; });
@@ -746,7 +765,7 @@ int patchCost(const Agent& a)
 	int cost = (a.maxHull - a.hull) * 2;
 	for (const Mount& m : a.mounts) cost += int(std::lround(std::min(m.wear, 1.f) * kMountPatchCost));
 	for (const Module& m : a.modules) cost += int(std::lround(std::min(m.wear, 1.f) * kMountPatchCost));
-	return cost;
+	return int(std::lround(float(cost) * patchFactor(a)));
 }
 
 bool patch(World& w, int id, std::string* why)
@@ -754,6 +773,7 @@ bool patch(World& w, int id, std::string* why)
 	Agent& a = w.agents[size_t(id)];
 	if (a.docked < 0) return fail(why, "dock at a server to patch");
 	if (patchCost(a) <= 0) return fail(why, "rig already intact");
+	const int before = a.credits;
 	// hull first, then the mounts, as far as the credits go
 	const int points = std::min(a.maxHull - a.hull, a.credits / 2);
 	a.hull += points;
@@ -775,6 +795,8 @@ bool patch(World& w, int id, std::string* why)
 	};
 	for (Mount& m : a.mounts) mend(m.wear);
 	for (Module& m : a.modules) mend(m.wear);
+	// Systems Engineering takes its share off the bill
+	a.credits += int(std::lround(float(before - a.credits) * (1.f - patchFactor(a))));
 	refit(a);
 	return fixed || fail(why, "not enough credits");
 }

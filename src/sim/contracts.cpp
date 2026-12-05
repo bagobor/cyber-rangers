@@ -1,7 +1,9 @@
 #include "sim/contracts.h"
+#include "sim/skills.h"
 #include "sim/internal.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <queue>
@@ -50,10 +52,13 @@ void complete(World& w, size_t index)
 	Contract c = w.contracts[index];
 	w.contracts.erase(w.contracts.begin() + std::ptrdiff_t(index));
 	Agent& a = w.agents[size_t(c.holder)];
-	a.credits += c.reward;
+	const int reward = int(std::lround(float(c.reward) * rewardFactor(a)));
+	a.credits += reward;
 	++a.contractsDone;
+	if (c.kind == ContractKind::Smuggle) detail::gainXp(w, a, XpSource::Darknet, 80);
+	else detail::gainXp(w, a, XpSource::Contracts, 60);
 	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) a.sealed = std::max(0, a.sealed - c.amount);
-	const std::string pay = std::to_string(c.reward) + " credits";
+	const std::string pay = std::to_string(reward) + " credits";
 	if (a.kind == AgentKind::Player)
 		w.say(NewsKind::Player, "Contract done: " + contractTitle(w, c) + ". " + pay + " paid.");
 	else

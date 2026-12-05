@@ -33,6 +33,10 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
   the handshake and choose: send the swarms home or delete the kernel while its ports are open.
   A darknet trace on Vex Corrin, the black-hat broker behind the escalation, decides the best
   ending. Leave the war alone and the Mesh falls. Every ending shows a final score.
+- Ranger skills: fights, trade, jobs, rifts and the war earn experience; each level is a point
+  for Targeting, Evasion, Systems Engineering, Market-Ops, Social Engineering or Botnet Command,
+  which brings botnet drones into your battles. Some console quests offer a choice only a
+  skilled Ranger gets.
 - Effects from fxforge where shots land, swarms die, rigs crash and subnets come back.
 
 ![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
@@ -70,6 +74,7 @@ cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./
 | WASD, arrows, middle drag | Pan |
 | Wheel | Zoom |
 | F | Frame the whole network |
+| K | Open the Ranger panel: level, experience and skills |
 
 Dock at a hub to open its market, shop, job board and your rig; a darknet relay has a black
 market and its own jobs (and a trace on Vex Corrin once R&D names him), a clinic its services,
@@ -129,7 +134,7 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 `look`, for battles `battle`, `plot`, `target`, for docking `tab`, `dock` and `credits`, and for
 jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
 `autopilot`, and for the endgame `deliver`, `load`, `overclock`, `trace`, `handshake`, `reroute`,
-`terminate` and `newgame`).
+`terminate` and `newgame`, and for skills `skills` and `learn`).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash
@@ -177,6 +182,16 @@ the Deep Subnet, and `ending NAME CYCLE` ends the war at once to show its screen
 ```
 
 ![The final score after the handshake](docs/ending.png)
+
+`skills` opens the Ranger panel, `learn SKILL` spends a point (`targeting`, `evasion`,
+`systems`, `market`, `social`, `botnet`) and `xp N [SOURCE]` is a debug step that grants
+experience:
+
+```bash
+./build/game/cyber_rangers --headless --input "xp 900 combat; xp 500 trade; xp 300 rifts; learn targeting; learn targeting; learn botnet; learn botnet; learn botnet; skills; wait 4; shot ranger.png"
+```
+
+![The Ranger panel at level 6](docs/ranger.png)
 
 ## Assets
 
