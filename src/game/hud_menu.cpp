@@ -152,7 +152,12 @@ void Hud::titleScreen(fx::Painter& p, const fx::Box& area)
 {
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
 	const Slot* last = newestSlot();
-	const float h = 176.f + 46.f * (last ? 4.f : 3.f) + 44.f;
+#ifdef __EMSCRIPTEN__
+	const float buttons = last ? 3.f : 2.f;	// no Quit in a browser
+#else
+	const float buttons = last ? 4.f : 3.f;
+#endif
+	const float h = 176.f + 46.f * buttons + 44.f;
 	const fx::Box b{ c.x - 290.f, c.y - h * 0.5f, c.x + 290.f, c.y + h * 0.5f };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
 	panel(p, b);
@@ -195,7 +200,9 @@ void Hud::titleScreen(fx::Painter& p, const fx::Box& area)
 	bool any = false;
 	for (const Slot& s : slots) any |= s.exists;
 	if (big("LOAD CAMPAIGN", any, false)) openMenu(Menu::Load);
-	if (big("QUIT", true, false) && onQuit) onQuit();
+#ifndef __EMSCRIPTEN__
+	if (big("QUIT", true, false) && onQuit) onQuit();	// a browser tab closes itself
+#endif
 	p.text({ b.x0, b.y1 - 30.f, b.x1, b.y1 - 12.f }, "In the game, Esc opens the menu. F5 saves, F9 loads the quick save.", ui::dim,
 		fx::Align::Center, true);
 }

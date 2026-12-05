@@ -45,6 +45,9 @@
   `tests/route_test.cpp`). HUD colours and helpers are in `src/game/hud_style.h`; build a panel
   with `Hud::panel()` and its sections with `Hud::section()` (sentence case), not with ad hoc
   caps labels. `move X Y` places the cursor headless, so a picture can show the hover card.
+- HUD icons live in `src/game/hud_icons.cpp`: vector shapes drawn with the painter, one colour,
+  on a 16-unit square. Prefer an icon and a number with a `tip()` naming it over a text label;
+  `chip()` draws one inline, `Hud::stats()` a row of them, and `button()` takes an icon.
 - Wingmen live in `src/sim/wing.cpp` (`tests/wing_test.cpp`), the Wing tab in
   `src/game/hud_wing.cpp`. A wingman is an `Agent` of kind `Wingman` that copies the player's
   place through `detail::syncWing()`; call it after any code that moves or docks the player

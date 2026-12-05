@@ -12,6 +12,7 @@
 // inside gamegui's On_Draw of the full-window Hud panel.
 
 #include "game/battle_view.h"
+#include "game/hud_icons.h"
 #include "game/map_view.h"
 #include "game/rift_view.h"
 #include "sim/quest.h"
@@ -33,6 +34,13 @@ struct UiInput {
 	bool pressed = false;	///< went down this frame
 	bool released = false;	///< went up this frame
 	glm::vec2 pressAt{ -1.f };
+};
+
+/// A number with its icon, and what it is in a tip (Hud::stats()).
+struct HudStat {
+	Icon icon;
+	std::string text;
+	std::string tip;
 };
 
 class Hud {
@@ -124,6 +132,14 @@ public:
 
 private:
 	bool button(fx::Painter& p, const fx::Box& b, const std::string& label, bool enabled = true, bool accent = false);
+	/// A button with an icon before its label (or the icon alone, for an empty label).
+	bool button(fx::Painter& p, const fx::Box& b, Icon icon, const std::string& label, bool enabled = true, bool accent = false);
+	/// A hover tip: when the mouse is over `b`, `text` shows by the cursor at the end of the frame.
+	void tip(const fx::Box& b, const std::string& text);
+	void drawTip(fx::Painter& p, const fx::Box& area);
+	/// A row of icon-and-number chips, each with its own tip, from (x, y) up to maxX; returns the x after them.
+	using Stat = HudStat;
+	float stats(fx::Painter& p, float x, float y, float maxX, const std::vector<Stat>& list);
 	void panel(fx::Painter& p, const fx::Box& b, const char* title = nullptr);
 	/// A section label with a hairline to the right edge of `in`; returns the y below it.
 	float section(fx::Painter& p, const fx::Box& in, float y, const std::string& label, const std::string& note = {});
@@ -194,6 +210,7 @@ private:
 	MapView& m_map;
 	const UiInput* m_in = nullptr;
 	std::vector<fx::Box> m_panels, m_lastPanels;
+	std::string m_tip;
 	std::string m_toast;
 	bool m_toastError = false;
 	float m_toastTime = 0.f;

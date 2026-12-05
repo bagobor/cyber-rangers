@@ -1,0 +1,44 @@
+#pragma once
+
+// Line icons for the HUD, drawn with the painter's lines, triangles and
+// circles so they stay sharp at any size and need no atlas. Each one is laid
+// out on a 16-unit square around its centre, in one colour, and reads at 14
+// to 20 window units.
+
+#include <editor/draw2d.h>
+
+#include <glm/glm.hpp>
+
+#include <string>
+
+namespace cr {
+
+enum class Icon : uint8_t {
+	// the Ranger's numbers
+	Cycle, Credits, Hull, Hold, Wing, Rank, Score, Research, Debt, Fragment, Level, Menu,
+	// who is in a subnet
+	Daemon, Ranger, Swarm, BlackHat, Player,
+	// servers and docked tabs
+	Hub, Darknet, Clinic, RnD, RangerNode, Exchange, Market, Shop, Jobs, Rig, Trace, Bank, Tokens,
+	// fittings and their numbers
+	Laser, Frag, Bomb, Module, Relic, Chassis, Damage, Range, Accuracy, Speed, Firewall, Mounts, Slots,
+	Splash, Homing, Wear,
+	// the state of a subnet and the war
+	Clean, Infected, Quarantined, Liberated, Kill, Route, Jump, Rift, Warden, Info, Undock,
+	Count
+};
+
+/// Draws `icon` centred on `c`, `size` window units across.
+void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec4& color);
+
+/// A circle's outline (the painter's own circle is filled).
+void ring(fx::Painter& p, glm::vec2 c, float r, const glm::vec4& color, float width = 1.f);
+
+/// An icon, then `text` beside it, in small type on a row `h` high from (x, y). Returns the x after it.
+float chip(fx::Painter& p, float x, float y, float h, Icon icon, const std::string& text, const glm::vec4& iconColor,
+	const glm::vec4& textColor);
+
+/// How wide chip() draws.
+float chipWidth(fx::Painter& p, float h, const std::string& text);
+
+} // namespace cr

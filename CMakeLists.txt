@@ -118,7 +118,7 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 		src/game/game_app.h src/game/game_app.cpp
 		src/game/meshes.h src/game/meshes.cpp
 		src/game/map_view.h src/game/map_view.cpp
-		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_jobs.cpp src/game/hud_rift.cpp
+		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp
 		src/game/hud_endgame.cpp src/game/hud_ranger.cpp src/game/hud_menu.cpp src/game/hud_wing.cpp src/game/hud_exchange.cpp
 		src/game/effects.h src/game/effects.cpp
 		src/game/battle_view.h src/game/battle_view.cpp
@@ -173,7 +173,7 @@ elseif(CR_BUILD_GAME)
 		src/game/game_app.h src/game/game_app.cpp
 		src/game/meshes.h src/game/meshes.cpp
 		src/game/map_view.h src/game/map_view.cpp
-		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_jobs.cpp src/game/hud_rift.cpp
+		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp
 		src/game/hud_endgame.cpp src/game/hud_ranger.cpp src/game/hud_menu.cpp src/game/hud_wing.cpp src/game/hud_exchange.cpp
 		src/game/effects.h src/game/effects.cpp
 		src/game/battle_view.h src/game/battle_view.cpp
