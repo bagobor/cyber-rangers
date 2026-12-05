@@ -94,7 +94,7 @@ endif()
 # ---------------------------------------------------------------------------
 # The game
 # ---------------------------------------------------------------------------
-set(CR_FXFORGE_TAG 3bc6785a1664ccc98f51c032f62f5cb78aed5a9b)	# fxforge PR 24 (branch vsd-fxaa), 2026-12-05
+set(CR_FXFORGE_TAG dff8866a9d16b9abddce9abc673d76eb4630f27f)	# main, 2026-12-05
 
 if(CR_BUILD_GAME AND EMSCRIPTEN)
 	# fxforge's core only (no Vulkan); its GuiHost and painter are compiled
