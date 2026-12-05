@@ -25,6 +25,7 @@ inline const glm::vec4 text{ 0.82f, 0.93f, 0.97f, 1.f };
 inline const glm::vec4 dim{ 0.45f, 0.6f, 0.68f, 1.f };
 inline const glm::vec4 cyan{ 0.25f, 0.95f, 1.f, 1.f };
 inline const glm::vec4 good{ 0.4f, 1.f, 0.55f, 1.f };
+inline const glm::vec4 wing{ 0.62f, 0.72f, 1.f, 1.f };	///< the player's wingmen
 inline const glm::vec4 warn{ 1.f, 0.75f, 0.25f, 1.f };
 inline const glm::vec4 bad{ 1.f, 0.3f, 0.35f, 1.f };
 inline const glm::vec4 button{ 0.06f, 0.2f, 0.27f, 1.f };

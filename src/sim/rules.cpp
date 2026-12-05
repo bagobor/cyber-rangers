@@ -7,6 +7,7 @@
 #include "sim/fitting.h"
 #include "sim/internal.h"
 #include "sim/rift.h"
+#include "sim/wing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -92,6 +93,7 @@ void outfit(Agent& a, Rng& rng)
 		a.modules = { { ModuleKind::FirewallGen } };
 		break;
 	case AgentKind::Ranger:
+	case AgentKind::Wingman:
 		// traders fly Couriers, the rest Pathfinders
 		a.chassis = a.aggression < 0.3f ? 0 : kPathfinder;
 		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket } };
@@ -209,6 +211,7 @@ bool orderJump(World& w, int id, int subnet, std::string* why)
 	a.destination = subnet;
 	a.travelTotal = a.travelLeft = jumpTurns(w, a.subnet, subnet, &a);
 	a.route.clear();	// a jump by hand ends a plotted route
+	if (a.kind == AgentKind::Player) detail::syncWing(w);
 	return true;
 }
 
@@ -279,10 +282,15 @@ bool orderDock(World& w, int id, int server, std::string* why)
 	a.docked = server;
 	a.route.clear();
 	detail::docked(w, a);
+	if (a.kind == AgentKind::Player) detail::syncWing(w);
 	return true;
 }
 
-void orderUndock(World& w, int id) { w.agents[size_t(id)].docked = -1; }
+void orderUndock(World& w, int id)
+{
+	w.agents[size_t(id)].docked = -1;
+	if (id == w.player) detail::syncWing(w);
+}
 
 int buyPriceFor(const Agent& a, const Server& s, Good g)
 {
@@ -541,6 +549,7 @@ void detail::retreat(World& w, Agent& a, const std::string& by)
 		a.subnet = harbour;
 		a.docked = hubOf(w, harbour);
 	}
+	if (a.kind == AgentKind::Player) detail::syncWing(w);
 	if (a.kind == AgentKind::Player)
 		w.say(NewsKind::Player, "Your rig crashed under " + by + ". Emergency reboot at " + w.subnets[size_t(a.subnet)].name +
 			": hold wiped, " + std::to_string(lost) + " credits lost.");
@@ -551,6 +560,28 @@ void detail::retreat(World& w, Agent& a, const std::string& by)
 void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 {
 	const Subnet& sn = w.subnets[size_t(subnet)];
+	// a wingman fights for its leader: the bounty and the contract count go
+	// there, the kill and the experience stay with the wingman
+	if (killer && killer->kind == AgentKind::Wingman && killer->leader >= 0 && t.kind != AgentKind::Wingman) {
+		Agent& lead = detail::payee(w, *killer);
+		if (t.id == w.wardenPrime || t.id == w.vexCorrin) {
+			++killer->kills;
+			detail::deleted(w, t, &lead, subnet);
+			return;
+		}
+		const bool swarm = t.kind == AgentKind::Purger;
+		const int bounty = swarm ? 150 : 200;
+		t.alive = false;
+		w.events.push_back({ swarm ? SimEvent::Type::SwarmDeleted : SimEvent::Type::RigCrashed, subnet, t.id });
+		if (swarm) ++w.swarmsDeleted;
+		++killer->kills;
+		detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
+		lead.credits += bounty;
+		if (swarm) detail::contractKill(w, lead, subnet);
+		w.say(NewsKind::Player, killer->name + " (your wing) " + (swarm ? "deletes " : "wipes black-hat ") + t.name + " in " + sn.name +
+			". Bounty: " + std::to_string(bounty) + " credits to you.");
+		return;
+	}
 	if (t.kind == AgentKind::Purger) {
 		t.alive = false;
 		w.events.push_back({ SimEvent::Type::SwarmDeleted, subnet, t.id });
@@ -599,7 +630,7 @@ void fight(World& w, int subnet)
 		const Agent& a = w.agents[size_t(id)];
 		// docked rigs sit behind the server's firewall; rebooting rigs are out;
 		// the player fights only in a Battle
-		if (a.docked >= 0 || a.downTurns > 0 || a.kind == AgentKind::Player) continue;
+		if (a.docked >= 0 || a.downTurns > 0 || a.kind == AgentKind::Player || a.kind == AgentKind::Wingman) continue;
 		present.push_back(id);
 	}
 	const bool purgers = std::any_of(present.begin(), present.end(), [&](int id) { return sideOf(w.agents[size_t(id)]) == Side::Purger; });
@@ -807,10 +838,16 @@ void economy(World& w)
 void repairDocked(World& w)
 {
 	for (Agent& a : w.agents) {
-		if (!a.alive || a.kind != AgentKind::Ranger || a.docked < 0 || a.hull >= a.maxHull) continue;
-		const int fix = std::min({ 25, a.maxHull - a.hull, a.credits / 2 });
+		const bool wing = a.kind == AgentKind::Wingman && a.leader >= 0;
+		if (!a.alive || (a.kind != AgentKind::Ranger && !wing) || a.docked < 0) continue;
+		const bool worn = std::any_of(a.mounts.begin(), a.mounts.end(), [](const Mount& m) { return m.wear > 0.f; }) ||
+			std::any_of(a.modules.begin(), a.modules.end(), [](const Module& m) { return m.wear > 0.f; });
+		if (a.hull >= a.maxHull && !(wing && worn)) continue;
+		// a wingman patches up on its leader's credits
+		Agent& pays = detail::payee(w, a);
+		const int fix = std::min({ 25, a.maxHull - a.hull, pays.credits / 2 });
 		a.hull += fix;
-		a.credits -= int(std::lround(float(fix * 2) * patchFactor(a)));
+		pays.credits -= int(std::lround(float(fix * 2) * patchFactor(a)));
 		for (Mount& m : a.mounts) m.wear = std::max(0.f, m.wear - 0.2f);
 		for (Module& m : a.modules) m.wear = std::max(0.f, m.wear - 0.2f);
 		refit(a);
@@ -876,12 +913,13 @@ void endTurn(World& w)
 		case AgentKind::Ranger: thinkRanger(w, a); break;
 		case AgentKind::Pirate: thinkPirate(w, a); break;
 		case AgentKind::Purger: thinkPurger(w, a); break;
-		case AgentKind::Player: break;
+		case AgentKind::Player:
+		case AgentKind::Wingman: break;
 		}
 	}
 	// movement
 	for (Agent& a : w.agents) {
-		if (!a.alive || !a.travelling()) continue;
+		if (!a.alive || !a.travelling() || a.kind == AgentKind::Wingman) continue;
 		if (--a.travelLeft > 0) continue;
 		a.subnet = a.destination;
 		a.destination = -1;
@@ -910,6 +948,7 @@ void endTurn(World& w)
 			w.say(NewsKind::Player, msg);
 		}
 	}
+	detail::syncWing(w);
 	// hostiles in the player's subnet engage: that fight is a Battle the
 	// player plays out before the next turn
 	w.pendingBattle = -1;
@@ -929,6 +968,7 @@ void endTurn(World& w)
 	spawn(w);
 	economy(w);
 	repairDocked(w);
+	detail::payWing(w);
 	// Auto-Patchers mend rigs in flight; clinic stims wear off
 	for (Agent& a : w.agents) {
 		if (!a.alive || a.chassis < 0) continue;
@@ -943,12 +983,14 @@ void endTurn(World& w)
 			if (w.subnets[size_t(s.subnet)].quarantined) continue;
 			stockShop(w.rng, s, w.subnets[size_t(s.subnet)].owner);
 			postContracts(w, w.rng, i);
+			detail::stockRecruits(w, i);
 		}
 	detail::scanSmugglers(w);
 	detail::updateRifts(w);
 	detail::updateEndgame(w);
 	for (Agent& a : w.agents)
 		if (a.downTurns > 0) --a.downTurns;
+	detail::syncWing(w);
 	++w.cycle;
 	checkContracts(w);
 	// keep the feed bounded

@@ -3,6 +3,7 @@
 
 #include "sim/endgame.h"
 #include "sim/fitting.h"
+#include "sim/wing.h"
 #include "sim/skills.h"
 #include "sim/rift.h"
 
@@ -271,6 +272,8 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 	item("Hull", std::to_string(me.hull) + " / " + std::to_string(me.maxHull), hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad, hp);
 	item("Hold", std::to_string(me.cargoUsed()) + " / " + std::to_string(me.capacity), ui::text,
 		float(me.cargoUsed()) / float(std::max(1, me.capacity)));
+	if (const int wing = int(wingOf(m_w, m_w.player).size()); wing > 0)
+		item("Wing", std::to_string(wing) + " of " + std::to_string(wingCap(me)), ui::wing);
 	divider();
 	const std::vector<int> board = leaderboard(m_w);
 	const int rank = int(std::find(board.begin(), board.end(), m_w.player) - board.begin()) + 1;
@@ -454,9 +457,11 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			case ServerKind::Darknet: what = "black market, jobs"; break;
 			case ServerKind::Clinic: what = "patch bay, stims, recompiling"; break;
 			case ServerKind::RnD: what = "research, overclocking"; break;
+			case ServerKind::RangerNode: what = "wingmen for hire"; break;
 			default: break;
 			}
-			const bool dockable = server.trades || server.kind == ServerKind::Clinic || server.kind == ServerKind::RnD;
+			const bool dockable = server.trades || server.kind == ServerKind::Clinic || server.kind == ServerKind::RnD ||
+				server.kind == ServerKind::RangerNode;
 			p.text({ r.x0, r.y0 + 14.f, r.x1 - 70.f, r.y1 }, what, ui::dim, fx::Align::Left, true);
 			if (here && dockable) {
 				if (me.docked == sv) {
@@ -482,8 +487,10 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 		for (int id : m_w.agentsIn(selected)) {
 			if (y + 16.f > limit) break;
 			const Agent& a = m_w.agents[size_t(id)];
-			glm::vec4 c = a.kind == AgentKind::Purger ? ui::bad : a.kind == AgentKind::Pirate ? ui::warn : a.kind == AgentKind::Player ? ui::cyan : ui::good;
-			std::string what = a.kind == AgentKind::Player ? "your rig" : a.kind == AgentKind::Ranger ? "Ranger" : a.kind == AgentKind::Pirate ? "black-hat" : "Purger";
+			glm::vec4 c = a.kind == AgentKind::Purger ? ui::bad : a.kind == AgentKind::Pirate ? ui::warn : a.kind == AgentKind::Player ? ui::cyan :
+				a.kind == AgentKind::Wingman ? ui::wing : ui::good;
+			std::string what = a.kind == AgentKind::Player ? "your rig" : a.kind == AgentKind::Ranger ? "Ranger" : a.kind == AgentKind::Pirate ? "black-hat" :
+				a.kind == AgentKind::Wingman ? "your wing" : "Purger";
 			std::snprintf(buf, sizeof buf, "%s  (%s, hull %d)", a.name.c_str(), what.c_str(), std::max(0, a.hull));
 			p.text(row(in, y, 16.f), buf, c, fx::Align::Left, true);
 			y += 16.f;
@@ -499,7 +506,7 @@ bool Hud::openTab(const std::string& name)
 	const bool ok = name == "rig" || (name == "market" && m_w.servers[size_t(me.docked)].trades) ||
 		((name == "shop" || name == "jobs") && (k == ServerKind::Hub || k == ServerKind::Darknet)) ||
 		(name == "clinic" && k == ServerKind::Clinic) || (name == "rnd" && k == ServerKind::RnD) ||
-		(name == "trace" && k == ServerKind::Darknet && m_w.research.stage >= 3);
+		(name == "trace" && k == ServerKind::Darknet && m_w.research.stage >= 3) || (name == "wing" && k == ServerKind::RangerNode);
 	if (!ok) return false;
 	m_tab = name;
 	m_tabServer = me.docked;
@@ -518,6 +525,7 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	if (s.kind == ServerKind::Darknet) tabs.push_back({ "shop", "Black market" });
 	if (s.kind == ServerKind::Clinic) tabs.push_back({ "clinic", "Clinic" });
 	if (s.kind == ServerKind::RnD) tabs.push_back({ "rnd", "R&D Sandbox" });
+	if (s.kind == ServerKind::RangerNode) tabs.push_back({ "wing", "Wing" });
 	if (s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet) tabs.push_back({ "jobs", "Jobs" });
 	if (s.kind == ServerKind::Darknet && m_w.research.stage >= 3) tabs.push_back({ "trace", "Trace" });
 	tabs.push_back({ "rig", tabs.size() >= 4 ? "Rig" : "Your rig" });
@@ -555,6 +563,7 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	else if (m_tab == "jobs") jobsTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "rnd") rndTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "trace") traceTab(p, body, body.y0);
+	else if (m_tab == "wing") wingTab(p, body, body.y0 - m_scroll);
 	else rigTab(p, body, body.y0 - m_scroll);
 	p.popClip();
 }
@@ -748,9 +757,8 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		y += 32.f;
 	}
 	y += 6.f;
-	std::snprintf(buf, sizeof buf, "ZERO-DAY RELICS  %d / %d", int(me.relics.size()), kRelicSlots);
-	p.text({ in.x0, y, in.x1, y + 16.f }, buf, ui::cyan, fx::Align::Left, true);
-	y += 18.f;
+	std::snprintf(buf, sizeof buf, "%d of %d", int(me.relics.size()), kRelicSlots);
+	y = section(p, in, y, "Zero-day relics", buf) - 2.f;
 	if (me.relics.empty()) {
 		p.text({ in.x0 + 4.f, y, in.x1, y + 16.f }, "None yet. A Data-Siphon digs them out of the wrecks you leave.", ui::dim, fx::Align::Left, true);
 		y += 18.f;
@@ -765,7 +773,9 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 	if (!canSell) {
 		y += 6.f;
 		p.text({ in.x0, y, in.x1, y + 16.f }, "Sell fittings at a hub or a darknet relay.", ui::dim, fx::Align::Left, true);
+		y += 22.f;
 	}
+	if (!wingOf(m_w, m_w.player).empty()) wingRoster(p, in, y + 8.f);
 }
 
 void Hud::clinicTab(fx::Painter& p, const fx::Box& in, float y)
@@ -883,6 +893,7 @@ namespace {
 glm::vec4 sideColor(const Combatant& c)
 {
 	if (c.kind == AgentKind::Player) return ui::cyan;
+	if (c.kind == AgentKind::Wingman) return ui::wing;
 	switch (c.side) {
 	case BattleSide::Coalition: return ui::good;
 	case BattleSide::Purger: return ui::bad;

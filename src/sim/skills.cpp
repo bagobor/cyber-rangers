@@ -28,6 +28,7 @@ const char* const kSources[kXpSources] = { "combat", "trade", "contracts", "dark
 std::array<int, kSkills> aiWeights(const Agent& a)
 {
 	//                                          Targ Evas Syst Mrkt Soci Botn
+	if (a.kind == AgentKind::Wingman) return std::array<int, kSkills>{ 3, 3, 2, 0, 0, 0 };	// a gun for hire
 	if (a.aggression > 0.6f) return std::array<int, kSkills>{ 3, 3, 2, 0, 1, 0 };	// hunter
 	if (a.aggression < 0.35f) return std::array<int, kSkills>{ 0, 2, 1, 3, 2, 0 };	// trader
 	return std::array<int, kSkills>{ 2, 2, 1, 2, 1, 0 };
@@ -124,7 +125,7 @@ void detail::gainXp(World& w, Agent& a, XpSource from, int xp)
 		w.say(NewsKind::Player, "Ranger level " + std::to_string(after) + ". " + std::to_string(points) + " skill point" +
 			(points == 1 ? "" : "s") + " to spend [K].");
 	}
-	if (after > before && a.kind == AgentKind::Ranger) aiLearn(w, a);
+	if (after > before && (a.kind == AgentKind::Ranger || a.kind == AgentKind::Wingman)) aiLearn(w, a);
 }
 
 void detail::aiLearn(World& w, Agent& a)

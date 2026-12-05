@@ -41,6 +41,7 @@ glm::vec4 unitColor(const Combatant& c, Faction owner)
 	switch (c.kind) {
 	case AgentKind::Player: return { 0.2f, 0.95f, 1.f, 1.f };
 	case AgentKind::Ranger: return { 0.35f, 1.f, 0.45f, 1.f };
+	case AgentKind::Wingman: return { 0.62f, 0.72f, 1.f, 1.f };
 	case AgentKind::Pirate: return { 1.f, 0.55f, 0.1f, 1.f };
 	case AgentKind::Purger: return { 1.f, 0.12f, 0.2f, 1.f };
 	}
@@ -206,6 +207,9 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 		case AgentKind::Ranger:
 			put(list, unitId(u), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.agent < 0 ? 1.8f : 2.3f)),
 				col, 2.f);
+			break;
+		case AgentKind::Wingman:
+			put(list, unitId(u), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.5f)), col, 2.5f);
 			break;
 		}
 	}

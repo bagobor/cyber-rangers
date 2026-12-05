@@ -39,6 +39,9 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
   for Targeting, Evasion, Systems Engineering, Market-Ops, Social Engineering or Botnet Command,
   which brings botnet drones into your battles. Some console quests offer a choice only a
   skilled Ranger gets.
+- Wingmen: Ranger Nodes post Rangers for hire. A wingman costs a signing fee and a wage every
+  cycle, flies and docks with you, fights on your side, fires at your target and keeps a range
+  that suits its temper. Its bounties are yours. Botnet Command makes room for up to three.
 - Campaigns: a title screen, a new-game screen (your Ranger handle, the network seed, its size
   and the Purger pressure), save and load in three slots plus a quick save, and an autosave
   after every cycle.
@@ -100,7 +103,8 @@ was about to start when you saved starts again after loading.
 
 Dock at a hub to open its market, shop, job board and your rig; a darknet relay has a black
 market and its own jobs (and a trace on Vex Corrin once R&D names him), a clinic its services,
-and an R&D Sandbox its research, fragment buying and overclocking. The tabs at the top of the docked panel switch between them, and the wheel
+an R&D Sandbox its research, fragment buying and overclocking, and a Ranger Node its board of
+wingmen for hire. The tabs at the top of the docked panel switch between them, and the wheel
 scrolls a long shop. Undocked in a subnet with Purgers (or black-hats looking for a score), the
 next turn starts a battle:
 
@@ -163,7 +167,8 @@ The picture at the top undocks, then points at Jetorb-7 to show its card and rou
 `look`, for battles `battle`, `plot`, `target`, for docking `tab`, `dock` and `credits`, and for
 jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
 `autopilot`, and for the endgame `deliver`, `load`, `overclock`, `trace`, `handshake`, `reroute`,
-`terminate` and `newgame`, and for skills `skills` and `learn`).
+`terminate` and `newgame`, for skills `skills` and `learn`, and for wingmen `hire` and
+`dismiss`).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash
@@ -221,6 +226,14 @@ experience:
 ```
 
 ![The Ranger panel at level 7, one point to spend](docs/ranger.png)
+
+A Ranger Node's Wing tab, with one wingman hired at cycle 30:
+
+```bash
+./build/game/cyber_rangers --headless --turns 30 --input "dock 18; wait 2; tab wing; wait 3; credits 4000; hire 2; wait 2; shot wing.png"
+```
+
+![The Wing tab at the Fyrryn Ranger Node](docs/wing.png)
 
 `--title` starts on the title screen, `menu NAME` opens a screen (`title`, `newgame`, `pause`,
 `save`, `load`, `none`), `type TEXT` types into the new-campaign screen's focused field, and

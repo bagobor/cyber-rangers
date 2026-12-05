@@ -19,6 +19,7 @@
 // hull, wear, kills and bounties back to the World.
 
 #include "sim/world.h"
+#include "sim/wing.h"
 
 #include <string>
 #include <vector>
@@ -55,6 +56,7 @@ struct Combatant {
 	bool botnet = false;		///< one of the player's botnet drones (Botnet Command)
 	glm::vec2 escort{ 0.f };	///< a botnet drone keeps this offset from the player's rig
 	float wearMul = 1.f;		///< Systems Engineering: multiplies wear
+	Temper temper = Temper::Steady;	///< a wingman's: how close it fights, whether it breaks off hurt
 
 	bool active() const { return alive && !escaped; }
 };

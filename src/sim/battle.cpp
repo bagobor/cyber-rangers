@@ -42,6 +42,7 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.modules = a.modules;
 	c.corruption = a.corruption;
 	c.wearMul = wearFactor(a);
+	if (a.kind == AgentKind::Wingman) c.temper = temper(a);
 	if (a.chassis >= 0) {
 		const RigBonus bonus = rigBonus(a);
 		c.accuracy = bonus.accuracy;
@@ -111,11 +112,15 @@ Battle startBattle(World& w, int subnet)
 	const bool purgers = w.countIn(subnet, AgentKind::Purger) > 0;
 	b.raid = !purgers;
 
-	std::vector<int> rigs, swarms, pirates;
+	std::vector<int> wing, rigs, swarms, pirates;
 	for (int id : w.agentsIn(subnet)) {
 		const Agent& a = w.agents[size_t(id)];
 		if (a.kind == AgentKind::Player) continue;
 		if (a.docked >= 0 || a.downTurns > 0) continue;
+		if (a.kind == AgentKind::Wingman) {
+			if (a.leader == w.player) wing.push_back(id);
+			continue;
+		}
 		if (a.kind == AgentKind::Ranger) rigs.push_back(id);
 		else if (a.kind == AgentKind::Purger) swarms.push_back(id);
 		else pirates.push_back(id);
@@ -124,6 +129,7 @@ Battle startBattle(World& w, int subnet)
 	// the Coalition on the left: the player in front, Rangers beside, daemons behind
 	b.units.push_back(fromAgent(w.me(), BattleSide::Coalition));
 	b.player = 0;
+	for (int id : wing) b.units.push_back(fromAgent(w.agents[size_t(id)], BattleSide::Coalition));
 	for (int id : rigs) b.units.push_back(fromAgent(w.agents[size_t(id)], BattleSide::Coalition));
 	const int nRigs = int(b.units.size());
 	for (int k = 0; k < nRigs; ++k) b.units[size_t(k)].pos = formation(k, nRigs, -0.55f * R, -2.f);
@@ -166,6 +172,8 @@ Battle startBattle(World& w, int subnet)
 	if (!pirates.empty())
 		who += (who.empty() ? "" : " and ") + std::to_string(pirates.size()) + " black-hat" + (pirates.size() > 1 ? "s" : "");
 	b.log.push_back((b.raid ? "Black-hats jump you in " : "Battle in ") + sn.name + ": " + who + ".");
+	if (!wing.empty())
+		b.log.push_back("Your wing: " + std::to_string(wing.size()) + (wing.size() == 1 ? " rig." : " rigs."));
 	if (!rigs.empty() || (purgers && sn.fleet > 0))
 		b.log.push_back("On your side: " + std::to_string(rigs.size()) + " Ranger" + (rigs.size() == 1 ? "" : "s") + ", " +
 			std::to_string(purgers ? sn.fleet : 0) + " security daemon" + (purgers && sn.fleet == 1 ? "" : "s") + ".");
@@ -210,6 +218,20 @@ void aiPlot(Battle& b, int u)
 		const float score = c.side == BattleSide::Pirate ? float(o.hull + o.firewall) + d * 3.f : d;
 		if (score < bestScore) { bestScore = score; best = j; }
 	}
+	// a wingman fires at its leader's target and keeps the range its temper likes
+	float reach = c.side == BattleSide::Purger ? 0.5f : 0.75f;
+	if (c.kind == AgentKind::Wingman) {
+		const Combatant& lead = b.units[size_t(b.player)];
+		if (c.temper == Temper::Cautious && c.hull * 4 < c.maxHull) {
+			// hurt: out through the ring, away from the fight
+			const glm::vec2 out = glm::length(c.pos) > 1e-3f ? glm::normalize(c.pos) : glm::vec2(-1.f, 0.f);
+			c.target = best;
+			c.plot = clampMove(b, u, out * b.radius * 1.4f);
+			return;
+		}
+		if (lead.target >= 0 && b.units[size_t(lead.target)].active() && b.hostile(u, lead.target)) best = lead.target;
+		reach = c.temper == Temper::Cautious ? 0.95f : c.temper == Temper::Reckless ? 0.45f : 0.75f;
+	}
 	c.target = best;
 	if (best < 0) {
 		c.plot = c.pos;
@@ -225,7 +247,7 @@ void aiPlot(Battle& b, int u)
 	// fan out so a pack does not stack on one spot
 	const float fan = float(u % 3 - 1) * 0.35f;
 	dir = glm::vec2(dir.x * std::cos(fan) - dir.y * std::sin(fan), dir.x * std::sin(fan) + dir.y * std::cos(fan));
-	glm::vec2 want = to + dir * (reachOf(c) * (c.side == BattleSide::Purger ? 0.5f : 0.75f));
+	glm::vec2 want = to + dir * (reachOf(c) * reach);
 	if (glm::length(want) > b.radius * 0.9f) want = glm::normalize(want) * b.radius * 0.9f;
 	c.plot = clampMove(b, u, want);
 }
@@ -318,6 +340,11 @@ void battleRound(Battle& b)
 		me.escaped = true;
 		b.log.push_back("R" + std::to_string(b.round) + ": you cross the ring and break off.");
 	}
+	for (Combatant& c : b.units)
+		if (c.kind == AgentKind::Wingman && c.active() && glm::length(c.pos) > b.radius) {
+			c.escaped = true;
+			b.log.push_back("R" + std::to_string(b.round) + ": " + c.name + " crosses the ring and breaks off.");
+		}
 
 	// every mount fires at once
 	struct Hit {
@@ -451,6 +478,7 @@ void finishBattle(World& w, Battle& b)
 		const Combatant* by = c.downedBy >= 0 ? &b.units[size_t(c.downedBy)] : nullptr;
 		Agent* killer = by && by->agent >= 0 ? &w.agents[size_t(by->agent)] : nullptr;
 		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) detail::deleted(w, a, killer, b.subnet);
+		else if (a.kind == AgentKind::Wingman) detail::wingDown(w, a, by ? by->name : std::string("hostile code"));
 		else detail::retreat(w, a, by ? by->name : std::string("hostile code"));
 	}
 	detail::battleFragments(w, b);

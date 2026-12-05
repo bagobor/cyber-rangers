@@ -47,7 +47,7 @@ void usage()
 		"                       handshake | reroute | terminate | newgame [SEED] |\n"
 		"                       fragments N, research N, fit arbiter, ending NAME [CYCLE]\n"
 		"                       (debug); battle -1 fights in the Deep Subnet |\n"
-		"                       skills | learn SKILL | xp N [SOURCE] (debug) |\n"
+		"                       skills | learn SKILL | xp N [SOURCE] (debug) | hire N | dismiss N |\n"
 		"                       savegame SLOT | loadgame SLOT (autosave, quicksave,\n"
 		"                       slot1..3) |\n"
 		"                       menu title|newgame|pause|save|load|none | type TEXT\n"

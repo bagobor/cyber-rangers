@@ -45,6 +45,10 @@
   `tests/route_test.cpp`). HUD colours and helpers are in `src/game/hud_style.h`; build a panel
   with `Hud::panel()` and its sections with `Hud::section()` (sentence case), not with ad hoc
   caps labels. `move X Y` places the cursor headless, so a picture can show the hover card.
+- Wingmen live in `src/sim/wing.cpp` (`tests/wing_test.cpp`), the Wing tab in
+  `src/game/hud_wing.cpp`. A wingman is an `Agent` of kind `Wingman` that copies the player's
+  place through `detail::syncWing()`; call it after any code that moves or docks the player
+  directly. `dock 18; tab wing; hire N` hires one headless on the default seed.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

@@ -13,7 +13,8 @@
 // not. When a struct in world.h gains a field, add it to save.cpp behind
 // `a.version >= N` and raise kSaveVersion to N.
 //
-// Versions: 1 the first; 2 adds Agent::route.
+// Versions: 1 the first; 2 adds Agent::route; 3 adds wingmen (Agent::leader,
+// wage and unpaid, Server::recruits).
 
 #include "sim/world.h"
 
@@ -22,7 +23,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 2;
+constexpr int kSaveVersion = 3;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

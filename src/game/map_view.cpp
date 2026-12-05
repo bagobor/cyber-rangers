@@ -23,6 +23,7 @@ glm::vec4 agentColor(const Agent& a)
 	switch (a.kind) {
 	case AgentKind::Player: return { 0.2f, 0.95f, 1.f, 1.f };
 	case AgentKind::Ranger: return { 0.35f, 1.f, 0.45f, 1.f };
+	case AgentKind::Wingman: return { 0.62f, 0.72f, 1.f, 1.f };
 	case AgentKind::Pirate: return { 1.f, 0.55f, 0.1f, 1.f };
 	case AgentKind::Purger: return { 1.f, 0.12f, 0.2f, 1.f };
 	}
@@ -134,6 +135,20 @@ glm::vec3 MapView::serverPos(const World& w, int server) const
 glm::vec3 MapView::restingPos(const World& w, int id) const
 {
 	const Agent& a = w.agents[size_t(id)];
+	// a wingman flies in formation behind and beside its leader
+	if (a.kind == AgentKind::Wingman && a.leader >= 0 && w.agents[size_t(a.leader)].alive) {
+		int k = 0;
+		for (const Agent& o : w.agents)
+			if (o.id < id && o.alive && o.kind == AgentKind::Wingman && o.leader == a.leader) ++k;
+		const glm::vec3 lead = restingPos(w, a.leader);
+		const glm::vec3 centre = a.travelling() ? subnetPos(w, a.destination) : subnetPos(w, a.subnet);
+		glm::vec3 back = lead - centre;
+		back.y = 0.f;
+		back = glm::length(back) > 1e-3f ? glm::normalize(back) : glm::vec3(1.f, 0.f, 0.f);
+		const glm::vec3 side = glm::cross(glm::vec3(0.f, 1.f, 0.f), back);
+		const float s = (k % 2 == 0 ? 1.f : -1.f) * (0.32f + 0.18f * float(k / 2));
+		return lead + back * (0.22f + 0.12f * float(k / 2)) + side * s;
+	}
 	if (a.travelling()) {
 		const float t = 1.f - float(a.travelLeft) / float(std::max(1, a.travelTotal));
 		return glm::mix(subnetPos(w, a.subnet), subnetPos(w, a.destination), t) + glm::vec3(0.f, 0.35f, 0.f);
@@ -141,7 +156,8 @@ glm::vec3 MapView::restingPos(const World& w, int id) const
 	// rigs in a subnet orbit it: docked ones close in, the rest further out
 	std::vector<int> ring;
 	for (const Agent& o : w.agents)
-		if (o.alive && !o.travelling() && o.subnet == a.subnet && (o.docked >= 0) == (a.docked >= 0)) ring.push_back(o.id);
+		if (o.alive && !o.travelling() && o.subnet == a.subnet && (o.docked >= 0) == (a.docked >= 0) && o.kind != AgentKind::Wingman)
+			ring.push_back(o.id);
 	const int k = int(std::find(ring.begin(), ring.end(), id) - ring.begin());
 	const float spin = m_time * (a.docked >= 0 ? 0.f : 0.12f);
 	const float ang = 2.f * kPi * float(k) / float(std::max<size_t>(1, ring.size())) + spin + float(a.subnet) * 0.7f;
@@ -336,6 +352,16 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 		case AgentKind::Ranger:
 			put(list, agentId(a.id), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(1.15f)), a.downTurns > 0 ? glm::vec4(0.4f, 0.4f, 0.4f, 1.f) : c, 2.f);
 			break;
+		case AgentKind::Wingman: {
+			// heading: the leader's
+			const Agent& lead = w.agents[size_t(std::max(0, a.leader))];
+			glm::vec3 ld = lead.travelling() ? subnetPos(w, lead.destination) - subnetPos(w, lead.subnet)
+											 : glm::cross(glm::vec3(0, 1, 0), agentPos(w, lead.id) - subnetPos(w, lead.subnet));
+			ld.y = 0.f;
+			const float ly = glm::length(ld) > 1e-4f ? std::atan2(-ld.z, ld.x) : yaw;
+			put(list, agentId(a.id), m_meshes.rig, glm::scale(glm::rotate(m, ly, glm::vec3(0, 1, 0)), glm::vec3(1.2f)), c, 2.5f);
+			break;
+		}
 		}
 	}
 }

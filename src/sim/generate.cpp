@@ -6,6 +6,7 @@
 #include "sim/contracts.h"
 #include "sim/fitting.h"
 #include "sim/rift.h"
+#include "sim/wing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -376,6 +377,7 @@ World generate(uint64_t seed, const GenOptions& o)
 	{
 		Rng boards(seed * 0xD1B54A32D192ED03ull + 5u);
 		for (int i = 0; i < int(w.servers.size()); ++i) postContracts(w, boards, i);
+		for (int i = 0; i < int(w.servers.size()); ++i) detail::stockRecruits(w, i);
 		// a first rift, one jump from home, so a new pilot sees one early
 		std::vector<int> near;
 		for (int l : w.subnets[size_t(w.me().subnet)].links)

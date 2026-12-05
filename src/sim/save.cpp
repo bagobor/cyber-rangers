@@ -7,6 +7,7 @@
 #include "sim/save.h"
 #include "sim/fitting.h"
 #include "sim/skills.h"
+#include "sim/wing.h"
 
 #include <bit>
 #include <filesystem>
@@ -191,34 +192,6 @@ template <class A> void io(A& a, Rift& x)
 	v(a, x.cyclesLeft);
 }
 
-template <class A> void io(A& a, Server& x)
-{
-	v(a, x.name);
-	v(a, x.kind);
-	v(a, x.subnet);
-	v(a, x.stock);
-	v(a, x.flow);
-	v(a, x.carry);
-	v(a, x.equilibrium);
-	v(a, x.trades);
-	v(a, x.shop);
-	a.line();
-}
-
-template <class A> void io(A& a, Subnet& x)
-{
-	v(a, x.name);
-	v(a, x.pos);
-	v(a, x.owner);
-	v(a, x.links);
-	v(a, x.servers);
-	v(a, x.infection);
-	v(a, x.quarantined);
-	v(a, x.deep);
-	v(a, x.fleet);
-	a.line();
-}
-
 template <class A> void io(A& a, Agent& x)
 {
 	v(a, x.id);
@@ -265,6 +238,40 @@ template <class A> void io(A& a, Agent& x)
 	v(a, x.xpFrom);
 	v(a, x.retreats);
 	v(a, x.downTurns);
+	if (a.version >= 3) {
+		v(a, x.leader);
+		v(a, x.wage);
+		v(a, x.unpaid);
+	}
+	a.line();
+}
+
+template <class A> void io(A& a, Server& x)
+{
+	v(a, x.name);
+	v(a, x.kind);
+	v(a, x.subnet);
+	v(a, x.stock);
+	v(a, x.flow);
+	v(a, x.carry);
+	v(a, x.equilibrium);
+	v(a, x.trades);
+	v(a, x.shop);
+	if (a.version >= 3) v(a, x.recruits);
+	a.line();
+}
+
+template <class A> void io(A& a, Subnet& x)
+{
+	v(a, x.name);
+	v(a, x.pos);
+	v(a, x.owner);
+	v(a, x.links);
+	v(a, x.servers);
+	v(a, x.infection);
+	v(a, x.quarantined);
+	v(a, x.deep);
+	v(a, x.fleet);
 	a.line();
 }
 
@@ -383,8 +390,29 @@ bool sane(const World& w, std::string* why)
 		for (int sv : s.servers)
 			if (!in(sv, servers, false)) return fail(why, "bad server index");
 	}
+	// what any agent must hold to be read back: a recruit too, before it has an id
+	auto agentOk = [&](const Agent& a) {
+		if (!enumOk(a.kind, 5) || !enumOk(a.faction, kFactions + 1)) return false;
+		if (!in(a.subnet, subnets, false) || !in(a.destination, subnets, true) || !in(a.docked, servers, true) ||
+			!in(a.goalServer, servers, true) || !in(a.leader, agents, true))
+			return false;
+		if (a.chassis < -1 || a.chassis >= kChassisCount) return false;
+		for (int r : a.route)
+			if (!in(r, subnets, false)) return false;
+		for (const Mount& m : a.mounts)
+			if (!enumOk(m.weapon, kWeapons)) return false;
+		for (const Module& m : a.modules)
+			if (!enumOk(m.kind, kModuleKinds)) return false;
+		for (Relic r : a.relics)
+			if (!enumOk(r, kRelics)) return false;
+		for (int s : a.skills)
+			if (s < 0 || s > kMaxSkill) return false;
+		return true;
+	};
 	for (const Server& s : w.servers) {
 		if (!in(s.subnet, subnets, false) || !enumOk(s.kind, kServerKinds)) return fail(why, "bad server");
+		for (const Agent& r : s.recruits)
+			if (!agentOk(r)) return fail(why, "bad recruit");
 		for (const ShopItem& i : s.shop) {
 			const int ids[] = { kChassisCount, kWeapons, kModuleKinds, kRelics };
 			if (!enumOk(i.kind, 4) || i.id < 0 || i.id >= ids[int(i.kind)]) return fail(why, "bad shop item");
@@ -392,21 +420,7 @@ bool sane(const World& w, std::string* why)
 	}
 	for (int i = 0; i < agents; ++i) {
 		const Agent& a = w.agents[size_t(i)];
-		if (a.id != i || !enumOk(a.kind, 4) || !enumOk(a.faction, kFactions + 1)) return fail(why, "bad agent");
-		if (!in(a.subnet, subnets, false) || !in(a.destination, subnets, true) || !in(a.docked, servers, true) ||
-			!in(a.goalServer, servers, true))
-			return fail(why, "bad agent position");
-		if (a.chassis < -1 || a.chassis >= kChassisCount) return fail(why, "bad chassis");
-		for (int r : a.route)
-			if (!in(r, subnets, false)) return fail(why, "bad route");
-		for (const Mount& m : a.mounts)
-			if (!enumOk(m.weapon, kWeapons)) return fail(why, "bad weapon");
-		for (const Module& m : a.modules)
-			if (!enumOk(m.kind, kModuleKinds)) return fail(why, "bad module");
-		for (Relic r : a.relics)
-			if (!enumOk(r, kRelics)) return fail(why, "bad relic");
-		for (int s : a.skills)
-			if (s < 0 || s > kMaxSkill) return fail(why, "bad skill");
+		if (a.id != i || !agentOk(a)) return fail(why, "bad agent");
 	}
 	for (const Contract& c : w.contracts) {
 		if (!enumOk(c.kind, 4) || !in(c.issuer, servers, false) || !in(c.holder, agents, true)) return fail(why, "bad contract");
@@ -484,6 +498,9 @@ bool readSave(std::istream& in, World& w, std::string* why)
 	io(a, loaded);
 	if (!a.ok()) return fail(why, "damaged save");
 	if (!sane(loaded, why)) return false;
+	// saves from before wingmen: the Ranger Nodes post their boards now
+	if (info.version < 3)
+		for (int i = 0; i < int(loaded.servers.size()); ++i) detail::stockRecruits(loaded, i);
 	w = std::move(loaded);
 	return true;
 }

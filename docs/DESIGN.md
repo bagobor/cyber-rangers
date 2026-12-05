@@ -432,7 +432,39 @@ pips, the effect now and at the next point, and a + button. The NetFeed reports 
   hull, hold and research. Map labels sit on dark chips and move apart when they overlap; the
   Deep Subnet's label goes above its ring. The title screen carries the Rangers' hexagon mark.
 
+## After milestone 8: wingmen
+
+GDD §6 gives Botnet Command "hiring and coordinating allied wingman rigs"; the code is
+`src/sim/wing.*` (tests in `tests/wing_test.cpp`) and `src/game/hud_wing.cpp`.
+
+- **The board**: each Ranger Node keeps three recruits, restocked with the shops every 15
+  cycles. A recruit is an `Agent` of kind `Wingman` with no id, stored in `Server::recruits`.
+  Its level is 1 to `3 + cycle / 20` (at most 6); from level 3 its guns gain marks and a third
+  mount, from level 4 a reckless one flies a Bulwark and a cautious one a Wraith. Its skill
+  points go to Targeting, Evasion and Systems Engineering. The board uses random numbers of its
+  own (from the seed, the cycle and the server), so the network and the war play out as they
+  did before wingmen.
+- **Terms**: wage = 20 + 12 a level + 8 a mark above Mk I + a 400th of the chassis price, from
+  42 credits a cycle for a level 1 Pathfinder to about 160 for a level 6 Bulwark; the signing
+  fee is five wages. Wages leave at the end of every cycle; a wingman left unpaid three cycles
+  in a row quits. Docked, wingmen patch up like AI Rangers, on the player's credits.
+- **The wing**: 1 + Botnet Command / 2 rigs (1 to 3). Wingmen keep the player's place
+  (`detail::syncWing()` after every order and turn): they jump, fly routes, dock, reboot and
+  wait outside rifts with it, and they never fight off screen. On the map they fly in
+  formation behind the player's rig.
+- **In a battle** they line up right after the player (botnet drones stay last). A wingman
+  fires at the player's locked target when it can and keeps a range by temper: cautious 95% of
+  its longest reach, steady 75%, reckless 45%. A cautious wingman under a quarter of its hull
+  heads out through the ring. A wingman whose rig crashes bails out of the wing for good.
+- **Kills**: a wingman's bounty and bounty-contract count go to the player; the kill and the
+  experience are the wingman's, and it spends its points as it levels. If a wingman lands the
+  last hit on Warden Prime or Vex Corrin, the player gets the credit.
+- **Balance**: with the starting rig against six swarms (24 seeds, autopilot, no security
+  daemons) the player alone wins 0 fights; with one wingman hired at cycle 0, 18.
+- **Save version 3** adds `Agent::leader`, `wage` and `unpaid` and `Server::recruits`. Older
+  saves load; their Ranger Nodes post a fresh board.
+
 ## Later milestones
 
-Nothing is scheduled. Candidates: wingmen, crypto-exchanges and loans, community championships
+Nothing is scheduled. Candidates: crypto-exchanges and loans, community championships
 on a shared seed (a seed and campaign options are all a championship needs now).

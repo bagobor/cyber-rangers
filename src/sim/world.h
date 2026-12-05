@@ -156,6 +156,8 @@ struct Rift {
 // the network
 // ---------------------------------------------------------------------------
 
+struct Agent;
+
 struct Server {
 	std::string name;
 	ServerKind kind = ServerKind::Hub;
@@ -169,6 +171,8 @@ struct Server {
 	GoodArray equilibrium{};
 	bool trades = true;	///< has a market
 	std::vector<ShopItem> shop;	///< hubs and darknet relays; restocked now and then
+	/// Ranger Nodes: Rangers for hire as wingmen (wing.h), id -1 until hired.
+	std::vector<Agent> recruits;
 };
 
 struct Subnet {
@@ -187,7 +191,8 @@ struct Subnet {
 // agents
 // ---------------------------------------------------------------------------
 
-enum class AgentKind : uint8_t { Player, Ranger, Purger, Pirate };
+/// Wingman: a Ranger the player hired (wing.h); it flies and fights with the player.
+enum class AgentKind : uint8_t { Player, Ranger, Purger, Pirate, Wingman };
 
 struct Agent {
 	int id = -1;
@@ -245,6 +250,11 @@ struct Agent {
 	std::array<int, kXpSources> xpFrom{};		///< experience by where it came from
 	int retreats = 0;
 	int downTurns = 0;			///< turns left patching up after a retreat
+
+	// a wingman (wing.h)
+	int leader = -1;			///< the agent it flies for
+	int wage = 0;				///< credits a cycle, paid by the leader; a recruit's asking wage
+	int unpaid = 0;				///< cycles in a row the leader could not pay
 
 	bool travelling() const { return destination >= 0; }
 	int cargoUsed() const;
