@@ -1,0 +1,296 @@
+#include "game/map_view.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace cr {
+
+namespace {
+
+constexpr float kPi = 3.14159265358979f;
+/// Map units to world metres; the map is centred on the origin.
+constexpr float kScale = 0.18f;
+const glm::vec2 kCentre{ 50.f, 30.f };
+
+glm::vec3 toWorld(glm::vec2 p) { return glm::vec3((p.x - kCentre.x) * kScale, 0.f, (p.y - kCentre.y) * kScale); }
+
+float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
+
+glm::vec4 agentColor(const Agent& a)
+{
+	switch (a.kind) {
+	case AgentKind::Player: return { 0.2f, 0.95f, 1.f, 1.f };
+	case AgentKind::Ranger: return { 0.35f, 1.f, 0.45f, 1.f };
+	case AgentKind::Pirate: return { 1.f, 0.55f, 0.1f, 1.f };
+	case AgentKind::Purger: return { 1.f, 0.12f, 0.2f, 1.f };
+	}
+	return glm::vec4(1.f);
+}
+
+} // namespace
+
+glm::vec4 factionColor(Faction f)
+{
+	switch (f) {
+	case Faction::IronNodes: return { 1.f, 0.42f, 0.18f, 1.f };
+	case Faction::ProxyGuild: return { 0.75f, 0.35f, 1.f, 1.f };
+	case Faction::StandardOS: return { 0.2f, 0.65f, 1.f, 1.f };
+	case Faction::NeuralWeavers: return { 0.25f, 1.f, 0.75f, 1.f };
+	case Faction::CoreArchitects: return { 1.f, 0.85f, 0.3f, 1.f };
+	case Faction::None: break;
+	}
+	return { 0.5f, 0.5f, 0.5f, 1.f };
+}
+
+void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free)
+{
+	glm::vec3 mn(1e9f), mx(-1e9f);
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		mn = glm::min(mn, subnetPos(w, i));
+		mx = glm::max(mx, subnetPos(w, i));
+	}
+	// room for the platforms and their labels
+	mn -= glm::vec3(1.f, 0.f, 0.9f);
+	mx += glm::vec3(1.f, 0.f, 1.3f);
+	camera.target = (mn + mx) * 0.5f;
+	camera.yaw = 0.f;
+	camera.pitch = 60.f;
+	camera.fov = 38.f;
+	camera.distance = std::max(mx.x - mn.x, mx.z - mn.z) * 1.2f;
+	camera.farZ = 200.f;
+	// fit the box's screen rectangle to `free`: scale by distance, move by panning
+	const glm::vec3 corners[4] = { { mn.x, 0.f, mn.z }, { mx.x, 0.f, mn.z }, { mn.x, 0.f, mx.z }, { mx.x, 0.f, mx.z } };
+	for (int it = 0; it < 12; ++it) {
+		glm::vec2 lo(1e9f), hi(-1e9f);
+		for (const glm::vec3& c : corners) {
+			glm::vec2 s;
+			if (!project(c, vp, s)) continue;
+			lo = glm::min(lo, s);
+			hi = glm::max(hi, s);
+		}
+		const float k = std::max((hi.x - lo.x) / free.w(), (hi.y - lo.y) / free.h());
+		camera.distance *= std::clamp(k, 0.5f, 2.f);
+		const glm::vec2 c = (lo + hi) * 0.5f, want{ (free.x0 + free.x1) * 0.5f, (free.y0 + free.y1) * 0.5f };
+		const glm::vec2 d = want - c;
+		// pan keeps the target on the floor: move it along the ground
+		const glm::mat4 v = camera.view();
+		glm::vec3 right(v[0][0], v[1][0], v[2][0]);
+		glm::vec3 fwd(-v[0][2], 0.f, -v[2][2]);
+		right.y = 0.f;
+		right = glm::normalize(right);
+		fwd = glm::normalize(fwd);
+		const float perPixel = 2.f * camera.distance * std::tan(glm::radians(camera.fov) * 0.5f) / std::max(vp.h(), 1.f);
+		camera.target += (-d.x * right + d.y * fwd * 1.15f) * perPixel;
+	}
+}
+
+glm::vec3 MapView::subnetPos(const World& w, int s) const { return toWorld(w.subnets[size_t(s)].pos); }
+
+glm::vec3 MapView::serverPos(const World& w, int server) const
+{
+	const Server& sv = w.servers[size_t(server)];
+	const Subnet& sn = w.subnets[size_t(sv.subnet)];
+	const int n = int(sn.servers.size());
+	const int k = int(std::find(sn.servers.begin(), sn.servers.end(), server) - sn.servers.begin());
+	glm::vec3 c = subnetPos(w, sv.subnet);
+	if (n <= 1) return c;
+	const float a = 2.f * kPi * float(k) / float(n) + kPi * 0.25f;
+	return c + glm::vec3(std::cos(a), 0.f, std::sin(a)) * 0.27f;
+}
+
+glm::vec3 MapView::restingPos(const World& w, int id) const
+{
+	const Agent& a = w.agents[size_t(id)];
+	if (a.travelling()) {
+		const float t = 1.f - float(a.travelLeft) / float(std::max(1, a.travelTotal));
+		return glm::mix(subnetPos(w, a.subnet), subnetPos(w, a.destination), t) + glm::vec3(0.f, 0.35f, 0.f);
+	}
+	// rigs in a subnet orbit it: docked ones close in, the rest further out
+	std::vector<int> ring;
+	for (const Agent& o : w.agents)
+		if (o.alive && !o.travelling() && o.subnet == a.subnet && (o.docked >= 0) == (a.docked >= 0)) ring.push_back(o.id);
+	const int k = int(std::find(ring.begin(), ring.end(), id) - ring.begin());
+	const float spin = m_time * (a.docked >= 0 ? 0.f : 0.12f);
+	const float ang = 2.f * kPi * float(k) / float(std::max<size_t>(1, ring.size())) + spin + float(a.subnet) * 0.7f;
+	const float r = a.docked >= 0 ? 0.5f : 1.f;
+	const float h = a.docked >= 0 ? 0.42f : 0.3f;
+	return subnetPos(w, a.subnet) + glm::vec3(std::cos(ang) * r, h, std::sin(ang) * r);
+}
+
+glm::vec3 MapView::agentPos(const World& w, int id) const
+{
+	const glm::vec3 to = restingPos(w, id);
+	if (m_anim >= 1.f) return to;
+	const auto it = m_from.find(id);
+	if (it == m_from.end()) return to;
+	return glm::mix(it->second, to, smooth(m_anim));
+}
+
+void MapView::beforeTurn(const World& w)
+{
+	m_from.clear();
+	for (const Agent& a : w.agents)
+		if (a.alive) m_from[a.id] = agentPos(w, a.id);
+	m_anim = 0.f;
+}
+
+void MapView::update(float dt)
+{
+	m_time += dt;
+	if (m_anim < 1.f) m_anim = std::min(1.f, m_anim + dt / kTurnAnim);
+}
+
+void MapView::put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
+	glm::vec4 bodyTint) const
+{
+	if (s.body) {
+		fx::MeshDraw d;
+		d.trackId = id * 2;
+		d.model = s.body;
+		d.nodes.push_back({ 0, 0, m, -1, 0 });
+		d.tint = bodyTint;
+		list.meshes.push_back(std::move(d));
+	}
+	if (s.trim && glow > 0.f) {
+		fx::MeshDraw d;
+		d.trackId = id * 2 + 1;
+		d.model = s.trim;
+		d.nodes.push_back({ 0, 0, m, -1, 0 });
+		d.tint = trimColor;
+		d.emissive = glow;
+		d.unlit = true;
+		list.meshes.push_back(std::move(d));
+	}
+}
+
+void MapView::build(const World& w, int selected, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const
+{
+	const float pulse = 0.5f + 0.5f * std::sin(m_time * 3.f);
+	const Agent& me = w.me();
+
+	// the floor and a faint grid on it
+	put(list, kGroundId, m_meshes.ground, glm::mat4(1.f), glm::vec4(0.f), 0.f);
+	for (int k = -30; k <= 30; ++k) {
+		const float a = float(k);
+		const glm::vec4 c = k % 5 == 0 ? glm::vec4(0.05f, 0.25f, 0.32f, 0.35f) : glm::vec4(0.04f, 0.16f, 0.22f, 0.2f);
+		lines.push_back({ { a, -0.11f, -30.f }, c });
+		lines.push_back({ { a, -0.11f, 30.f }, c });
+		lines.push_back({ { -30.f, -0.11f, a }, c });
+		lines.push_back({ { 30.f, -0.11f, a }, c });
+	}
+
+	// links
+	for (int a = 0; a < int(w.subnets.size()); ++a)
+		for (int b : w.subnets[size_t(a)].links) {
+			if (b < a) continue;
+			const Subnet& sa = w.subnets[size_t(a)];
+			const Subnet& sb = w.subnets[size_t(b)];
+			glm::vec4 ca = sa.quarantined ? glm::vec4(0.9f, 0.1f, 0.15f, 0.6f) : factionColor(sa.owner) * glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
+			glm::vec4 cb = sb.quarantined ? glm::vec4(0.9f, 0.1f, 0.15f, 0.6f) : factionColor(sb.owner) * glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
+			const bool mine = !me.travelling() && ((a == me.subnet && b == selected) || (b == me.subnet && a == selected));
+			if (mine) ca = cb = glm::vec4(1.f, 1.f, 0.6f, 0.6f + 0.4f * pulse);
+			const glm::vec3 pa = subnetPos(w, a) + glm::vec3(0, 0.02f, 0), pb = subnetPos(w, b) + glm::vec3(0, 0.02f, 0);
+			lines.push_back({ pa, ca });
+			lines.push_back({ pb, cb });
+		}
+	// the player's jump in progress
+	if (me.travelling()) {
+		const glm::vec3 p = agentPos(w, me.id);
+		lines.push_back({ p, glm::vec4(0.3f, 1.f, 1.f, 1.f) });
+		lines.push_back({ subnetPos(w, me.destination) + glm::vec3(0, 0.35f, 0), glm::vec4(0.3f, 1.f, 1.f, 0.2f) });
+	}
+
+	// subnets and servers
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		const Subnet& s = w.subnets[size_t(i)];
+		const glm::mat4 at = glm::translate(glm::mat4(1.f), subnetPos(w, i));
+		if (s.deep) {
+			const glm::mat4 m = glm::rotate(at, m_time * 0.3f, glm::vec3(0, 1, 0));
+			put(list, subnetId(i), m_meshes.deep, m, glm::vec4(1.f, 0.1f, 0.15f, 1.f), 1.5f + 1.5f * pulse);
+			continue;
+		}
+		glm::vec4 trim = factionColor(s.owner);
+		float glow = 1.6f;
+		if (s.infection > 0.f) trim = glm::mix(trim, glm::vec4(1.f, 0.08f, 0.12f, 1.f), std::min(1.f, s.infection * 1.4f));
+		if (s.quarantined) glow = 1.f + 2.f * pulse;
+		put(list, subnetId(i), m_meshes.platform, at, trim, glow, s.quarantined ? glm::vec4(0.5f, 0.3f, 0.3f, 1.f) : glm::vec4(1.f));
+		for (int sv : s.servers) {
+			const Server& server = w.servers[size_t(sv)];
+			const Shape* shape = &m_meshes.hub;
+			glm::vec4 c{ 0.6f, 0.9f, 1.f, 1.f };
+			switch (server.kind) {
+			case ServerKind::Hub: shape = &m_meshes.hub; c = factionColor(s.owner); break;
+			case ServerKind::RangerNode: shape = &m_meshes.rangerNode; c = { 0.4f, 1.f, 0.5f, 1.f }; break;
+			case ServerKind::RnD: shape = &m_meshes.rnd; c = { 0.55f, 0.6f, 1.f, 1.f }; break;
+			case ServerKind::Exchange: shape = &m_meshes.exchange; c = { 1.f, 0.85f, 0.25f, 1.f }; break;
+			case ServerKind::Clinic: shape = &m_meshes.clinic; c = { 1.f, 0.35f, 0.5f, 1.f }; break;
+			case ServerKind::Darknet: shape = &m_meshes.darknet; c = { 0.7f, 0.2f, 1.f, 1.f }; break;
+			}
+			const glm::mat4 m = glm::translate(glm::mat4(1.f), serverPos(w, sv));
+			put(list, serverId(sv), *shape, m, s.quarantined ? glm::vec4(0.4f, 0.05f, 0.05f, 1.f) : c, s.quarantined ? 0.4f : 2.f);
+		}
+		if (i == selected) {
+			const glm::mat4 m = glm::rotate(at, m_time * 0.8f, glm::vec3(0, 1, 0));
+			put(list, kRingId, m_meshes.ring, m, glm::vec4(1.f, 1.f, 0.7f, 1.f), 1.2f + pulse);
+		}
+	}
+
+	// rigs and swarms
+	for (const Agent& a : w.agents) {
+		if (!a.alive) continue;
+		const glm::vec3 p = agentPos(w, a.id);
+		// heading: along the motion, else around the orbit
+		glm::vec3 dir;
+		if (a.travelling()) dir = subnetPos(w, a.destination) - subnetPos(w, a.subnet);
+		else dir = glm::cross(glm::vec3(0, 1, 0), p - subnetPos(w, a.subnet));
+		dir.y = 0.f;
+		const float yaw = glm::length(dir) > 1e-4f ? std::atan2(-dir.z, dir.x) : 0.f;
+		glm::mat4 m = glm::translate(glm::mat4(1.f), p);
+		const float bob = std::sin(m_time * 2.f + float(a.id)) * 0.02f;
+		m = glm::translate(m, glm::vec3(0, bob, 0));
+		const glm::vec4 c = agentColor(a);
+		switch (a.kind) {
+		case AgentKind::Purger:
+			m = glm::rotate(m, m_time * 1.3f + float(a.id), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
+			put(list, agentId(a.id), m_meshes.swarm, m, c, 2.5f + pulse);
+			break;
+		case AgentKind::Pirate:
+			put(list, agentId(a.id), m_meshes.pirate, glm::rotate(m, yaw, glm::vec3(0, 1, 0)), c, 2.5f);
+			break;
+		case AgentKind::Player:
+			m = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(1.6f));
+			put(list, agentId(a.id), m_meshes.rig, m, c, 3.f + pulse);
+			break;
+		case AgentKind::Ranger:
+			put(list, agentId(a.id), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(1.15f)), a.downTurns > 0 ? glm::vec4(0.4f, 0.4f, 0.4f, 1.f) : c, 2.f);
+			break;
+		}
+	}
+}
+
+bool MapView::project(glm::vec3 p, const fx::Box& vp, glm::vec2& out) const
+{
+	const float aspect = vp.w() / std::max(vp.h(), 1.f);
+	const glm::vec4 clip = camera.projection(aspect) * camera.view() * glm::vec4(p, 1.f);
+	if (clip.w <= 1e-4f) return false;
+	const glm::vec2 ndc = glm::vec2(clip) / clip.w;	// y down already (Vulkan)
+	out = { vp.x0 + (ndc.x * 0.5f + 0.5f) * vp.w(), vp.y0 + (ndc.y * 0.5f + 0.5f) * vp.h() };
+	return true;
+}
+
+int MapView::pick(const World& w, glm::vec2 mouse, const fx::Box& vp) const
+{
+	int best = -1;
+	float bestD = 34.f;
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		glm::vec2 s;
+		if (!project(subnetPos(w, i), vp, s)) continue;
+		const float d = glm::distance(s, mouse);
+		if (d < bestD) { bestD = d; best = i; }
+	}
+	return best;
+}
+
+} // namespace cr

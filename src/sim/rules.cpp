@@ -1,0 +1,717 @@
+// The rules: names, prices, orders, and one turn of the whole network.
+
+#include "sim/world.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace cr {
+
+// ---------------------------------------------------------------------------
+// names and static data
+// ---------------------------------------------------------------------------
+
+const char* factionName(Faction f)
+{
+	switch (f) {
+	case Faction::IronNodes: return "Iron-Nodes";
+	case Faction::ProxyGuild: return "Proxy-Guild";
+	case Faction::StandardOS: return "Standard-OS";
+	case Faction::NeuralWeavers: return "Neural-Weavers";
+	case Faction::CoreArchitects: return "Core-Architects";
+	case Faction::None: break;
+	}
+	return "Unclaimed";
+}
+
+const char* serverKindName(ServerKind k)
+{
+	switch (k) {
+	case ServerKind::Hub: return "Hub";
+	case ServerKind::RangerNode: return "Ranger Node";
+	case ServerKind::RnD: return "R&D Sandbox";
+	case ServerKind::Exchange: return "Crypto-Exchange";
+	case ServerKind::Clinic: return "Cyber-Clinic";
+	case ServerKind::Darknet: return "Darknet Relay";
+	}
+	return "Server";
+}
+
+const char* goodName(Good g)
+{
+	switch (g) {
+	case Good::Bandwidth: return "Bandwidth packs";
+	case Good::MedAlgos: return "Medical algorithms";
+	case Good::Blueprints: return "Industrial blueprints";
+	case Good::LuxurySims: return "Luxury sims";
+	case Good::Compute: return "Compute futures";
+	case Good::Firmware: return "Firmware";
+	case Good::ZeroDays: return "Zero-day exploits";
+	case Good::NeuralStims: return "Neural-stims";
+	}
+	return "?";
+}
+
+int goodBasePrice(Good g)
+{
+	static const int base[kGoods] = { 18, 64, 52, 90, 40, 34, 210, 150 };
+	return base[int(g)];
+}
+
+bool goodContraband(Good g) { return g == Good::ZeroDays || g == Good::NeuralStims; }
+
+int Agent::cargoUsed() const
+{
+	int n = 0;
+	for (int c : cargo) n += c;
+	return n;
+}
+
+bool World::linked(int a, int b) const
+{
+	const auto& l = subnets[size_t(a)].links;
+	return std::find(l.begin(), l.end(), b) != l.end();
+}
+
+std::vector<int> World::agentsIn(int subnet) const
+{
+	std::vector<int> out;
+	for (const Agent& a : agents)
+		if (a.alive && !a.travelling() && a.subnet == subnet) out.push_back(a.id);
+	return out;
+}
+
+int World::countIn(int subnet, AgentKind kind) const
+{
+	int n = 0;
+	for (const Agent& a : agents)
+		if (a.alive && !a.travelling() && a.subnet == subnet && a.kind == kind) ++n;
+	return n;
+}
+
+// ---------------------------------------------------------------------------
+// prices
+// ---------------------------------------------------------------------------
+
+int jumpTurns(const World& w, int from, int to)
+{
+	const float d = glm::distance(w.subnets[size_t(from)].pos, w.subnets[size_t(to)].pos);
+	return std::max(1, int(std::ceil(d / kJumpSpeed)));
+}
+
+int marketPrice(const Server& s, Good g)
+{
+	const int eq = s.equilibrium[size_t(g)];
+	if (!s.trades || eq <= 0) return 0;
+	const float k = std::clamp(2.f * float(eq) / float(s.stock[size_t(g)] + eq), 0.35f, 2.6f);
+	return std::max(1, int(std::lround(float(goodBasePrice(g)) * k)));
+}
+
+int buyPrice(const Server& s, Good g)
+{
+	const int m = marketPrice(s, g);
+	return m > 0 ? int(std::ceil(float(m) * 1.06f)) : 0;
+}
+
+int sellPrice(const Server& s, Good g)
+{
+	const int m = marketPrice(s, g);
+	return m > 0 ? int(std::floor(float(m) * 0.94f)) : 0;
+}
+
+// ---------------------------------------------------------------------------
+// orders
+// ---------------------------------------------------------------------------
+
+namespace {
+
+bool fail(std::string* why, const char* msg)
+{
+	if (why) *why = msg;
+	return false;
+}
+
+} // namespace
+
+bool orderJump(World& w, int id, int subnet, std::string* why)
+{
+	Agent& a = w.agents[size_t(id)];
+	if (!a.alive) return fail(why, "rig offline");
+	if (a.downTurns > 0) return fail(why, "rig still patching up");
+	if (a.travelling()) return fail(why, "already in transit");
+	if (subnet < 0 || subnet >= int(w.subnets.size()) || subnet == a.subnet) return fail(why, "no such route");
+	if (!w.linked(a.subnet, subnet)) return fail(why, "no jump link to that subnet");
+	a.docked = -1;
+	a.destination = subnet;
+	a.travelTotal = a.travelLeft = jumpTurns(w, a.subnet, subnet);
+	return true;
+}
+
+bool orderDock(World& w, int id, int server, std::string* why)
+{
+	Agent& a = w.agents[size_t(id)];
+	if (a.travelling()) return fail(why, "in transit");
+	if (server < 0 || server >= int(w.servers.size())) return fail(why, "no such server");
+	const Server& s = w.servers[size_t(server)];
+	if (s.subnet != a.subnet) return fail(why, "server is in another subnet");
+	if (w.subnets[size_t(s.subnet)].quarantined) return fail(why, "subnet quarantined: servers offline");
+	a.docked = server;
+	return true;
+}
+
+void orderUndock(World& w, int id) { w.agents[size_t(id)].docked = -1; }
+
+bool buy(World& w, int id, Good g, int qty, std::string* why)
+{
+	Agent& a = w.agents[size_t(id)];
+	if (a.docked < 0) return fail(why, "not docked");
+	Server& s = w.servers[size_t(a.docked)];
+	const int price = buyPrice(s, g);
+	if (price <= 0) return fail(why, "not traded here");
+	qty = std::min({ qty, s.stock[size_t(g)], a.capacity - a.cargoUsed(), price > 0 ? a.credits / price : 0 });
+	if (qty <= 0) {
+		if (s.stock[size_t(g)] <= 0) return fail(why, "out of stock");
+		if (a.cargoUsed() >= a.capacity) return fail(why, "hold full");
+		return fail(why, "not enough credits");
+	}
+	// each unit at the price it has when bought: big buys move the market
+	for (int i = 0; i < qty; ++i) {
+		const int p = buyPrice(s, g);
+		if (a.credits < p) { qty = i; break; }
+		a.credits -= p;
+		a.costBasis[size_t(g)] += p;
+		--s.stock[size_t(g)];
+		++a.cargo[size_t(g)];
+	}
+	return qty > 0 || fail(why, "not enough credits");
+}
+
+bool sell(World& w, int id, Good g, int qty, std::string* why)
+{
+	Agent& a = w.agents[size_t(id)];
+	if (a.docked < 0) return fail(why, "not docked");
+	Server& s = w.servers[size_t(a.docked)];
+	if (sellPrice(s, g) <= 0) return fail(why, "not traded here");
+	qty = std::min(qty, a.cargo[size_t(g)]);
+	if (qty <= 0) return fail(why, "none in the hold");
+	for (int i = 0; i < qty; ++i) {
+		const int p = sellPrice(s, g);
+		const int held = a.cargo[size_t(g)];
+		const int cost = held > 0 ? a.costBasis[size_t(g)] / held : 0;
+		a.credits += p;
+		a.tradeProfit += p - cost;
+		a.costBasis[size_t(g)] -= cost;
+		--a.cargo[size_t(g)];
+		++s.stock[size_t(g)];
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// the turn
+// ---------------------------------------------------------------------------
+
+namespace {
+
+int hubOf(const World& w, int subnet)
+{
+	for (int sv : w.subnets[size_t(subnet)].servers)
+		if (w.servers[size_t(sv)].kind == ServerKind::Hub) return sv;
+	return -1;
+}
+
+int purgerCount(const World& w)
+{
+	int n = 0;
+	for (const Agent& a : w.agents)
+		if (a.alive && a.kind == AgentKind::Purger) ++n;
+	return n;
+}
+
+/// The nearest clean subnet with a hub, by distance.
+int safeHarbour(const World& w, glm::vec2 from)
+{
+	int best = -1;
+	float bestD = 1e9f;
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		const Subnet& s = w.subnets[size_t(i)];
+		if (s.quarantined || s.deep || hubOf(w, i) < 0 || w.countIn(i, AgentKind::Purger) > 0) continue;
+		const float d = glm::distance(s.pos, from);
+		if (d < bestD) { bestD = d; best = i; }
+	}
+	return best;
+}
+
+// --- AI -------------------------------------------------------------------
+
+void sellEverything(World& w, Agent& a)
+{
+	for (int g = 0; g < kGoods; ++g)
+		if (a.cargo[size_t(g)] > 0) sell(w, a.id, Good(g), a.cargo[size_t(g)]);
+}
+
+/// Best buy here, sold at a server one jump away: (good, target server, profit per unit).
+struct TradePlan { int good = -1, server = -1, perUnit = 0; };
+
+TradePlan bestTrade(const World& w, const Agent& a)
+{
+	TradePlan best;
+	const Server& here = w.servers[size_t(a.docked)];
+	for (int g = 0; g < kGoods; ++g) {
+		if (here.stock[size_t(g)] < 5) continue;
+		const int cost = buyPrice(here, Good(g));
+		if (cost <= 0) continue;
+		for (int l : w.subnets[size_t(a.subnet)].links) {
+			const Subnet& s = w.subnets[size_t(l)];
+			if (s.quarantined) continue;
+			for (int sv : s.servers) {
+				const int gain = sellPrice(w.servers[size_t(sv)], Good(g)) - cost;
+				if (gain > best.perUnit) best = { g, sv, gain };
+			}
+		}
+	}
+	return best;
+}
+
+void thinkRanger(World& w, Agent& a)
+{
+	const Subnet& here = w.subnets[size_t(a.subnet)];
+	const int purgersHere = w.countIn(a.subnet, AgentKind::Purger);
+	const float health = float(a.hull) / float(a.maxHull);
+
+	// hurt: get to a hub and patch up
+	if (health < 0.4f) {
+		if (a.docked >= 0) return;	// repaired while docked
+		const int hub = hubOf(w, a.subnet);
+		if (hub >= 0 && !here.quarantined && purgersHere == 0) { orderDock(w, a.id, hub); return; }
+		const int safe = safeHarbour(w, here.pos);
+		for (int l : here.links)
+			if (l == safe || (!w.subnets[size_t(l)].quarantined && w.countIn(l, AgentKind::Purger) == 0)) {
+				orderJump(w, a.id, l);
+				return;
+			}
+	}
+
+	// Purgers here: hunters stay and fight, traders leave
+	if (purgersHere > 0) {
+		if (a.aggression > 0.35f && health > 0.5f) { orderUndock(w, a.id); return; }
+		if (a.docked >= 0) return;	// sit it out behind the server's firewall
+	}
+
+	// hunters go looking for swarms next door
+	if (a.aggression > 0.6f && health > 0.7f && w.rng.chance(0.6f)) {
+		int target = -1, most = 0;
+		for (int l : here.links) {
+			const int c = w.countIn(l, AgentKind::Purger);
+			if (c > most && !w.subnets[size_t(l)].deep) { most = c; target = l; }
+		}
+		if (target >= 0) { orderJump(w, a.id, target); return; }
+	}
+
+	// trade
+	if (a.docked < 0) {
+		const int hub = hubOf(w, a.subnet);
+		if (a.goalServer >= 0 && w.servers[size_t(a.goalServer)].subnet == a.subnet && orderDock(w, a.id, a.goalServer)) {
+		} else if (hub >= 0 && !orderDock(w, a.id, hub)) {
+			// quarantined: move on
+		}
+		if (a.docked < 0) {
+			if (!here.links.empty()) orderJump(w, a.id, here.links[size_t(w.rng.below(int(here.links.size())))]);
+			return;
+		}
+	}
+	sellEverything(w, a);
+	a.goalServer = -1;
+	const TradePlan plan = bestTrade(w, a);
+	if (plan.good >= 0 && plan.perUnit >= 4) {
+		buy(w, a.id, Good(plan.good), a.capacity);
+		a.goalServer = plan.server;
+		orderJump(w, a.id, w.servers[size_t(plan.server)].subnet);
+		return;
+	}
+	// nothing worth carrying: wander now and then
+	if (w.rng.chance(0.3f) && !here.links.empty()) {
+		const int l = here.links[size_t(w.rng.below(int(here.links.size())))];
+		if (!w.subnets[size_t(l)].quarantined) orderJump(w, a.id, l);
+	}
+}
+
+void thinkPirate(World& w, Agent& a)
+{
+	const Subnet& here = w.subnets[size_t(a.subnet)];
+	// stay where there is prey, else roam (away from Purgers and fleets)
+	bool prey = false;
+	for (int id : w.agentsIn(a.subnet)) {
+		const Agent& o = w.agents[size_t(id)];
+		if ((o.kind == AgentKind::Ranger || o.kind == AgentKind::Player) && o.docked < 0 && o.cargoUsed() > 0) prey = true;
+	}
+	if (prey && w.countIn(a.subnet, AgentKind::Purger) == 0) return;
+	if (!w.rng.chance(0.5f) || here.links.empty()) return;
+	const int l = here.links[size_t(w.rng.below(int(here.links.size())))];
+	if (!w.subnets[size_t(l)].quarantined && w.subnets[size_t(l)].fleet < 2) orderJump(w, a.id, l);
+}
+
+void thinkPurger(World& w, Agent& a)
+{
+	const Subnet& here = w.subnets[size_t(a.subnet)];
+	// infect until the subnet falls, then move on to clean ones
+	const float leave = here.deep ? 0.25f : here.quarantined ? 0.5f : 0.f;
+	if (!w.rng.chance(leave)) return;
+	std::vector<int> targets;
+	for (int l : here.links)
+		if (!w.subnets[size_t(l)].quarantined) targets.push_back(l);
+	if (targets.empty()) {
+		for (int l : here.links)
+			if (!w.subnets[size_t(l)].deep) targets.push_back(l);
+	}
+	if (!targets.empty()) orderJump(w, a.id, targets[size_t(w.rng.below(int(targets.size())))]);
+}
+
+// --- combat ---------------------------------------------------------------
+
+enum class Side { Coalition, Purger, Pirate };
+
+Side sideOf(const Agent& a)
+{
+	if (a.kind == AgentKind::Purger) return Side::Purger;
+	if (a.kind == AgentKind::Pirate) return Side::Pirate;
+	return Side::Coalition;
+}
+
+void retreat(World& w, Agent& a, const std::string& by)
+{
+	w.events.push_back({ SimEvent::Type::RigCrashed, a.subnet, a.id });
+	const glm::vec2 at = w.subnets[size_t(a.subnet)].pos;
+	const int lost = a.credits / 5;
+	a.credits -= lost;
+	a.cargo = {};
+	a.costBasis = {};
+	a.hull = a.maxHull / 2;
+	a.downTurns = 2;
+	++a.retreats;
+	a.goalServer = -1;
+	const int harbour = safeHarbour(w, at);
+	if (harbour >= 0) {
+		a.subnet = harbour;
+		a.docked = hubOf(w, harbour);
+	}
+	if (a.kind == AgentKind::Player)
+		w.say(NewsKind::Player, "Your rig crashed under " + by + ". Emergency reboot at " + w.subnets[size_t(a.subnet)].name +
+			": hold wiped, " + std::to_string(lost) + " credits lost.");
+	else
+		w.say(NewsKind::Ranger, a.name + " was knocked offline by " + by + " and limps back to " + w.subnets[size_t(a.subnet)].name + ".");
+}
+
+void fight(World& w, int subnet)
+{
+	Subnet& sn = w.subnets[size_t(subnet)];
+	std::vector<int> present;
+	for (int id : w.agentsIn(subnet)) {
+		const Agent& a = w.agents[size_t(id)];
+		// docked rigs sit behind the server's firewall; rebooting rigs are out
+		if (a.docked >= 0 || a.downTurns > 0) continue;
+		present.push_back(id);
+	}
+	const bool purgers = std::any_of(present.begin(), present.end(), [&](int id) { return sideOf(w.agents[size_t(id)]) == Side::Purger; });
+	// pirates raid rigs that carry something, unless Purgers are around
+	bool raid = false;
+	if (!purgers)
+		for (int id : present)
+			if (sideOf(w.agents[size_t(id)]) == Side::Pirate) raid = w.rng.chance(0.6f);
+
+	auto hostile = [&](const Agent& x, const Agent& y) {
+		const Side a = sideOf(x), b = sideOf(y);
+		if (a == b) return false;
+		if (a == Side::Purger || b == Side::Purger) return true;
+		if (!raid) return false;
+		const Agent& victim = a == Side::Pirate ? y : x;
+		return victim.cargoUsed() > 0 || victim.kind == AgentKind::Player;
+	};
+
+	std::map<int, int> damage;	// target -> damage
+	std::map<int, int> lastHit;	// target -> attacker id
+	for (int id : present) {
+		const Agent& a = w.agents[size_t(id)];
+		std::vector<int> foes;
+		for (int o : present)
+			if (o != id && hostile(a, w.agents[size_t(o)])) foes.push_back(o);
+		if (foes.empty() || w.rng.chance(0.2f)) continue;	// miss
+		const int t = foes[size_t(w.rng.below(int(foes.size())))];
+		damage[t] += int(std::lround(float(a.attack) * w.rng.range(0.6f, 1.4f)));
+		lastHit[t] = id;
+	}
+	// the Coalition's fleet fires at Purgers
+	if (sn.fleet > 0 && purgers) {
+		for (int f = 0; f < sn.fleet; ++f) {
+			std::vector<int> foes;
+			for (int o : present)
+				if (sideOf(w.agents[size_t(o)]) == Side::Purger) foes.push_back(o);
+			const int t = foes[size_t(w.rng.below(int(foes.size())))];
+			damage[t] += 8;
+		}
+		int purgersHere = 0;
+		for (int o : present) purgersHere += sideOf(w.agents[size_t(o)]) == Side::Purger;
+		for (int i = 0; i < purgersHere && sn.fleet > 0; ++i)
+			if (w.rng.chance(0.12f)) {
+				--sn.fleet;
+				w.say(NewsKind::War, "A Coalition security daemon fell defending " + sn.name + ".");
+			}
+	}
+
+	for (const auto& [id, dmg] : damage) {
+		Agent& t = w.agents[size_t(id)];
+		t.hull -= dmg;
+		if (t.hull > 0) continue;
+		const auto hitBy = lastHit.find(id);
+		Agent* killer = hitBy != lastHit.end() ? &w.agents[size_t(hitBy->second)] : nullptr;
+		if (t.kind == AgentKind::Purger) {
+			t.alive = false;
+			w.events.push_back({ SimEvent::Type::SwarmDeleted, subnet, t.id });
+			++w.swarmsDeleted;
+			if (killer && killer->kind != AgentKind::Pirate) {
+				++killer->kills;
+				killer->credits += 150;
+			}
+			const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
+			w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
+				(killer && killer->kind == AgentKind::Player ? std::string("You delete ") : who + " deletes ") + t.name + " in " + sn.name +
+					(killer && killer->kind != AgentKind::Pirate ? ". Bounty: 150 credits." : "."));
+		} else if (t.kind == AgentKind::Pirate) {
+			t.alive = false;
+			w.events.push_back({ SimEvent::Type::RigCrashed, subnet, t.id });
+			if (killer && killer->kind != AgentKind::Purger) {
+				++killer->kills;
+				killer->credits += 200;
+			}
+			w.say(NewsKind::War, "Black-hat " + t.name + " is wiped in " + sn.name + ".");
+		} else {
+			retreat(w, t, killer ? killer->name : std::string("hostile code"));
+		}
+	}
+}
+
+// --- infection and the front ----------------------------------------------
+
+void spreadAndHeal(World& w)
+{
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		Subnet& s = w.subnets[size_t(i)];
+		if (s.deep) continue;
+		const int purgers = w.countIn(i, AgentKind::Purger);
+		if (purgers > 0) {
+			s.infection = std::min(1.f, s.infection + 0.07f * float(purgers));
+			if (s.infection >= 1.f && !s.quarantined) {
+				s.quarantined = true;
+				w.events.push_back({ SimEvent::Type::Quarantined, i, -1 });
+				for (Agent& a : w.agents)
+					if (a.docked >= 0 && w.servers[size_t(a.docked)].subnet == i) a.docked = -1;
+				w.say(NewsKind::War, s.name + " (" + factionName(s.owner) + ") falls to the Purgers. Quarantine sealed.");
+			}
+			continue;
+		}
+		if (s.infection <= 0.f) continue;
+		// defenders scrub the infection out
+		std::vector<int> defenders;
+		for (int id : w.agentsIn(i)) {
+			const Agent& a = w.agents[size_t(id)];
+			if ((a.kind == AgentKind::Ranger || a.kind == AgentKind::Player) && a.docked < 0 && a.downTurns == 0) defenders.push_back(id);
+		}
+		const float heal = (s.quarantined ? 0.f : 0.03f) + 0.05f * float(defenders.size()) + 0.03f * float(s.fleet);
+		s.infection = std::max(0.f, s.infection - heal);
+		if (s.quarantined && s.infection <= 0.f) {
+			s.quarantined = false;
+			++w.subnetsLiberated;
+			w.events.push_back({ SimEvent::Type::Liberated, i, -1 });
+			for (int id : defenders) {
+				Agent& a = w.agents[size_t(id)];
+				++a.liberations;
+				a.credits += 500;
+			}
+			const bool mine = std::any_of(defenders.begin(), defenders.end(), [&](int id) { return id == w.player; });
+			w.say(mine ? NewsKind::Player : NewsKind::War,
+				s.name + " is liberated" + (mine ? ", with you in the strike group. Reward: 500 credits." : "."));
+		}
+	}
+}
+
+void reinforce(World& w)
+{
+	if (w.cycle % 6 != 5) return;
+	for (int f = 0; f < kFactions; ++f) {
+		int best = -1;
+		float worst = -1.f;
+		for (int i = 0; i < int(w.subnets.size()); ++i) {
+			const Subnet& s = w.subnets[size_t(i)];
+			if (int(s.owner) != f || s.quarantined || s.fleet >= 4) continue;
+			float threat = s.infection;
+			for (int l : s.links) threat += w.subnets[size_t(l)].infection;
+			if (threat > worst) { worst = threat; best = i; }
+		}
+		if (best >= 0) ++w.subnets[size_t(best)].fleet;
+	}
+}
+
+void spawn(World& w)
+{
+	// new swarms in fallen subnets and the Deep Subnet
+	const int cap = std::min(24, 5 + w.cycle / 8);
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		const Subnet& s = w.subnets[size_t(i)];
+		if (!s.quarantined || purgerCount(w) >= cap) continue;
+		if (!w.rng.chance(s.deep ? 0.35f : 0.08f)) continue;
+		Agent a;
+		a.id = int(w.agents.size());
+		a.name = "Swarm #" + std::to_string(w.nextSwarmNumber++);
+		a.kind = AgentKind::Purger;
+		a.faction = Faction::None;
+		a.subnet = i;
+		a.hull = a.maxHull = 60 + std::min(60, w.cycle);
+		a.attack = 10 + std::min(10, w.cycle / 10);
+		w.agents.push_back(a);
+	}
+	// black-hats come back
+	int pirates = 0;
+	for (const Agent& a : w.agents) pirates += a.alive && a.kind == AgentKind::Pirate;
+	if (pirates < 3 && w.rng.chance(0.08f)) {
+		std::vector<int> fringe;
+		for (int i = 0; i < int(w.subnets.size()); ++i)
+			if (!w.subnets[size_t(i)].quarantined && w.subnets[size_t(i)].fleet == 0) fringe.push_back(i);
+		if (!fringe.empty()) {
+			static const char* handles[] = { "Copperhead", "Ratking", "Hush", "Bitrot", "Vandal", "Ghost Ledger" };
+			Agent a;
+			a.id = int(w.agents.size());
+			a.name = handles[w.rng.below(6)];
+			a.kind = AgentKind::Pirate;
+			a.faction = Faction::None;
+			a.subnet = fringe[size_t(w.rng.below(int(fringe.size())))];
+			a.hull = a.maxHull = 80;
+			a.attack = 9 + std::min(6, w.cycle / 15);
+			w.agents.push_back(a);
+			w.say(NewsKind::Info, "Black-hat chatter spikes near " + w.subnets[size_t(a.subnet)].name + ".");
+		}
+	}
+}
+
+// --- economy --------------------------------------------------------------
+
+void economy(World& w)
+{
+	for (Server& s : w.servers) {
+		if (!s.trades || w.subnets[size_t(s.subnet)].quarantined) continue;
+		for (int g = 0; g < kGoods; ++g) {
+			float& c = s.carry[size_t(g)];
+			c += s.flow[size_t(g)];
+			const int whole = int(c);
+			c -= float(whole);
+			const int cap = std::max(1, s.equilibrium[size_t(g)]) * 3;
+			s.stock[size_t(g)] = std::clamp(s.stock[size_t(g)] + whole, 0, cap);
+		}
+	}
+	// a boom or a crash now and then
+	if (w.rng.chance(0.07f)) {
+		std::vector<int> markets;
+		for (int i = 0; i < int(w.servers.size()); ++i)
+			if (w.servers[size_t(i)].kind == ServerKind::Hub && !w.subnets[size_t(w.servers[size_t(i)].subnet)].quarantined)
+				markets.push_back(i);
+		if (!markets.empty()) {
+			Server& s = w.servers[size_t(markets[size_t(w.rng.below(int(markets.size())))])];
+			const Good g = Good(w.rng.below(6));
+			if (w.rng.chance(0.5f)) {
+				s.stock[size_t(g)] = s.stock[size_t(g)] / 5;
+				w.say(NewsKind::Market, std::string(goodName(g)) + " run short at " + s.name + ": prices spike.");
+			} else {
+				s.stock[size_t(g)] = std::min(s.equilibrium[size_t(g)] * 3, s.stock[size_t(g)] + s.equilibrium[size_t(g)] * 2);
+				w.say(NewsKind::Market, std::string(goodName(g)) + " flood " + s.name + ": prices crash.");
+			}
+		}
+	}
+}
+
+void repairDocked(World& w)
+{
+	for (Agent& a : w.agents) {
+		if (!a.alive || a.kind != AgentKind::Ranger || a.docked < 0 || a.hull >= a.maxHull) continue;
+		const int fix = std::min({ 25, a.maxHull - a.hull, a.credits / 2 });
+		a.hull += fix;
+		a.credits -= fix * 2;
+	}
+}
+
+} // namespace
+
+int patchCost(const Agent& a) { return (a.maxHull - a.hull) * 2; }
+
+bool patch(World& w, int id, std::string* why)
+{
+	Agent& a = w.agents[size_t(id)];
+	if (a.docked < 0) return fail(why, "dock at a server to patch");
+	if (a.hull >= a.maxHull) return fail(why, "hull already intact");
+	const int points = std::min(a.maxHull - a.hull, a.credits / 2);
+	if (points <= 0) return fail(why, "not enough credits");
+	a.hull += points;
+	a.credits -= points * 2;
+	return true;
+}
+
+void endTurn(World& w)
+{
+	w.events.clear();
+	// decisions
+	for (size_t i = 0; i < w.agents.size(); ++i) {
+		Agent& a = w.agents[i];
+		if (!a.alive || a.travelling() || a.downTurns > 0) continue;
+		switch (a.kind) {
+		case AgentKind::Ranger: thinkRanger(w, a); break;
+		case AgentKind::Pirate: thinkPirate(w, a); break;
+		case AgentKind::Purger: thinkPurger(w, a); break;
+		case AgentKind::Player: break;
+		}
+	}
+	// movement
+	for (Agent& a : w.agents) {
+		if (!a.alive || !a.travelling()) continue;
+		if (--a.travelLeft > 0) continue;
+		a.subnet = a.destination;
+		a.destination = -1;
+		a.travelTotal = 0;
+		if (a.kind == AgentKind::Player) {
+			const Subnet& s = w.subnets[size_t(a.subnet)];
+			std::string msg = "You arrive at " + s.name + " (" + factionName(s.owner) + ").";
+			const int p = w.countIn(a.subnet, AgentKind::Purger);
+			if (p > 0) msg += " " + std::to_string(p) + " Purger swarm" + (p > 1 ? "s" : "") + " on the scanner!";
+			w.say(NewsKind::Player, msg);
+		}
+	}
+	// fights
+	for (int i = 0; i < int(w.subnets.size()); ++i) fight(w, i);
+	spreadAndHeal(w);
+	reinforce(w);
+	spawn(w);
+	economy(w);
+	repairDocked(w);
+	for (Agent& a : w.agents)
+		if (a.downTurns > 0) --a.downTurns;
+	++w.cycle;
+	// keep the feed bounded
+	if (w.news.size() > 400) w.news.erase(w.news.begin(), w.news.begin() + 100);
+}
+
+std::vector<int> leaderboard(const World& w)
+{
+	std::vector<int> out;
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Ranger || a.kind == AgentKind::Player) out.push_back(a.id);
+	std::stable_sort(out.begin(), out.end(), [&](int x, int y) {
+		return w.agents[size_t(x)].rankPoints() > w.agents[size_t(y)].rankPoints();
+	});
+	return out;
+}
+
+int score(const World& w)
+{
+	const Agent& p = w.me();
+	return p.kills * 100 + p.liberations * 400 + p.credits / 10 + std::max(0, p.tradeProfit) / 20;
+}
+
+} // namespace cr

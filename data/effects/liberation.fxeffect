@@ -1,0 +1,164 @@
+{
+  "background": [
+    0.07000000029802322,
+    0.07500000298023224,
+    0.09000000357627869
+  ],
+  "duration": 2.200000047683716,
+  "format": "fxforge.effect",
+  "loop": false,
+  "name": "Liberation",
+  "nextId": 2,
+  "tracks": [
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "burstCount": 200,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.029999999329447746,
+          "colorOverLife": {
+            "keys": [
+              [
+                0.0,
+                [
+                  0.6000000238418579,
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "linear"
+              ],
+              [
+                0.5,
+                [
+                  0.20000000298023224,
+                  0.8999999761581421,
+                  1.0,
+                  0.800000011920929
+                ],
+                "linear"
+              ],
+              [
+                1.0,
+                [
+                  0.10000000149011612,
+                  0.4000000059604645,
+                  1.0,
+                  0.0
+                ],
+                "linear"
+              ]
+            ],
+            "value": [
+              0.6000000238418579,
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "up",
+          "drag": 0.6000000238418579,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 1.0,
+          "gravity": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMax": 1.7999999523162842,
+          "lifeMin": 0.8999999761581421,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.6200000047683716,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "ring",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0.0,
+                0.18000000715255737,
+                "linear"
+              ],
+              [
+                1.0,
+                0.05000000074505806,
+                "linear"
+              ]
+            ],
+            "value": 0.18000000715255737
+          },
+          "sizeRandom": 0.25,
+          "softEdge": 0.10000000149011612,
+          "speedMax": 1.600000023841858,
+          "speedMin": 0.6000000238418579,
+          "speedOverLife": 1.0,
+          "spinMax": 90.0,
+          "spinMin": -90.0,
+          "spinOverLife": 1.0,
+          "stretch": 0.0,
+          "texture": "glow",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.07999999821186066,
+          "turbulence": 0.4000000059604645,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "end": 2.200000047683716,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 1,
+      "name": "motes",
+      "solo": false,
+      "start": 0.0,
+      "tint": [
+        2.0,
+        2.0,
+        2.0,
+        1.0
+      ],
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    }
+  ],
+  "version": 1
+}

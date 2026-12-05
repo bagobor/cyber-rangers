@@ -1,0 +1,228 @@
+#pragma once
+
+// The simulated Hypernet: subnets joined by jump links, servers with markets,
+// and every agent (the player, AI Rangers, Purger swarms, black-hat pirates).
+// No GPU and no UI. A World is deterministic: the same seed and the same
+// orders give the same game.
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace cr {
+
+// ---------------------------------------------------------------------------
+// random numbers
+// ---------------------------------------------------------------------------
+
+/// splitmix64: small, fast and the same on every platform.
+class Rng {
+public:
+	explicit Rng(uint64_t seed = 1) : m_state(seed) {}
+	uint64_t next()
+	{
+		uint64_t z = (m_state += 0x9E3779B97F4A7C15ull);
+		z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+		z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+		return z ^ (z >> 31);
+	}
+	/// [0, 1)
+	float uniform() { return float(next() >> 40) / float(1ull << 24); }
+	float range(float lo, float hi) { return lo + (hi - lo) * uniform(); }
+	/// [0, n)
+	int below(int n) { return n <= 0 ? 0 : int(next() % uint64_t(n)); }
+	bool chance(float p) { return uniform() < p; }
+
+private:
+	uint64_t m_state;
+};
+
+// ---------------------------------------------------------------------------
+// static data
+// ---------------------------------------------------------------------------
+
+enum class Faction : uint8_t { IronNodes, ProxyGuild, StandardOS, NeuralWeavers, CoreArchitects, None };
+constexpr int kFactions = 5;
+const char* factionName(Faction f);
+
+enum class ServerKind : uint8_t { Hub, RangerNode, RnD, Exchange, Clinic, Darknet };
+constexpr int kServerKinds = 6;
+const char* serverKindName(ServerKind k);
+
+enum class Good : uint8_t { Bandwidth, MedAlgos, Blueprints, LuxurySims, Compute, Firmware, ZeroDays, NeuralStims };
+constexpr int kGoods = 8;
+const char* goodName(Good g);
+int goodBasePrice(Good g);
+bool goodContraband(Good g);
+
+using GoodArray = std::array<int, kGoods>;
+
+// ---------------------------------------------------------------------------
+// the network
+// ---------------------------------------------------------------------------
+
+struct Server {
+	std::string name;
+	ServerKind kind = ServerKind::Hub;
+	int subnet = -1;
+	GoodArray stock{};
+	/// Per turn: positive produces, negative consumes.
+	std::array<float, kGoods> flow{};
+	/// Fractional part of the flow carried to the next turn.
+	std::array<float, kGoods> carry{};
+	/// The stock at which a good sells at its base price.
+	GoodArray equilibrium{};
+	bool trades = true;	///< has a market
+};
+
+struct Subnet {
+	std::string name;
+	glm::vec2 pos{ 0.f };	///< map units
+	Faction owner = Faction::None;
+	std::vector<int> links;
+	std::vector<int> servers;
+	float infection = 0.f;	///< 0 clean .. 1 quarantined
+	bool quarantined = false;
+	bool deep = false;		///< the Deep Subnet the Purgers come from
+	int fleet = 0;			///< Coalition security strength stationed here
+};
+
+// ---------------------------------------------------------------------------
+// agents
+// ---------------------------------------------------------------------------
+
+enum class AgentKind : uint8_t { Player, Ranger, Purger, Pirate };
+
+struct Agent {
+	int id = -1;
+	std::string name;
+	AgentKind kind = AgentKind::Ranger;
+	Faction faction = Faction::StandardOS;
+	bool alive = true;
+
+	int subnet = -1;			///< where it is, or where it left from while travelling
+	int destination = -1;		///< travelling to this subnet; -1 = here
+	int travelTotal = 0;		///< turns the jump takes
+	int travelLeft = 0;			///< turns until arrival
+	int docked = -1;			///< server index while docked
+
+	int hull = 100, maxHull = 100;
+	int attack = 10;
+	int credits = 0;
+	GoodArray cargo{};
+	int capacity = 40;
+	/// What the cargo of each good cost, to count trade profit.
+	GoodArray costBasis{};
+
+	// AI
+	float aggression = 0.5f;	///< 0 trader .. 1 Purger hunter
+	int goalServer = -1;		///< AI trader: where it means to sell
+
+	// record
+	int kills = 0;
+	int liberations = 0;
+	int tradeProfit = 0;
+	int retreats = 0;
+	int downTurns = 0;			///< turns left patching up after a retreat
+
+	bool travelling() const { return destination >= 0; }
+	int cargoUsed() const;
+	bool hostileToCoalition() const { return kind == AgentKind::Purger || kind == AgentKind::Pirate; }
+	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100; }
+};
+
+// ---------------------------------------------------------------------------
+// news
+// ---------------------------------------------------------------------------
+
+enum class NewsKind : uint8_t { Info, War, Market, Ranger, Player };
+
+struct NewsItem {
+	int cycle = 0;
+	NewsKind kind = NewsKind::Info;
+	std::string text;
+};
+
+/// What happened where during the last turn, for the screen to show.
+struct SimEvent {
+	enum class Type : uint8_t { SwarmDeleted, RigCrashed, Liberated, Quarantined };
+	Type type = Type::SwarmDeleted;
+	int subnet = -1;
+	int agent = -1;
+};
+
+// ---------------------------------------------------------------------------
+// the world
+// ---------------------------------------------------------------------------
+
+struct GenOptions {
+	int subnets = 18;
+	int rangers = 10;
+	int pirates = 3;
+	int startSwarms = 3;
+	glm::vec2 size{ 100.f, 60.f };	///< map units
+};
+
+struct World {
+	uint64_t seed = 0;
+	int cycle = 0;
+	Rng rng;
+	std::vector<Subnet> subnets;
+	std::vector<Server> servers;
+	std::vector<Agent> agents;
+	std::vector<NewsItem> news;
+	std::vector<SimEvent> events;	///< of the last turn only
+	int player = -1;
+	int deepSubnet = -1;
+	int swarmsDeleted = 0;
+	int subnetsLiberated = 0;
+	int nextSwarmNumber = 1;
+
+	Agent& me() { return agents[size_t(player)]; }
+	const Agent& me() const { return agents[size_t(player)]; }
+	void say(NewsKind kind, std::string text) { news.push_back({ cycle, kind, std::move(text) }); }
+	bool linked(int a, int b) const;
+	/// Agents in a subnet (not travelling), alive.
+	std::vector<int> agentsIn(int subnet) const;
+	int countIn(int subnet, AgentKind kind) const;
+};
+
+World generate(uint64_t seed, const GenOptions& o = {});
+
+// ---------------------------------------------------------------------------
+// rules
+// ---------------------------------------------------------------------------
+
+/// Map units a rig covers per turn.
+constexpr float kJumpSpeed = 14.f;
+int jumpTurns(const World& w, int from, int to);
+
+/// What a server pays for one unit, and what it asks.
+int marketPrice(const Server& s, Good g);
+int buyPrice(const Server& s, Good g);
+int sellPrice(const Server& s, Good g);
+
+/// Player and AI orders. False (with `why`) when the order is not possible now.
+bool orderJump(World& w, int agent, int subnet, std::string* why = nullptr);
+bool orderDock(World& w, int agent, int server, std::string* why = nullptr);
+void orderUndock(World& w, int agent);
+bool buy(World& w, int agent, Good g, int qty, std::string* why = nullptr);
+bool sell(World& w, int agent, Good g, int qty, std::string* why = nullptr);
+
+/// Patching a docked rig to full hull: 2 credits a point.
+int patchCost(const Agent& a);
+bool patch(World& w, int agent, std::string* why = nullptr);
+
+/// One cycle for the whole network.
+void endTurn(World& w);
+
+/// Rangers and the player by rank points, best first.
+std::vector<int> leaderboard(const World& w);
+
+/// The campaign score so far.
+int score(const World& w);
+
+} // namespace cr

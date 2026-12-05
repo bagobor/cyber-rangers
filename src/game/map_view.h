@@ -1,0 +1,71 @@
+#pragma once
+
+// The network map in 3D: subnets as platforms on the grid, servers on them,
+// rigs orbiting or flying along the jump links. Turns into an fx::RenderList
+// and a list of lines for fxforge's renderer, and maps the mouse back to
+// subnets.
+
+#include "game/meshes.h"
+#include "sim/world.h"
+
+#include <editor/draw2d.h>
+#include <core/player.h>
+#include <render/camera.h>
+#include <render/renderer3d.h>
+
+#include <map>
+#include <vector>
+
+namespace cr {
+
+glm::vec4 factionColor(Faction f);
+
+class MapView {
+public:
+	explicit MapView(const Meshes& meshes) : m_meshes(meshes) {}
+
+	fx::OrbitCamera camera;
+
+	/// Frames the whole network inside `free` (window units) of the view `vp`.
+	void frame(const World& w, const fx::Box& vp, const fx::Box& free);
+	/// Call before endTurn: remembers where everything is, to animate from.
+	void beforeTurn(const World& w);
+	/// Seconds the move animation after a turn takes.
+	static constexpr float kTurnAnim = 0.9f;
+	bool animating() const { return m_anim < 1.f; }
+	/// Skips the move animation (headless runs that step many turns).
+	void finishAnimation() { m_anim = 1.f; }
+	void update(float dt);
+
+	void build(const World& w, int selected, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
+
+	glm::vec3 subnetPos(const World& w, int subnet) const;
+	glm::vec3 agentPos(const World& w, int agent) const;	///< animated
+
+	/// World to window units inside `vp`; false when behind the camera.
+	bool project(glm::vec3 p, const fx::Box& vp, glm::vec2& out) const;
+	/// The subnet under a point in window units, or -1.
+	int pick(const World& w, glm::vec2 mouse, const fx::Box& vp) const;
+
+	float time() const { return m_time; }
+
+private:
+	glm::vec3 restingPos(const World& w, int agent) const;
+	glm::vec3 serverPos(const World& w, int server) const;
+	void put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
+		glm::vec4 bodyTint = glm::vec4(1.f)) const;
+
+	/// Stable ids per object: the vsd backend keeps one scene object per id.
+	static uint32_t subnetId(int i) { return 1000u + uint32_t(i); }
+	static uint32_t serverId(int i) { return 100000u + uint32_t(i); }
+	static uint32_t agentId(int i) { return 200000u + uint32_t(i); }
+	static constexpr uint32_t kRingId = 300000u;
+	static constexpr uint32_t kGroundId = 300001u;
+
+	const Meshes& m_meshes;
+	std::map<int, glm::vec3> m_from;	///< agent -> where it was before the turn
+	float m_anim = 1.f;
+	float m_time = 0.f;
+};
+
+} // namespace cr

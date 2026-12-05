@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<!-- Cyber Rangers: one full-window panel the game paints (fx.draw("Hud")) over the 3D map. -->
+<root>
+	<Children>
+		<Panel name="Hud" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 100 100</Area>
+			</Properties>
+			<Events>
+				<On_Draw>fx.draw("Hud")</On_Draw>
+			</Events>
+		</Panel>
+	</Children>
+</root>

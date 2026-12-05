@@ -1,0 +1,65 @@
+#pragma once
+
+// The HUD over the map: top bar, the selected subnet, the market while
+// docked, the Ranger leaderboard, the NetFeed and the End turn button.
+// Immediate mode: draw() lays out, paints and acts on the mouse in one go,
+// inside gamegui's On_Draw of the full-window Hud panel.
+
+#include "game/map_view.h"
+#include "sim/world.h"
+
+#include <editor/draw2d.h>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace cr {
+
+struct UiInput {
+	glm::vec2 mouse{ -1.f };
+	bool down = false;		///< left button held
+	bool pressed = false;	///< went down this frame
+	bool released = false;	///< went up this frame
+	glm::vec2 pressAt{ -1.f };
+};
+
+class Hud {
+public:
+	Hud(World& world, MapView& map) : m_w(world), m_map(map) {}
+
+	std::function<void()> onEndTurn;
+	std::function<void(int subnet)> onJump;
+
+	int selected = -1;
+	bool busy = false;	///< a turn is animating: no orders
+
+	void draw(fx::Painter& p, const fx::Box& area, const UiInput& in);
+	/// Whether a point is over a panel drawn last frame (the map ignores it).
+	bool overPanel(glm::vec2 p) const;
+	/// The part of the window the panels leave for the map.
+	static fx::Box mapArea(const fx::Box& area);
+	void toast(const std::string& msg, bool error = false);
+	void tick(float dt) { m_toastTime = std::max(0.f, m_toastTime - dt); }
+
+private:
+	bool button(fx::Painter& p, const fx::Box& b, const std::string& label, bool enabled = true, bool accent = false);
+	void panel(fx::Painter& p, const fx::Box& b, const char* title = nullptr);
+	void topBar(fx::Painter& p, const fx::Box& area);
+	void labels(fx::Painter& p, const fx::Box& area);
+	void subnetPanel(fx::Painter& p, const fx::Box& b);
+	void marketPanel(fx::Painter& p, const fx::Box& b);
+	void leaderPanel(fx::Painter& p, const fx::Box& b);
+	void feedPanel(fx::Painter& p, const fx::Box& b);
+	void turnPanel(fx::Painter& p, const fx::Box& b);
+
+	World& m_w;
+	MapView& m_map;
+	const UiInput* m_in = nullptr;
+	std::vector<fx::Box> m_panels, m_lastPanels;
+	std::string m_toast;
+	bool m_toastError = false;
+	float m_toastTime = 0.f;
+};
+
+} // namespace cr

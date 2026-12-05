@@ -1,0 +1,36 @@
+#pragma once
+
+// Stand-in meshes built in code: low-poly, flat-shaded shapes for the map
+// until Blender models replace them. Every object has a body (lit by
+// vsd-render) and a trim (emissive, drawn as neon by fxforge's Renderer3D).
+// A .glb in data/models with the same name as a shape wins over the
+// stand-in (see Meshes::load).
+
+#include <core/assets.h>
+#include <core/model.h>
+
+#include <memory>
+#include <string>
+
+namespace cr {
+
+struct Shape {
+	std::shared_ptr<const fx::Model> body;
+	std::shared_ptr<const fx::Model> trim;	///< may be null
+};
+
+struct Meshes {
+	Shape platform;		///< a subnet's hex platform
+	Shape deep;			///< the Deep Subnet's maw
+	Shape hub, rangerNode, rnd, exchange, clinic, darknet;
+	Shape rig;			///< player and Ranger rigs, nose along +X
+	Shape pirate;
+	Shape swarm;
+	Shape ring;			///< selection ring (trim only)
+	Shape ground;		///< the dark floor under the map
+
+	/// Builds the stand-ins, then loads data/models/<name>.glb where one exists.
+	void load(fx::AssetCache& assets, const std::string& modelDir);
+};
+
+} // namespace cr

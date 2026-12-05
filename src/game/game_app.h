@@ -1,0 +1,84 @@
+#pragma once
+
+// The game's window: GLFW, fxforge's Vulkan context and viewport renderer,
+// gamegui through fxforge's GuiHost, and the frame loop. Timed runs
+// (--frames, --input, --headless) step a fixed clock and ignore the real
+// mouse and keyboard, so a script or an agent can play and take pictures.
+
+#include "game/effects.h"
+#include "game/hud.h"
+#include "game/map_view.h"
+#include "game/meshes.h"
+#include "sim/world.h"
+
+#include <core/assets.h>
+#include <core/player.h>
+#include <editor/gui_host.h>
+#include <render/viewport_renderer.h>
+#include <render/vk_context.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+struct GLFWwindow;
+
+namespace cr {
+
+struct GameOptions {
+	uint64_t seed = 1;
+	int turns = 0;				///< end this many turns before the first frame
+	int width = 1440, height = 900;
+	bool headless = false;
+	float scale = 1.f;			///< headless pixels per window unit
+	int frames = 0;				///< quit after N frames (0 = run until closed)
+	std::string screenshot;		///< save the last frame
+	std::vector<std::string> input;	///< scripted steps, one a frame
+	bool validation = false;
+	std::string renderer;		///< "vsd" (default) or "classic"
+};
+
+class GameApp {
+public:
+	GameApp();
+	~GameApp();
+	int run(const GameOptions& o);
+
+private:
+	bool init(const GameOptions& o, std::string& error);
+	void shutdown();
+	void frame(float dt, bool capture);
+	void layout();
+	void frameMap();
+	void draw(const std::string& panel, const fx::Box& area);
+	void endTurnAnimated();
+	void jump(int subnet);
+	bool inputStep(const std::string& step, int& wait, std::string& shot);
+
+	void onCursor(double x, double y);
+	void onButton(int button, bool down);
+	void onScroll(double dy);
+	void onKey(int key, bool down);
+
+	GLFWwindow* m_window = nullptr;
+	fx::vk::Context m_ctx;
+	std::unique_ptr<fx::ViewportRenderer> m_renderer;
+	fx::GuiHost m_gui;
+	fx::AssetCache m_assets;
+	int m_width = 0, m_height = 0;
+	float m_pixelScale = 1.f;
+	bool m_liveInput = true;
+
+	World m_world;
+	Meshes m_meshes;
+	MapView m_map{ m_meshes };
+	Hud m_hud{ m_world, m_map };
+	Effects m_effects;
+	UiInput m_ui;
+	bool m_panning = false;
+	glm::vec2 m_panFrom{ 0.f };
+	fx::RenderList m_list;
+	std::vector<fx::LineVertex> m_lines;
+};
+
+} // namespace cr

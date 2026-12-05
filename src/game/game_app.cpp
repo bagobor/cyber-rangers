@@ -1,0 +1,409 @@
+#include "game/game_app.h"
+
+#include <core/video.h>
+
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <iostream>
+#include <sstream>
+
+namespace cr {
+
+namespace {
+
+GameApp* appOf(GLFWwindow* w) { return static_cast<GameApp*>(glfwGetWindowUserPointer(w)); }
+
+int keyByName(const std::string& n)
+{
+	if (n == "space") return GLFW_KEY_SPACE;
+	if (n == "escape" || n == "esc") return GLFW_KEY_ESCAPE;
+	if (n == "enter" || n == "return") return GLFW_KEY_ENTER;
+	if (n == "left") return GLFW_KEY_LEFT;
+	if (n == "right") return GLFW_KEY_RIGHT;
+	if (n == "up") return GLFW_KEY_UP;
+	if (n == "down") return GLFW_KEY_DOWN;
+	if (n.size() == 1 && n[0] >= 'a' && n[0] <= 'z') return GLFW_KEY_A + (n[0] - 'a');
+	if (n.size() == 1 && n[0] >= '0' && n[0] <= '9') return GLFW_KEY_0 + (n[0] - '0');
+	return -1;
+}
+
+} // namespace
+
+GameApp::GameApp() = default;
+GameApp::~GameApp() = default;
+
+bool GameApp::init(const GameOptions& o, std::string& error)
+{
+	glfwInitVulkanLoader(vkGetInstanceProcAddr);
+	if (o.headless) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
+	if (!glfwInit()) {
+		error = "GLFW could not start";
+		return false;
+	}
+	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+	m_liveInput = o.frames <= 0;
+	if (!m_liveInput) {
+		glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
+		glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
+	}
+	m_window = glfwCreateWindow(o.width, o.height, "Cyber Rangers", nullptr, nullptr);
+	if (!m_window) {
+		error = "could not open a window";
+		return false;
+	}
+	glfwSetWindowUserPointer(m_window, this);
+	glfwSetCursorPosCallback(m_window, [](GLFWwindow* w, double x, double y) {
+		if (appOf(w)->m_liveInput) appOf(w)->onCursor(x, y);
+	});
+	glfwSetMouseButtonCallback(m_window, [](GLFWwindow* w, int b, int a, int) {
+		if (appOf(w)->m_liveInput) appOf(w)->onButton(b, a == GLFW_PRESS);
+	});
+	glfwSetScrollCallback(m_window, [](GLFWwindow* w, double, double dy) {
+		if (appOf(w)->m_liveInput) appOf(w)->onScroll(dy);
+	});
+	glfwSetKeyCallback(m_window, [](GLFWwindow* w, int k, int, int a, int) {
+		if (appOf(w)->m_liveInput && a != GLFW_REPEAT) appOf(w)->onKey(k, a == GLFW_PRESS);
+	});
+
+	const float scale = std::clamp(o.scale, 0.25f, 4.f);
+	if (o.headless) {
+		if (!m_ctx.initOffscreen(uint32_t(std::lround(float(o.width) * scale)), uint32_t(std::lround(float(o.height) * scale)),
+				o.validation, error))
+			return false;
+	} else if (!m_ctx.init(m_window, o.frames == 0, o.validation, error)) {
+		return false;
+	}
+	m_renderer = fx::createViewportRenderer(o.renderer, error);
+	if (!m_renderer) return false;
+	if (!m_renderer->init(m_ctx, error)) {
+		if (std::string(m_renderer->name()) == "classic") return false;
+		std::cerr << "cyber_rangers: " << m_renderer->name() << " renderer unavailable (" << error << "), using classic\n";
+		m_renderer->shutdown();
+		error.clear();
+		m_renderer = fx::createViewportRenderer("classic", error);
+		if (!m_renderer || !m_renderer->init(m_ctx, error)) return false;
+	}
+
+	glfwGetWindowSize(m_window, &m_width, &m_height);
+	int fbw = 0, fbh = 0;
+	glfwGetFramebufferSize(m_window, &fbw, &fbh);
+	m_pixelScale = m_width > 0 ? float(fbw) / float(m_width) : 1.f;
+	if (o.headless) m_pixelScale = m_width > 0 ? float(m_ctx.extent().width) / float(m_width) : 1.f;
+
+	if (!m_gui.init(m_ctx, { CR_DATA_DIR, FXFORGE_DATA_DIR, GAMEGUI_DATA_DIR }, m_width, m_height, m_pixelScale, error))
+		return false;
+	m_gui.showCursor(!m_liveInput);
+	m_gui.setDrawHandler([this](const std::string& panel, const fx::Box& area) { draw(panel, area); });
+	if (!m_gui.loadLayout("gui/layout.xml") || !m_gui.find("Hud")) {
+		error = "gui/layout.xml did not load";
+		return false;
+	}
+	layout();
+
+	m_meshes.load(m_assets, std::string(CR_DATA_DIR) + "/models");
+	if (!m_effects.load(std::string(CR_DATA_DIR) + "/effects", m_assets, error)) return false;
+
+	// the campaign
+	m_world = generate(o.seed);
+	for (int t = 0; t < o.turns; ++t) endTurn(m_world);
+	frameMap();
+	m_hud.onEndTurn = [this] { endTurnAnimated(); };
+	m_hud.onJump = [this](int s) { jump(s); };
+	return true;
+}
+
+void GameApp::shutdown()
+{
+	m_ctx.waitIdle();
+	m_gui.shutdown();
+	if (m_renderer) m_renderer->shutdown();
+	m_renderer.reset();
+	m_ctx.shutdown();
+	if (m_window) glfwDestroyWindow(m_window);
+	m_window = nullptr;
+	glfwTerminate();
+}
+
+void GameApp::frameMap()
+{
+	const fx::Box vp{ 0.f, 0.f, float(m_width), float(m_height) };
+	m_map.frame(m_world, vp, m_hud.mapArea(vp));
+}
+
+void GameApp::layout() { m_gui.setArea("Hud", { 0.f, 0.f, float(m_width), float(m_height) }); }
+
+void GameApp::draw(const std::string& panel, const fx::Box& area)
+{
+	if (panel != "Hud") return;
+	fx::Painter p = m_gui.painter(area);
+	m_hud.draw(p, area, m_ui);
+}
+
+void GameApp::endTurnAnimated()
+{
+	if (m_map.animating()) return;
+	m_map.beforeTurn(m_world);
+	endTurn(m_world);
+	// bursts where things happened, as the rigs get there
+	for (const SimEvent& e : m_world.events) {
+		const glm::vec3 at = m_map.subnetPos(m_world, e.subnet);
+		const float delay = MapView::kTurnAnim * 0.75f + 0.1f * float(m_effects.active() % 4);
+		switch (e.type) {
+		case SimEvent::Type::SwarmDeleted: m_effects.spawn("purge_burst", at + glm::vec3(0.f, 0.2f, 0.f), delay); break;
+		case SimEvent::Type::RigCrashed: m_effects.spawn("rig_crash", at + glm::vec3(0.f, 0.15f, 0.f), delay); break;
+		case SimEvent::Type::Liberated: m_effects.spawn("liberation", at, delay); break;
+		case SimEvent::Type::Quarantined: m_effects.spawn("purge_burst", at, delay); break;
+		}
+	}
+	const Agent& me = m_world.me();
+	if (!me.travelling() && m_hud.selected == -1) m_hud.selected = me.subnet;
+}
+
+void GameApp::jump(int subnet)
+{
+	std::string why;
+	if (orderJump(m_world, m_world.player, subnet, &why))
+		m_hud.toast("Jump plotted to " + m_world.subnets[size_t(subnet)].name + ". End the turn to fly.");
+	else
+		m_hud.toast(why, true);
+}
+
+// ---------------------------------------------------------------------------
+// input
+// ---------------------------------------------------------------------------
+
+void GameApp::onCursor(double x, double y)
+{
+	const glm::vec2 p{ float(x), float(y) };
+	if (m_panning) {
+		m_map.camera.pan(p.x - m_panFrom.x, p.y - m_panFrom.y, float(m_height));
+		m_panFrom = p;
+	}
+	m_ui.mouse = p;
+	m_gui.mouseMove(p.x, p.y);
+}
+
+void GameApp::onButton(int button, bool down)
+{
+	if (button == 0) {
+		m_ui.down = down;
+		if (down) {
+			m_ui.pressed = true;
+			m_ui.pressAt = m_ui.mouse;
+			if (!m_hud.overPanel(m_ui.mouse)) {
+				const int s = m_map.pick(m_world, m_ui.mouse, { 0.f, 0.f, float(m_width), float(m_height) });
+				if (s >= 0) m_hud.selected = s;
+			}
+		} else {
+			m_ui.released = true;
+		}
+	} else if (button == 1 && down && !m_hud.overPanel(m_ui.mouse)) {
+		// right click: jump to a linked subnet
+		const int s = m_map.pick(m_world, m_ui.mouse, { 0.f, 0.f, float(m_width), float(m_height) });
+		if (s >= 0) {
+			m_hud.selected = s;
+			if (!m_map.animating()) jump(s);
+		}
+	} else if (button == 2) {
+		m_panning = down;
+		m_panFrom = m_ui.mouse;
+	}
+	m_gui.mouseButton(button, down);
+}
+
+void GameApp::onScroll(double dy)
+{
+	if (!m_hud.overPanel(m_ui.mouse)) m_map.camera.zoom(float(dy));
+}
+
+void GameApp::onKey(int key, bool down)
+{
+	if (!down) return;
+	const float step = m_map.camera.distance * 0.04f;
+	switch (key) {
+	case GLFW_KEY_SPACE:
+	case GLFW_KEY_ENTER: endTurnAnimated(); break;
+	case GLFW_KEY_ESCAPE: m_hud.selected = -1; break;
+	case GLFW_KEY_F: frameMap(); break;
+	case GLFW_KEY_A:
+	case GLFW_KEY_LEFT: m_map.camera.target.x -= step; break;
+	case GLFW_KEY_D:
+	case GLFW_KEY_RIGHT: m_map.camera.target.x += step; break;
+	case GLFW_KEY_W:
+	case GLFW_KEY_UP: m_map.camera.target.z -= step; break;
+	case GLFW_KEY_S:
+	case GLFW_KEY_DOWN: m_map.camera.target.z += step; break;
+	default: break;
+	}
+}
+
+bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
+{
+	std::istringstream in(step);
+	std::string op;
+	in >> op;
+	if (op == "move") {
+		float x = 0, y = 0;
+		if (!(in >> x >> y)) return false;
+		onCursor(x, y);
+	} else if (op == "down" || op == "up") {
+		int b = 0;
+		in >> b;
+		onButton(b, op == "down");
+	} else if (op == "scroll") {
+		double d = 0;
+		if (!(in >> d)) return false;
+		onScroll(d);
+	} else if (op == "key") {
+		std::string name;
+		if (!(in >> name)) return false;
+		const int k = keyByName(name);
+		if (k < 0) return false;
+		onKey(k, true);
+		onKey(k, false);
+	} else if (op == "wait") {
+		if (!(in >> wait)) return false;
+	} else if (op == "shot") {
+		if (!(in >> shot)) return false;
+	} else if (op == "jump") {	// jump N: order a jump to subnet N
+		int s = -1;
+		if (!(in >> s)) return false;
+		jump(s);
+	} else if (op == "effect") {	// effect NAME SUBNET: play an effect there now
+		std::string name;
+		int s = -1;
+		if (!(in >> name >> s) || s < 0 || s >= int(m_world.subnets.size())) return false;
+		m_effects.spawn(name, m_map.subnetPos(m_world, s) + glm::vec3(0.f, 0.2f, 0.f));
+	} else if (op == "select") {
+		if (!(in >> m_hud.selected)) return false;
+	} else {
+		return false;
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// the loop
+// ---------------------------------------------------------------------------
+
+int GameApp::run(const GameOptions& o)
+{
+	std::string error;
+	if (!init(o, error)) {
+		std::cerr << "cyber_rangers: " << error << "\n";
+		shutdown();
+		return 1;
+	}
+
+	// a click spans frames (move, press, release), as real input does;
+	// gamegui hit-tests right only after a few updates
+	std::vector<std::string> input;
+	if (!o.input.empty()) input.push_back("wait 3");
+	for (const std::string& step : o.input) {
+		std::istringstream in(step);
+		std::string op, x, y, b = "0";
+		in >> op;
+		if (op == "click" && (in >> x >> y)) {
+			in >> b;
+			input.push_back("move " + x + " " + y);
+			input.push_back("down " + b);
+			input.push_back("up " + b);
+		} else {
+			input.push_back(step);
+		}
+	}
+	size_t inputPos = 0;
+	int inputWait = 0;
+
+	double last = glfwGetTime();
+	int frameNo = 0, exitCode = 0;
+	while (!glfwWindowShouldClose(m_window)) {
+		glfwPollEvents();
+		const double now = glfwGetTime();
+		float dt = std::min(float(now - last), 0.1f);
+		last = now;
+		if (o.frames > 0) dt = 1.f / 60.f;
+
+		std::string stepShot;
+		if (inputWait > 0) {
+			--inputWait;
+		} else if (inputPos < input.size()) {
+			if (!inputStep(input[inputPos], inputWait, stepShot)) {
+				std::cerr << "cyber_rangers: bad input step: " << input[inputPos] << "\n";
+				exitCode = 2;
+				break;
+			}
+			++inputPos;
+		}
+		const bool inputDone = inputPos >= input.size() && inputWait == 0;
+		const bool lastFrame = o.frames > 0 && frameNo + 1 >= o.frames && inputDone;
+		frame(dt, (lastFrame && !o.screenshot.empty()) || !stepShot.empty());
+		++frameNo;
+
+		auto save = [&](const std::string& file) {
+			std::vector<uint8_t> rgba;
+			uint32_t w = 0, h = 0;
+			if (m_ctx.readPixels(rgba, w, h) && fx::writePng(file, rgba, w, h)) {
+				std::printf("screenshot %s (%ux%u)\n", file.c_str(), w, h);
+				return true;
+			}
+			std::cerr << "cyber_rangers: could not write " << file << "\n";
+			return false;
+		};
+		if (!stepShot.empty()) save(stepShot);
+		if (lastFrame) {
+			if (!o.screenshot.empty() && !save(o.screenshot)) exitCode = 1;
+			break;
+		}
+	}
+	shutdown();
+	return exitCode;
+}
+
+void GameApp::frame(float dt, bool capture)
+{
+	int w = 0, h = 0;
+	glfwGetWindowSize(m_window, &w, &h);
+	if ((w != m_width || h != m_height) && w > 0 && h > 0) {
+		m_width = w;
+		m_height = h;
+		m_gui.resize(w, h);
+		layout();
+	}
+
+	m_map.update(dt);
+	m_hud.tick(dt);
+	m_hud.busy = m_map.animating();
+	m_list.clear();
+	m_lines.clear();
+	m_map.build(m_world, m_hud.selected, m_list, m_lines);
+	m_effects.update(dt);
+	m_effects.collect(m_list);
+
+	if (!m_ctx.beginFrame()) return;
+	m_gui.beginFrame(m_ctx.cmd(), m_ctx.frameIndex(), m_ctx.extent());
+	fx::ViewportFrame vf;
+	vf.list = &m_list;
+	vf.assets = &m_assets;
+	vf.camera = &m_map.camera;
+	vf.lines = &m_lines;
+	vf.grid = false;	// our own floor: vsd's grid draws axis lines across the map
+	vf.background = glm::vec3(0.005f, 0.012f, 0.025f);
+	const VkExtent2D ext = m_ctx.extent();
+	vf.rect = VkRect2D{ { 0, 0 }, ext };
+	m_renderer->prepare(vf);
+	m_ctx.beginPass(glm::vec4(vf.background, 1.f));
+	m_gui.update(dt);
+	m_renderer->record(m_ctx.cmd());
+	m_gui.render();
+	m_gui.endFrame();
+	m_ctx.endFrame(capture);
+
+	m_ui.pressed = m_ui.released = false;
+}
+
+} // namespace cr

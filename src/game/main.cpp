@@ -1,0 +1,89 @@
+// cyber_rangers [options]: the game.
+//
+// Besides a window it runs timed and headless, for checks and pictures:
+//   cyber_rangers --headless --turns 30 --frames 60 --screenshot out.png
+//   cyber_rangers --headless --input "click 700 450; key space; wait 60; shot a.png"
+
+#include "game/game_app.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <string>
+
+namespace {
+
+void usage()
+{
+	std::cout <<
+		"usage: cyber_rangers [options]\n"
+		"\n"
+		"  --seed N             network seed (default 1)\n"
+		"  --turns N            play N turns of the AI before starting\n"
+		"  --width W --height H window size (default 1440x900)\n"
+		"  --renderer NAME      vsd (default) or classic\n"
+		"  --validation         Vulkan validation layers\n"
+		"\n"
+		"timed runs (fixed 60 fps clock, real mouse and keyboard ignored):\n"
+		"  --frames N           quit after N frames\n"
+		"  --screenshot F.png   save the last frame (implies --frames 30)\n"
+		"  --input \"STEPS\"      ';'-separated, one step a frame: move X Y | click X Y [B] |\n"
+		"                       down B | up B | scroll D | key NAME | wait N | shot F.png |\n"
+		"                       jump SUBNET | select SUBNET | effect NAME SUBNET\n"
+		"  --headless           no window: draw offscreen\n"
+		"  --scale F            headless pixels per window unit (default 1)\n"
+		"\n"
+		"in the game: click a subnet to select it, right-click a linked one to plot a\n"
+		"jump, Space ends the turn, WASD or arrows pan, wheel zooms, F frames the map\n";
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+	cr::GameOptions o;
+	for (int i = 1; i < argc; ++i) {
+		const std::string a = argv[i];
+		auto next = [&]() -> const char* {
+			if (i + 1 >= argc) {
+				std::cerr << "cyber_rangers: " << a << " needs a value\n";
+				std::exit(2);
+			}
+			return argv[++i];
+		};
+		if (a == "--seed") o.seed = std::strtoull(next(), nullptr, 10);
+		else if (a == "--turns") o.turns = std::atoi(next());
+		else if (a == "--width") o.width = std::atoi(next());
+		else if (a == "--height") o.height = std::atoi(next());
+		else if (a == "--renderer") o.renderer = next();
+		else if (a == "--validation") o.validation = true;
+		else if (a == "--frames") o.frames = std::atoi(next());
+		else if (a == "--screenshot") o.screenshot = next();
+		else if (a == "--headless") o.headless = true;
+		else if (a == "--scale") o.scale = float(std::atof(next()));
+		else if (a == "--input") {
+			std::string all = next(), step;
+			for (char c : all) {
+				if (c == ';') {
+					if (step.find_first_not_of(' ') != std::string::npos) o.input.push_back(step);
+					step.clear();
+				} else {
+					step += c;
+				}
+			}
+			if (step.find_first_not_of(' ') != std::string::npos) o.input.push_back(step);
+		} else if (a == "-h" || a == "--help") {
+			usage();
+			return 0;
+		} else {
+			std::cerr << "cyber_rangers: unknown option " << a << "\n";
+			usage();
+			return 2;
+		}
+	}
+	if (!o.screenshot.empty() && o.frames <= 0) o.frames = 30;
+	if (!o.input.empty() && o.frames <= 0) o.frames = 1;
+	if (o.headless && o.frames <= 0) o.frames = 30;
+	cr::GameApp app;
+	return app.run(o);
+}
