@@ -21,6 +21,8 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 - Rig fitting: six chassis, attack suites and core modules in three marks, Zero-Day Relics.
   Hub shops sell their faction's tech, darknet relays run a black market, and Cyber-Clinics
   purge the corruption Purgers leave, sell combat stims and recompile your OS.
+- Contracts: deliveries, smuggling runs and bounties on job boards that AI Rangers use too, and
+  console text quests: branching text adventures written as plain-text files in `data/quests`.
 - Effects from fxforge where shots land, swarms die, rigs crash and subnets come back.
 
 ![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
@@ -59,8 +61,8 @@ cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./
 | Wheel | Zoom |
 | F | Frame the whole network |
 
-Dock at a hub to open its market, shop and your rig; a darknet relay adds a black market and a
-clinic its services. The tabs at the top of the docked panel switch between them, and the wheel
+Dock at a hub to open its market, shop, job board and your rig; a darknet relay has a black
+market and its own jobs, and a clinic its services. The tabs at the top of the docked panel switch between them, and the wheel
 scrolls a long shop. Undocked in a subnet with Purgers (or black-hats looking for a score), the
 next turn starts a battle:
 
@@ -71,6 +73,14 @@ next turn starts a battle:
 | A | Autopilot: let the AI plot your round |
 | Space | Execute the round; when it is over, back to the network |
 | ON / OFF | Switch a mount off to spare it |
+
+A console job opens a console over the map:
+
+| Input | Action |
+|---|---|
+| Click a choice, or 1 to 9 | Take it |
+| Esc | Jack out (the job fails) |
+| Enter | Close the console when the run is over |
 
 Cross the red ring to break off, then jump out before the next turn. `--seed N` picks another
 network.
@@ -88,7 +98,8 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 ```
 
 `--help` lists the steps (`move`, `click`, `key`, `wait`, `shot`, `jump`, `select`, `effect`,
-`look`, for battles `battle`, `plot`, `target`, and for docking `tab`, `dock` and `credits`).
+`look`, for battles `battle`, `plot`, `target`, for docking `tab`, `dock` and `credits`, and for
+jobs `accept` and `choose`).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash
@@ -103,8 +114,19 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 
 ![The shop at Lumvex Hub, a Core-Architects hub](docs/shop.png)
 
+`accept N` takes job N on the board (a console job opens the console) and `choose N` takes
+choice N on the console:
+
+```bash
+./build/game/cyber_rangers --headless --input "tab jobs; wait 2; accept 3; choose 1; wait 3; shot console.png"
+```
+
+![The console of a text quest](docs/console.png)
+
 ## Assets
 
+- **Quests** live in `data/quests` as `.quest` text files; `src/sim/quest.h` describes the
+  format. The tests check every file.
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
   or with `fxtool set`.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the

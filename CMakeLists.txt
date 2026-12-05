@@ -36,7 +36,11 @@ add_library(crsim STATIC
 	src/sim/battle.h
 	src/sim/battle.cpp
 	src/sim/fitting.h
-	src/sim/fitting.cpp)
+	src/sim/fitting.cpp
+	src/sim/contracts.h
+	src/sim/contracts.cpp
+	src/sim/quest.h
+	src/sim/quest.cpp)
 target_include_directories(crsim PUBLIC src)
 target_link_libraries(crsim PUBLIC glm::glm)
 if(MSVC)
@@ -53,9 +57,10 @@ if(CR_BUILD_TESTS)
 		SOURCE_SUBDIR  none)
 	FetchContent_MakeAvailable(doctest)
 	enable_testing()
-	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp tests/fitting_test.cpp)
+	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp tests/fitting_test.cpp tests/contracts_test.cpp tests/quest_test.cpp)
 	target_include_directories(crsim_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
 	target_link_libraries(crsim_tests PRIVATE crsim)
+	target_compile_definitions(crsim_tests PRIVATE CR_QUEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/quests")
 	add_test(NAME crsim_tests COMMAND crsim_tests)
 endif()
 
@@ -80,7 +85,7 @@ if(CR_BUILD_GAME)
 		src/game/game_app.h src/game/game_app.cpp
 		src/game/meshes.h src/game/meshes.cpp
 		src/game/map_view.h src/game/map_view.cpp
-		src/game/hud.h src/game/hud.cpp
+		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_jobs.cpp
 		src/game/effects.h src/game/effects.cpp
 		src/game/battle_view.h src/game/battle_view.cpp
 		# fxforge's gamegui host and 2D painter

@@ -11,6 +11,7 @@
 #include "game/map_view.h"
 #include "game/meshes.h"
 #include "sim/battle.h"
+#include "sim/quest.h"
 #include "sim/world.h"
 
 #include <core/assets.h>
@@ -60,6 +61,8 @@ private:
 	void frameBattle();
 	void executeRound();
 	void leaveBattle();
+	void startQuestConsole(int contract);
+	void closeQuestConsole();
 	fx::Box view() const { return { 0.f, 0.f, float(m_width), float(m_height) }; }
 	bool inputStep(const std::string& step, int& wait, std::string& shot);
 
@@ -83,6 +86,8 @@ private:
 	Hud m_hud{ m_world, m_map };
 	Effects m_effects;
 	std::optional<Battle> m_battle;
+	std::vector<QuestDef> m_quests;		///< data/quests, loaded once
+	std::optional<QuestRun> m_quest;	///< the console, while a text quest runs
 	BattleView m_bview{ m_meshes };
 	UiInput m_ui;
 	bool m_panning = false;

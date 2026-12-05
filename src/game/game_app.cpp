@@ -1,5 +1,7 @@
 #include "game/game_app.h"
 
+#include "sim/contracts.h"
+
 #include <core/video.h>
 
 #define GLFW_INCLUDE_NONE
@@ -108,12 +110,22 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	if (!m_effects.load(std::string(CR_DATA_DIR) + "/effects", m_assets, error)) return false;
 
 	// the campaign
+	std::vector<std::string> questErrors;
+	m_quests = loadQuests(std::string(CR_DATA_DIR) + "/quests", &questErrors);
+	for (const std::string& e : questErrors) std::cerr << "cyber_rangers: quest " << e << "\n";
 	m_world = generate(o.seed);
+	{
+		std::vector<QuestOffer> offers;
+		for (const QuestDef& q : m_quests) offers.push_back(q.offer());
+		setQuestCatalogue(m_world, std::move(offers));
+	}
 	for (int t = 0; t < o.turns; ++t) endTurn(m_world);
 	frameMap();
 	m_hud.onEndTurn = [this] { endTurnAnimated(); };
 	m_hud.onJump = [this](int s) { jump(s); };
 	m_hud.onExecute = [this] { executeRound(); };
+	m_hud.onStartQuest = [this](int contract) { startQuestConsole(contract); };
+	m_hud.onCloseQuest = [this] { closeQuestConsole(); };
 	m_hud.onAutopilot = [this] {
 		if (m_battle && !m_battle->over() && !m_bview.animating()) aiPlot(*m_battle, m_battle->player);
 	};
@@ -149,7 +161,7 @@ void GameApp::draw(const std::string& panel, const fx::Box& area)
 
 void GameApp::endTurnAnimated()
 {
-	if (m_map.animating() || m_battle || m_world.pendingBattle >= 0) return;
+	if (m_map.animating() || m_battle || m_quest || m_world.pendingBattle >= 0) return;
 	m_map.beforeTurn(m_world);
 	endTurn(m_world);
 	// bursts where things happened, as the rigs get there
@@ -305,9 +317,49 @@ void GameApp::onScroll(double dy)
 	else m_map.camera.zoom(float(dy));
 }
 
+void GameApp::startQuestConsole(int contract)
+{
+	const int index = findContract(m_world, contract);
+	if (index < 0 || m_quest) return;
+	const std::string& id = m_world.contracts[size_t(index)].quest;
+	const auto def = std::find_if(m_quests.begin(), m_quests.end(), [&](const QuestDef& q) { return q.id == id; });
+	if (def == m_quests.end()) {
+		m_hud.toast("That console job is missing its quest file", true);
+		return;
+	}
+	QuestRun run;
+	std::string why;
+	if (!startQuest(m_world, *def, contract, run, &why)) {
+		m_hud.toast(why, true);
+		return;
+	}
+	m_quest = std::move(run);
+	m_hud.quest = &*m_quest;
+}
+
+void GameApp::closeQuestConsole()
+{
+	if (!m_quest) return;
+	finishQuest(m_world, *m_quest);
+	m_quest.reset();
+	m_hud.quest = nullptr;
+}
+
 void GameApp::onKey(int key, bool down)
 {
 	if (!down) return;
+	if (m_quest) {
+		if (m_quest->over()) {
+			if (key == GLFW_KEY_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) closeQuestConsole();
+		} else if (key == GLFW_KEY_ESCAPE) {
+			jackOut(*m_quest);
+		} else if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) {
+			const std::vector<int> open = questChoices(*m_quest);
+			const int k = key - GLFW_KEY_1;
+			if (k < int(open.size())) chooseQuest(*m_quest, open[size_t(k)]);
+		}
+		return;
+	}
 	if (m_battle) {
 		switch (key) {
 		case GLFW_KEY_SPACE:
@@ -404,7 +456,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int u = -1;
 		if (!m_battle || !(in >> u)) return false;
 		if (!plotTarget(*m_battle, m_battle->player, u)) return false;
-	} else if (op == "tab") {	// tab NAME: market, shop, rig or clinic while docked
+	} else if (op == "tab") {	// tab NAME: market, shop, jobs, rig or clinic while docked
 		std::string name;
 		if (!(in >> name) || !m_hud.openTab(name)) return false;
 	} else if (op == "dock") {	// dock SERVER: (debug) put the rig at a server, docked
@@ -416,6 +468,20 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		std::string why;
 		if (!orderDock(m_world, m_world.player, sv, &why)) return false;
 		m_hud.selected = me.subnet;
+	} else if (op == "accept") {	// accept N: take offer N (from 1) on the docked server's board; a quest opens the console
+		int n = 0;
+		if (!(in >> n) || m_world.me().docked < 0) return false;
+		const std::vector<int> offers = offersAt(m_world, m_world.me().docked);
+		if (n < 1 || n > int(offers.size())) return false;
+		const Contract& c = m_world.contracts[size_t(offers[size_t(n - 1)])];
+		if (c.kind == ContractKind::Quest) startQuestConsole(c.id);
+		else if (!acceptContract(m_world, m_world.player, c.id)) return false;
+	} else if (op == "choose") {	// choose N: take choice N (from 1) on the console
+		int n = 0;
+		if (!m_quest || !(in >> n)) return false;
+		const std::vector<int> open = questChoices(*m_quest);
+		if (n < 1 || n > int(open.size())) return false;
+		chooseQuest(*m_quest, open[size_t(n - 1)]);
 	} else if (op == "credits") {	// credits N: (debug) set the player's credits
 		if (!(in >> m_world.me().credits)) return false;
 	} else if (op == "select") {

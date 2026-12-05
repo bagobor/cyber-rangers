@@ -130,7 +130,54 @@ fitting, and battles read their bonuses from `rigBonus()`.
 The screens are tabs in the docked panel of `src/game/hud.cpp`: MARKET, SHOP (BLACK MARKET at a
 relay), CLINIC and YOUR RIG, which lists the fitting with wear, SELL buttons and the patch.
 
+## Milestone 4: contracts and console text quests
+
+Hubs and darknet relays post jobs on a board (`src/sim/contracts.h`). The player and AI Rangers
+take them off the same boards, and the boards repost every 15 cycles with the shops.
+
+- **Delivery** (hubs): carry 4 to 12 sealed units to a server 2 to 8 cycles away. The packages
+  take hold space and cannot be sold. Docking at the target pays 120 credits, plus 100 a cycle of
+  travel and 12 a unit. The deadline gives twice the travel time and 5 cycles more.
+- **Smuggling** (darknet relays): the same with contraband to a hub, for twice the pay and 200
+  more. Each turn the smuggler ends in a subnet Coalition security guards, outside a relay,
+  security may scan the hold: 12% per daemon, at most 40%. A scan seizes the packages and fines
+  half the reward.
+- **Bounty** (hubs): delete 2 to 4 swarms anywhere for 300 credits each, or 1 or 2 in a named
+  subnet nearby for 500 each, on top of the usual 150 a kill.
+- **Console quests**: a text quest the server's admin (or the relay's broker) hands out.
+- **Rules.** Three contracts at a time. A missed deadline or a crash that wipes the hold fails
+  a contract, and dropping one does the same. AI Rangers take bounties when they hunt and
+  deliveries to a linked subnet when they trade, so a job you leave may be gone when you come
+  back.
+
+**Console text quests** (`src/sim/quest.h`) are plain-text `.quest` files in `data/quests`: a
+header (title, where it is posted, reward, penalty, counters, rules) and nodes of text with
+numbered choices. A choice may need a condition (`[trust >= 2]`), change counters
+(`| trust+1 minutes-1`) and lead to one node or roll between two (`-> vault 40% alarm`). Rules
+such as `rule suspicion >= 4 -> busted` end a run when a counter crosses a line. A counter
+named `pay` adds to the reward. `checkQuest()` finds broken links, unknown counters, dead ends
+and unreachable nodes, and the tests run it on every file and play each quest 400 times at
+random to check that it ends and can be won and lost. Each quest runs once a campaign, won or
+lost.
+
+The first four, one in each of the GDD's styles:
+
+| Quest | Where | Style | Random play wins |
+|---|---|---|---|
+| The Auditor Who Wasn't | hub | a social-engineering con on a help-desk AI | 19% |
+| Cell 404 | darknet | a prison break from a corporate sandbox | 57% |
+| Number Go Up | hub | a crypto pump on a test exchange, profit paid out | 9% |
+| Cancel My Eyes | darknet | a parody: cancel an implant subscription that shows ads | 52% |
+
+A careful reader wins the con, the prison break and the cancellation every time; the pump stays
+a gamble. Contracts and quests count toward the leaderboard (15 and
+30 points) and the score (50 and 300).
+
+The screens: a JOBS tab in the docked panel lists the board and your contracts; the subnet
+panel lists what you hold with travel time and deadline; a cyan diamond marks each contract's
+subnet on the map. RUN opens the console over the map: click a choice or press its number,
+Esc jacks out (a loss), Enter closes it when the run is over.
+
 ## Later milestones
-4. Contracts and console text quests.
 5. Zero-Day Rifts: the real-time arcade mode.
 6. R&D, the handshake protocol, Warden Prime, the endings and the final score.

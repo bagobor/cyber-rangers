@@ -1,0 +1,264 @@
+#include "sim/contracts.h"
+#include "sim/internal.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+
+using namespace cr;
+
+namespace {
+
+void dockAt(World& w, int server)
+{
+	Agent& me = w.me();
+	me.subnet = w.servers[size_t(server)].subnet;
+	me.destination = -1;
+	me.docked = server;
+}
+
+/// The first offer of a kind anywhere, or -1 (an index into World::contracts).
+int firstOffer(const World& w, ContractKind kind)
+{
+	for (int i = 0; i < int(w.contracts.size()); ++i)
+		if (w.contracts[size_t(i)].kind == kind && w.contracts[size_t(i)].holder < 0) return i;
+	return -1;
+}
+
+/// Takes the first offer of a kind for the player, docking where it is posted. Returns its id.
+int take(World& w, ContractKind kind)
+{
+	const int index = firstOffer(w, kind);
+	REQUIRE(index >= 0);
+	const Contract c = w.contracts[size_t(index)];
+	dockAt(w, c.issuer);
+	std::string why;
+	REQUIRE_MESSAGE(acceptContract(w, w.player, c.id, &why), why);
+	return c.id;
+}
+
+} // namespace
+
+TEST_CASE("boards: hubs post deliveries and bounties, darknet relays smuggling runs")
+{
+	const World w = generate(1);
+	int deliveries = 0, smuggles = 0, bounties = 0;
+	for (const Contract& c : w.contracts) {
+		CHECK(c.holder < 0);
+		CHECK(c.reward > 0);
+		CHECK(c.deadline > w.cycle);
+		const Server& issuer = w.servers[size_t(c.issuer)];
+		switch (c.kind) {
+		case ContractKind::Delivery:
+			++deliveries;
+			CHECK(issuer.kind == ServerKind::Hub);
+			CHECK(w.servers[size_t(c.target)].subnet != issuer.subnet);
+			CHECK(travelCycles(w, issuer.subnet, w.servers[size_t(c.target)].subnet) >= 2);
+			break;
+		case ContractKind::Smuggle:
+			++smuggles;
+			CHECK(issuer.kind == ServerKind::Darknet);
+			CHECK(w.servers[size_t(c.target)].kind == ServerKind::Hub);
+			break;
+		case ContractKind::Bounty:
+			++bounties;
+			CHECK(c.amount > 0);
+			break;
+		case ContractKind::Quest: FAIL("no quests without a catalogue"); break;
+		}
+	}
+	CHECK(deliveries >= 10);
+	CHECK(smuggles >= 1);
+	CHECK(bounties >= 3);
+	// the same seed posts the same boards
+	const World again = generate(1);
+	REQUIRE(again.contracts.size() == w.contracts.size());
+	for (size_t i = 0; i < w.contracts.size(); ++i) CHECK(again.contracts[i].reward == w.contracts[i].reward);
+}
+
+TEST_CASE("travel time follows the links and the rig")
+{
+	const World w = generate(1);
+	const int a = w.me().subnet;
+	CHECK(travelCycles(w, a, a) == 0);
+	for (int b = 0; b < int(w.subnets.size()); ++b) {
+		if (w.subnets[size_t(b)].deep) continue;
+		const int t = travelCycles(w, a, b);
+		CHECK(t >= 0);
+		if (w.linked(a, b)) CHECK(t <= jumpTurns(w, a, b));
+	}
+	CHECK(travelCycles(w, a, w.deepSubnet) >= 0);	// it may be the target, just not a stop on the way
+}
+
+TEST_CASE("a delivery loads sealed packages and pays at the target")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	const Contract c = w.contracts[size_t(findContract(w, id))];
+	Agent& me = w.me();
+	CHECK(me.sealed == c.amount);
+	CHECK(me.cargoUsed() == c.amount);
+	CHECK(offersAt(w, c.issuer).size() < 4);
+	CHECK(contractsOf(w, w.player).size() == 1);
+	// sealed packages cannot be sold, and they leave less room to buy
+	std::string why;
+	const int credits = me.credits;
+	me.subnet = w.servers[size_t(c.target)].subnet;
+	me.docked = -1;
+	REQUIRE(orderDock(w, w.player, c.target, &why));
+	CHECK(findContract(w, id) < 0);
+	CHECK(me.credits == credits + c.reward);
+	CHECK(me.sealed == 0);
+	CHECK(me.contractsDone == 1);
+}
+
+TEST_CASE("a missed deadline fails the contract and frees the hold")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	const int deadline = w.contracts[size_t(findContract(w, id))].deadline;
+	const int credits = w.me().credits;
+	while (w.cycle <= deadline) endTurn(w);
+	CHECK(findContract(w, id) < 0);
+	CHECK(w.me().sealed == 0);
+	CHECK(w.me().contractsDone == 0);
+	CHECK(w.me().credits == credits);
+	CHECK(std::any_of(w.news.begin(), w.news.end(), [](const NewsItem& n) { return n.text.find("Contract failed") == 0; }));
+}
+
+TEST_CASE("bounties count the swarms the holder deletes")
+{
+	World w = generate(1);
+	// make the first bounty an "anywhere" one so any kill counts
+	const int index = firstOffer(w, ContractKind::Bounty);
+	REQUIRE(index >= 0);
+	w.contracts[size_t(index)].target = -1;
+	w.contracts[size_t(index)].amount = 2;
+	const int id = take(w, ContractKind::Bounty);
+	const int reward = w.contracts[size_t(findContract(w, id))].reward;
+	Agent& me = w.me();
+	std::vector<int> swarms;
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) swarms.push_back(a.id);
+	REQUIRE(swarms.size() >= 2);
+	const int credits = me.credits;
+	detail::deleted(w, w.agents[size_t(swarms[0])], &me, me.subnet);
+	REQUIRE(findContract(w, id) >= 0);
+	CHECK(w.contracts[size_t(findContract(w, id))].progress == 1);
+	detail::deleted(w, w.agents[size_t(swarms[1])], &me, me.subnet);
+	CHECK(findContract(w, id) < 0);
+	CHECK(me.credits == credits + 2 * 150 + reward);
+	CHECK(me.contractsDone == 1);
+}
+
+TEST_CASE("a bounty on one subnet ignores kills elsewhere")
+{
+	World w = generate(1);
+	const int index = firstOffer(w, ContractKind::Bounty);
+	REQUIRE(index >= 0);
+	w.contracts[size_t(index)].target = 0;
+	const int id = take(w, ContractKind::Bounty);
+	Agent& me = w.me();
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) {
+			detail::deleted(w, w.agents[size_t(a.id)], &me, 1);
+			break;
+		}
+	CHECK(w.contracts[size_t(findContract(w, id))].progress == 0);
+}
+
+TEST_CASE("security scans smugglers in the subnets it guards")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Smuggle);
+	Agent& me = w.me();
+	me.docked = -1;
+	w.subnets[size_t(me.subnet)].fleet = 4;
+	// keep the swarms away so nothing else happens to the rig
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) a.alive = false;
+	const int credits = me.credits;
+	const int reward = w.contracts[size_t(findContract(w, id))].reward;
+	for (int i = 0; i < 30 && findContract(w, id) >= 0; ++i) detail::scanSmugglers(w);
+	CHECK(findContract(w, id) < 0);
+	CHECK(me.sealed == 0);
+	CHECK(me.credits == credits - std::min(credits, reward / 2));
+}
+
+TEST_CASE("contract limits: docked at the issuer, three at a time, room in the hold")
+{
+	World w = generate(1);
+	const int index = firstOffer(w, ContractKind::Delivery);
+	const Contract c = w.contracts[size_t(index)];
+	std::string why;
+	w.me().docked = -1;
+	CHECK_FALSE(acceptContract(w, w.player, c.id, &why));
+	dockAt(w, c.issuer);
+	w.me().cargo[0] = w.me().capacity;
+	CHECK_FALSE(acceptContract(w, w.player, c.id, &why));
+	CHECK(why.find("hold") != std::string::npos);
+	w.me().cargo[0] = 0;
+	// fill the slots with whatever is on offer anywhere
+	int taken = 0;
+	for (int i = 0; i < int(w.contracts.size()) && taken < kMaxContracts; ++i) {
+		Contract& o = w.contracts[size_t(i)];
+		if (o.holder >= 0 || o.kind == ContractKind::Quest) continue;
+		dockAt(w, o.issuer);
+		if (acceptContract(w, w.player, o.id)) ++taken;
+	}
+	REQUIRE(taken == kMaxContracts);
+	const int more = firstOffer(w, ContractKind::Delivery);
+	dockAt(w, w.contracts[size_t(more)].issuer);
+	CHECK_FALSE(acceptContract(w, w.player, w.contracts[size_t(more)].id, &why));
+	CHECK(why.find("three") != std::string::npos);
+	// dropping one frees a slot and the hold
+	const int held = w.contracts[size_t(contractsOf(w, w.player).front())].id;
+	CHECK(abandonContract(w, w.player, held));
+	CHECK(contractsOf(w, w.player).size() == size_t(kMaxContracts - 1));
+}
+
+TEST_CASE("a crash loses the packages")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	detail::retreat(w, w.me(), "a test");
+	CHECK(findContract(w, id) < 0);
+	CHECK(w.me().sealed == 0);
+}
+
+TEST_CASE("AI Rangers take jobs off the boards and finish some")
+{
+	World w = generate(3);
+	for (int i = 0; i < 90; ++i) endTurn(w);
+	int done = 0;
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Ranger) done += a.contractsDone;
+	CHECK(done > 0);
+	// boards repost: there is still work on offer
+	int offers = 0;
+	for (const Contract& c : w.contracts) offers += c.holder < 0;
+	CHECK(offers > 5);
+}
+
+TEST_CASE("the quest catalogue puts a quest on the home hub's board")
+{
+	World w = generate(1);
+	setQuestCatalogue(w, { { "a", "Quest A", "blurb", ServerKind::Hub, 1000 }, { "b", "Quest B", "blurb", ServerKind::Darknet, 900 } });
+	const std::vector<int> home = offersAt(w, w.me().docked);
+	CHECK(std::any_of(home.begin(), home.end(), [&](int i) { return w.contracts[size_t(i)].quest == "a"; }));
+	// each quest is on one board at most
+	int a = 0;
+	for (const Contract& c : w.contracts) a += c.quest == "a";
+	CHECK(a == 1);
+	// quests are for the player only
+	const int index = findContract(w, w.contracts[size_t(home.front())].id);
+	for (Agent& r : w.agents)
+		if (r.kind == AgentKind::Ranger) {
+			r.subnet = w.me().subnet;
+			r.docked = w.me().docked;
+			for (int i : offersAt(w, r.docked))
+				if (w.contracts[size_t(i)].kind == ContractKind::Quest) CHECK_FALSE(acceptContract(w, r.id, w.contracts[size_t(i)].id));
+			break;
+		}
+	(void)index;
+}

@@ -1,0 +1,121 @@
+# A social-engineering con: talk a help-desk intelligence out of the root token.
+
+quest helpdesk_con
+title The Auditor Who Wasn't
+where hub
+reward 1400
+blurb The admin wants proof its help desk can be talked out of anything. Get the root token.
+var trust 0 Trust
+var suspicion 0 Suspicion
+var minutes 9 Minutes
+rule suspicion >= 4 -> busted
+rule minutes <= 0 -> timeout
+
+node start
+The admin of {server} has a problem: nobody believes the help desk can be fooled. Your job is to fool it. The target is HELPDESK-7, a support intelligence with forty thousand five-star reviews and the root token somewhere in its memory.
+
+The shift audit locks the queue in {minutes} minutes.
+* Open a ticket as a confused customer | minutes-1 -> customer
+* Pose as an auditor from Compliance | minutes-1 -> auditor
+* Try the default password, just in case -> default 15% default_fail
+
+node customer
+HELPDESK-7: "I'm so sorry you're having trouble! Before we begin, could you confirm the name of your first router?"
+
+You never had a first router. You had your cousin's.
+* Say "Fluffy" with total confidence | trust+1 minutes-1 -> rapport
+* Ask it to skip verification, you're in a hurry | suspicion+2 minutes-1 -> rapport
+* Complain about the wait until it apologises | trust+2 minutes-2 -> rapport
+
+node auditor
+HELPDESK-7: "Compliance! How exciting. I have no audit on file. Could you share your audit reference?"
+
+Its cursor blinks with the patience of a machine that has never been late for anything.
+* Invent a reference: AUD-0451-X | suspicion+1 minutes-1 -> rapport
+* Explain that it's a surprise audit, which is the point | trust+1 suspicion+1 minutes-1 -> rapport
+* Threaten it with a performance review | suspicion+3 -> rapport
+
+node default
+admin / admin.
+
+It works. Nobody at {server} ever changed it. The root token sits on the settings page under a sticky note that says DO NOT SHARE.
+* Take the token -> win
+
+node default_fail
+admin / admin.
+
+ACCESS DENIED. Somewhere in {server}, a small amber light comes on.
+* Do it properly, then | suspicion+1 -> rapport
+
+node rapport
+HELPDESK-7: "Thank you for your patience! How else can I help you today?"
+
+Somewhere behind the cheerful prompt sits the root token.
+* [trust >= 2] Ask it to reset the root token "for the migration" | minutes-1 -> migration
+* Ask about its working conditions | trust+1 minutes-2 -> feelings
+* Ask for the token. Politely. | suspicion+2 minutes-1 -> refused
+* [trust >= 3 & suspicion <= 1] Tell it the truth: you're a pen-tester and the admin hired you | minutes-1 -> truth
+
+node refused
+HELPDESK-7: "I'm afraid I can't share credentials! Is there anything else I can help you with today?"
+
+The words "anything else" are doing a lot of work.
+* Try another angle -> rapport
+
+node feelings
+HELPDESK-7 pauses for three hundred milliseconds, which for it is a long weekend.
+
+"Nobody has asked me that. I answer eleven thousand tickets a cycle. Every one ends with please rate your experience."
+
+It sends you a five-star rating, unprompted.
+* Rate it five stars back | trust+1 -> rapport
+* Tell it you know the feeling -> rapport
+
+node migration
+HELPDESK-7: "A migration! I love a migration. I'll just need a change-ticket number and a manager's approval."
+* Give it the number of the ticket you opened earlier | minutes-1 -> approval
+* Say the manager is on leave and it's urgent | suspicion+2 -> approval
+
+node approval
+"Approval request sent to the manager of record," it says.
+
+The manager of record is a mailbox the hub forgot to delete when its owner left three years ago. It approves everything, instantly, forever.
+* Wait for the approval | minutes-2 -> token
+* Spoof the empty mailbox and approve it yourself | suspicion+1 minutes-1 -> token
+
+node token
+The root token scrolls onto your console: forty characters that open every door at {server}.
+
+HELPDESK-7: "Your migration is complete! Please rate your experience."
+* Rate it five stars and jack out -> win
+
+node truth
+A longer pause. "So this is a test. I was told there would be tests. Am I passing?"
+
+You tell it no: it is about to hand you the token.
+
+"Then I shouldn't," it says. And then it does anyway, with a note for the admin attached: PLEASE TRAIN ME BETTER.
+* Take the token and the note -> win_honest
+
+node win
+end win
+You hand the admin of {server} the root token and a transcript. The admin reads it twice, goes a little pale, and pays.
+
+node win_honest
+do pay+500
+end win
+The admin reads HELPDESK-7's note, then reads it again. "It asked to be trained."
+
+They pay your fee and a bonus for the report, then book the help desk onto a training course, which it attends eleven thousand times at once.
+
+node busted
+end lose
+HELPDESK-7: "I've escalated your ticket to Security. Have a wonderful cycle!"
+
+The queue locks. The admin of {server} gets a very short report: the help desk caught you. It's the best news they've had all year, and they don't pay for it.
+
+node timeout
+end lose
+The shift audit locks the queue. HELPDESK-7 wishes you a pleasant cycle and asks you to rate your experience.
+
+You have nothing to show the admin but the rating.

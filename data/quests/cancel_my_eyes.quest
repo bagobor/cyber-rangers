@@ -1,0 +1,90 @@
+# A cyberpunk parody: cancel a retinal-implant subscription that shows ads.
+
+quest cancel_my_eyes
+title Cancel My Eyes
+where darknet
+reward 1500
+blurb A client's eye implant shows ads. Get her subscription cancelled, by any means.
+var patience 7 Patience
+hidden offers 0
+rule patience <= 0 -> gave_up
+
+node start
+Your client, Juno Pell, signed up for VisionPlus three years ago for the free trial. Her retinal implant now shows an advert every time she blinks. She has tried to cancel. Everyone has tried to cancel.
+
+The relay does consumer advocacy on the side. Unofficially. With exploits.
+* Call the cancellation line | patience-1 -> menu
+* Find the cancellation form | patience-1 -> form
+
+node menu
+"Thank you for calling VisionPlus, where seeing is believing! Press 1 to upgrade. Press 2 to upgrade faster. Press 3 to hear these options in a more upbeat voice."
+* Press 0 for a human | patience-1 -> human
+* Press 3 | patience-1 -> menu_upbeat
+* Say "cancel" very clearly, eleven times | patience-2 -> retention
+
+node menu_upbeat
+"THANK YOU for calling VisionPlus!!! Press 1 to UPGRADE! Press 2 to upgrade FASTER! Press 3 to hear these options AGAIN!"
+* Press 0 for a human | patience-1 -> human
+* Say "cancel" | patience-1 -> retention
+
+node human
+"Hi, I'm Gregg!" Gregg's profile picture is a stock photo of a man holding a headset he has never worn. Gregg is a retention bot.
+* Ask Gregg to cancel the subscription -> retention
+
+node form
+The cancellation form needs Juno's original retina, scanned and signed in triplicate, posted to an address that turns out to be a car park.
+* Fill it in with her current retina | patience-1 -> form_reject
+* Put forty thousand characters in the "reason for leaving" box | patience-1 -> form_crash 50% form_reject
+
+node form_reject
+"Error: retina not recognised. Have you tried upgrading?"
+* Call the line instead -> menu
+
+node form_crash
+The form's back end falls over and loads a page from nine years ago that nobody remembered to delete. It has a big red CANCEL button. It works.
+* Press it -> cancelled
+
+node retention
+"Before you go, how about three months at half price?"
+* Decline | offers+1 patience-1 -> retention_two
+* Take the half price: it's nearly cancelling -> half_price
+
+node retention_two
+"I can see you value your freedom. How about VisionPlus Lite? Adverts only while you sleep."
+* Decline | offers+1 patience-1 -> retention_three
+* Ask what happens to the adverts already in her memory -> memory
+
+node memory
+"Great question! Adverts you have already seen are yours to keep forever, at no extra cost."
+
+Juno, on the other line, makes a small sound.
+* Decline everything | offers+1 -> retention_three
+
+node retention_three
+"Final offer: we pay you to stay! In VisionPlus loyalty points, redeemable for VisionPlus."
+* Decline | patience-1 -> confirmed_later
+* [offers >= 2] Read it the Federated Mesh consumer code, section 404: three refused offers end any contract -> cancelled
+
+node confirmed_later
+"Cancellation confirmed! It takes effect in thirty-six billing cycles. Until then, enjoy your adverts."
+* Demand it today | patience-1 -> retention
+* Threaten to post the whole transcript on the NetFeed -> cancelled 60% leak_backfire
+
+node leak_backfire
+do patience-2
+VisionPlus posts the transcript first, cut down to the bit where you said "half price", with a smiling ferret on it. It trends.
+* Read it the consumer code, then -> cancelled
+
+node cancelled
+end win
+"Your subscription has been cancelled. We're sad to see you go. Please look at this advert about how sad we are."
+
+It is the last advert Juno Pell ever sees. She sends the relay a thank-you note and a basket of fruit, which the broker eats.
+
+node half_price
+end lose
+Juno now pays half price for adverts. She sends the relay a one-word message that the broker frames and hangs behind the counter.
+
+node gave_up
+end lose
+Your patience runs out before VisionPlus's does. It always does. Somewhere in the cloud, a retention bot logs another save.

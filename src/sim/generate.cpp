@@ -2,6 +2,7 @@
 // markets, and the agents a campaign starts with.
 
 #include "sim/world.h"
+#include "sim/contracts.h"
 #include "sim/fitting.h"
 
 #include <algorithm>
@@ -311,6 +312,12 @@ World generate(uint64_t seed, const GenOptions& o)
 	}
 	// the front already burns next to the Deep Subnet
 	for (int l : w.subnets[size_t(w.deepSubnet)].links) w.subnets[size_t(l)].infection = 0.25f;
+
+	// job boards, from their own stream so the rest of the network stays as it was
+	{
+		Rng boards(seed * 0xD1B54A32D192ED03ull + 5u);
+		for (int i = 0; i < int(w.servers.size()); ++i) postContracts(w, boards, i);
+	}
 
 	w.say(NewsKind::War, "Purger swarms pour out of the Deep Subnet. The Federated Mesh calls for Rangers.");
 	w.say(NewsKind::Player, "Your rig boots at " + w.subnets[size_t(w.me().subnet)].name + ". 1500 credits, one empty hold.");

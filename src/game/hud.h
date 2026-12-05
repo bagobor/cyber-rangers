@@ -1,7 +1,8 @@
 #pragma once
 
 // The HUD over the map: top bar, the selected subnet, the market while
-// docked, the Ranger leaderboard, the NetFeed and the End turn button.
+// docked, the Ranger leaderboard, the NetFeed and the End turn button; the
+// job board and the console of a text quest (hud_jobs.cpp).
 // During a battle: the units, the player's rig and its mounts, the combat
 // log and the Execute button.
 // Immediate mode: draw() lays out, paints and acts on the mouse in one go,
@@ -9,6 +10,7 @@
 
 #include "game/battle_view.h"
 #include "game/map_view.h"
+#include "sim/quest.h"
 #include "sim/world.h"
 
 #include <editor/draw2d.h>
@@ -36,10 +38,14 @@ public:
 	std::function<void(int subnet)> onJump;
 	std::function<void()> onExecute;		///< battle: play the round (or leave when it is over)
 	std::function<void()> onAutopilot;		///< battle: let the AI plot the player's round
+	std::function<void(int contract)> onStartQuest;	///< opens the console for a quest contract
+	std::function<void()> onCloseQuest;		///< settles the quest and closes the console
 
 	/// Set while a battle is on screen.
 	Battle* battle = nullptr;
 	const BattleView* battleView = nullptr;
+	/// Set while the console of a text quest is open: it takes the mouse.
+	QuestRun* quest = nullptr;
 
 	int selected = -1;
 	bool busy = false;	///< a turn is animating: no orders
@@ -52,7 +58,7 @@ public:
 	void toast(const std::string& msg, bool error = false);
 	/// Mouse wheel over a panel: scrolls a long shop or rig list.
 	void scroll(float dy) { m_scroll = std::max(0.f, m_scroll - dy * 30.f); }
-	/// Docked tabs, by name: "market", "shop", "rig", "clinic" (scripts use it).
+	/// Docked tabs, by name: "market", "shop", "jobs", "rig", "clinic" (scripts use it).
 	bool openTab(const std::string& name);
 	void tick(float dt) { m_toastTime = std::max(0.f, m_toastTime - dt); }
 
@@ -67,6 +73,14 @@ private:
 	void shopTab(fx::Painter& p, const fx::Box& in, float y);
 	void rigTab(fx::Painter& p, const fx::Box& in, float y);
 	void clinicTab(fx::Painter& p, const fx::Box& in, float y);
+	void jobsTab(fx::Painter& p, const fx::Box& in, float y);
+	/// The contracts the player holds, at the foot of the subnet panel; returns its top.
+	float contractsBox(fx::Painter& p, const fx::Box& in);
+	/// Diamonds on the map where held contracts lead.
+	void jobMarkers(fx::Painter& p, const fx::Box& area);
+	void consolePanel(fx::Painter& p, const fx::Box& area);
+	/// Draws text wrapped to the box's width from `y`; returns the y below it.
+	float paragraph(fx::Painter& p, const fx::Box& b, float y, const std::string& text, glm::vec4 color, bool small, float lineH);
 	void leaderPanel(fx::Painter& p, const fx::Box& b);
 	void feedPanel(fx::Painter& p, const fx::Box& b);
 	void turnPanel(fx::Painter& p, const fx::Box& b);

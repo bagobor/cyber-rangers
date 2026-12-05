@@ -1,4 +1,5 @@
 #include "game/hud.h"
+#include "game/hud_style.h"
 
 #include "sim/fitting.h"
 
@@ -9,29 +10,6 @@
 namespace cr {
 
 namespace {
-
-namespace ui {
-const glm::vec4 panel{ 0.015f, 0.025f, 0.045f, 0.94f };
-const glm::vec4 edge{ 0.1f, 0.75f, 0.9f, 0.55f };
-const glm::vec4 head{ 0.05f, 0.14f, 0.2f, 0.95f };
-const glm::vec4 text{ 0.82f, 0.93f, 0.97f, 1.f };
-const glm::vec4 dim{ 0.45f, 0.6f, 0.68f, 1.f };
-const glm::vec4 cyan{ 0.25f, 0.95f, 1.f, 1.f };
-const glm::vec4 good{ 0.4f, 1.f, 0.55f, 1.f };
-const glm::vec4 warn{ 1.f, 0.75f, 0.25f, 1.f };
-const glm::vec4 bad{ 1.f, 0.3f, 0.35f, 1.f };
-const glm::vec4 button{ 0.06f, 0.2f, 0.27f, 1.f };
-const glm::vec4 buttonHot{ 0.1f, 0.33f, 0.43f, 1.f };
-const glm::vec4 accent{ 0.05f, 0.45f, 0.5f, 1.f };
-const glm::vec4 accentHot{ 0.08f, 0.62f, 0.68f, 1.f };
-} // namespace ui
-
-std::string thousands(int v)
-{
-	std::string s = std::to_string(std::abs(v));
-	for (int i = int(s.size()) - 3; i > 0; i -= 3) s.insert(size_t(i), ",");
-	return (v < 0 ? "-" : "") + s;
-}
 
 glm::vec4 newsColor(NewsKind k)
 {
@@ -44,8 +22,6 @@ glm::vec4 newsColor(NewsKind k)
 	}
 	return ui::dim;
 }
-
-fx::Box row(const fx::Box& b, float y, float h) { return { b.x0, y, b.x1, y + h }; }
 
 } // namespace
 
@@ -102,8 +78,12 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		return;
 	}
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
+	// under an open console the panels draw but take no clicks
+	const UiInput blocked;
+	if (quest) m_in = &blocked;
 
 	labels(p, area);
+	jobMarkers(p, area);
 	topBar(p, area);
 
 	const float top = area.y0 + 52.f;
@@ -116,6 +96,10 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		leaderPanel(p, { area.x1 - 292.f, top, area.x1 - 12.f, std::min(bottom, top + 300.f) });
 	feedPanel(p, { area.x0 + 12.f, area.y1 - feedH - 12.f, area.x1 - 262.f, area.y1 - 12.f });
 	turnPanel(p, { area.x1 - 250.f, area.y1 - feedH - 12.f, area.x1 - 12.f, area.y1 - 12.f });
+	if (quest) {
+		m_in = &in;
+		consolePanel(p, area);
+	}
 
 	m_lastPanels = m_panels;
 }
@@ -242,8 +226,8 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			p.text({ r.x0, r.y0, r.x1 - 70.f, r.y0 + 14.f }, server.name, ui::text, fx::Align::Left, true);
 			const char* what = "services come later";
 			switch (server.kind) {
-			case ServerKind::Hub: what = "market, shop"; break;
-			case ServerKind::Darknet: what = "contraband, black market"; break;
+			case ServerKind::Hub: what = "market, shop, jobs"; break;
+			case ServerKind::Darknet: what = "black market, jobs"; break;
 			case ServerKind::Clinic: what = "patch bay, stims, recompiling"; break;
 			default: break;
 			}
@@ -265,13 +249,14 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 		y += 20.f;
 	}
 
-	// who is here
+	// who is here, above the player's contracts
+	const float limit = contractsBox(p, in);
 	y += 6.f;
-	if (y + 40.f < in.y1) {
+	if (y + 40.f < limit) {
 		p.text(row(in, y, 16.f), "ON SCANNER", ui::cyan, fx::Align::Left, true);
 		y += 18.f;
 		for (int id : m_w.agentsIn(selected)) {
-			if (y + 16.f > in.y1) break;
+			if (y + 16.f > limit) break;
 			const Agent& a = m_w.agents[size_t(id)];
 			glm::vec4 c = a.kind == AgentKind::Purger ? ui::bad : a.kind == AgentKind::Pirate ? ui::warn : a.kind == AgentKind::Player ? ui::cyan : ui::good;
 			std::string what = a.kind == AgentKind::Player ? "your rig" : a.kind == AgentKind::Ranger ? "Ranger" : a.kind == AgentKind::Pirate ? "black-hat" : "Purger";
@@ -288,7 +273,8 @@ bool Hud::openTab(const std::string& name)
 	if (me.docked < 0) return false;
 	const ServerKind k = m_w.servers[size_t(me.docked)].kind;
 	const bool ok = name == "rig" || (name == "market" && m_w.servers[size_t(me.docked)].trades) ||
-		(name == "shop" && (k == ServerKind::Hub || k == ServerKind::Darknet)) || (name == "clinic" && k == ServerKind::Clinic);
+		((name == "shop" || name == "jobs") && (k == ServerKind::Hub || k == ServerKind::Darknet)) ||
+		(name == "clinic" && k == ServerKind::Clinic);
 	if (!ok) return false;
 	m_tab = name;
 	m_tabServer = me.docked;
@@ -306,6 +292,7 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	if (s.kind == ServerKind::Hub) tabs.push_back({ "shop", "SHOP" });
 	if (s.kind == ServerKind::Darknet) tabs.push_back({ "shop", "BLACK MARKET" });
 	if (s.kind == ServerKind::Clinic) tabs.push_back({ "clinic", "CLINIC" });
+	if (s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet) tabs.push_back({ "jobs", "JOBS" });
 	tabs.push_back({ "rig", "YOUR RIG" });
 	if (m_tabServer != me.docked || std::none_of(tabs.begin(), tabs.end(), [&](const auto& t) { return t.first == m_tab; })) {
 		m_tab = tabs.front().first;
@@ -318,7 +305,7 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	float x = in.x0;
 	const float ty = b.y0 + 30.f;
 	for (const auto& [id, label] : tabs) {
-		const float w = p.textWidth(label, true) + 22.f;
+		const float w = p.textWidth(label, true) + 16.f;
 		const fx::Box t{ x, ty, x + w, ty + 22.f };
 		const bool on = id == m_tab;
 		if (on) p.roundRect(t, ui::accent, 3.f, ui::edge, 1.f);
@@ -338,6 +325,7 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	if (m_tab == "market") marketTab(p, body, body.y0);
 	else if (m_tab == "shop") shopTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "clinic") clinicTab(p, body, body.y0);
+	else if (m_tab == "jobs") jobsTab(p, body, body.y0 - m_scroll);
 	else rigTab(p, body, body.y0 - m_scroll);
 	p.popClip();
 }

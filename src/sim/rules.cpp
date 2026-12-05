@@ -1,6 +1,7 @@
 // The rules: names, prices, orders, and one turn of the whole network.
 
 #include "sim/world.h"
+#include "sim/contracts.h"
 #include "sim/fitting.h"
 #include "sim/internal.h"
 
@@ -115,7 +116,7 @@ void outfit(Agent& a, Rng& rng)
 
 int Agent::cargoUsed() const
 {
-	int n = 0;
+	int n = sealed;
 	for (int c : cargo) n += c;
 	return n;
 }
@@ -215,6 +216,7 @@ bool orderDock(World& w, int id, int server, std::string* why)
 	if (s.subnet != a.subnet) return fail(why, "server is in another subnet");
 	if (w.subnets[size_t(s.subnet)].quarantined) return fail(why, "subnet quarantined: servers offline");
 	a.docked = server;
+	detail::docked(w, a);
 	return true;
 }
 
@@ -381,6 +383,7 @@ void thinkRanger(World& w, Agent& a)
 	}
 	sellEverything(w, a);
 	detail::aiShop(w, a);
+	if (detail::aiContract(w, a)) return;
 	a.goalServer = -1;
 	const TradePlan plan = bestTrade(w, a);
 	if (plan.good >= 0 && plan.perUnit >= 4) {
@@ -447,6 +450,7 @@ void detail::retreat(World& w, Agent& a, const std::string& by)
 	const int lost = a.credits / 5;
 	a.credits -= lost;
 	a.cargo = {};
+	detail::lostCargo(w, a);
 	a.costBasis = {};
 	a.hull = a.maxHull / 2;
 	a.downTurns = 2;
@@ -475,6 +479,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 			++killer->kills;
 			killer->credits += 150;
 		}
+		if (killer && killer->kind != AgentKind::Pirate) detail::contractKill(w, *killer, subnet);
 		const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
 		w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
 			(killer && killer->kind == AgentKind::Player ? std::string("You delete ") : who + " deletes ") + t.name + " in " + sn.name +
@@ -814,13 +819,19 @@ void endTurn(World& w)
 		if (mend > 0) a.hull = std::min(a.maxHull, a.hull + mend);
 		if (a.stimCycles > 0 && --a.stimCycles == 0) refit(a);
 	}
-	// shops restock
+	// shops restock and boards repost
 	if (w.cycle % 15 == 14)
-		for (Server& s : w.servers)
-			if (!w.subnets[size_t(s.subnet)].quarantined) stockShop(w.rng, s, w.subnets[size_t(s.subnet)].owner);
+		for (int i = 0; i < int(w.servers.size()); ++i) {
+			Server& s = w.servers[size_t(i)];
+			if (w.subnets[size_t(s.subnet)].quarantined) continue;
+			stockShop(w.rng, s, w.subnets[size_t(s.subnet)].owner);
+			postContracts(w, w.rng, i);
+		}
+	detail::scanSmugglers(w);
 	for (Agent& a : w.agents)
 		if (a.downTurns > 0) --a.downTurns;
 	++w.cycle;
+	checkContracts(w);
 	// keep the feed bounded
 	if (w.news.size() > 400) w.news.erase(w.news.begin(), w.news.begin() + 100);
 }
@@ -839,7 +850,8 @@ std::vector<int> leaderboard(const World& w)
 int score(const World& w)
 {
 	const Agent& p = w.me();
-	return p.kills * 100 + p.liberations * 400 + p.credits / 10 + std::max(0, p.tradeProfit) / 20;
+	return p.kills * 100 + p.liberations * 400 + p.credits / 10 + std::max(0, p.tradeProfit) / 20 + p.contractsDone * 50 +
+		p.questsWon * 300;
 }
 
 } // namespace cr

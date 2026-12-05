@@ -1,0 +1,61 @@
+#pragma once
+
+// Contracts: the jobs hubs and darknet relays post.
+//
+//   Delivery  carry sealed packages to a server by a deadline (hubs);
+//   Smuggle   the same with contraband: Coalition security may scan the hold
+//             in any subnet it guards, and a scan costs the package and a fine
+//             (darknet relays);
+//   Bounty    delete swarms, anywhere or in one subnet, by a deadline (hubs);
+//   Quest     a console text quest, run at once at the server (quest.h).
+//
+// The player and AI Rangers take them off the same boards, so a job you leave
+// may be gone the next time you dock. Boards repost every 15 cycles, with the
+// shops. Up to kMaxContracts at a time; a held package takes hold space.
+
+#include "sim/world.h"
+
+#include <string>
+#include <vector>
+
+namespace cr {
+
+constexpr int kMaxContracts = 3;
+
+const char* contractKindName(ContractKind k);
+
+/// Cycles from one subnet to another along the fastest route, the Deep Subnet
+/// and quarantined subnets avoided; -1 when there is no way. `rig` speeds it up.
+int travelCycles(const World& w, int from, int to, const Agent* rig = nullptr);
+
+/// Posts a fresh board at a hub or darknet relay, dropping its old offers.
+void postContracts(World& w, Rng& rng, int server);
+/// Sets the quests servers may post and puts a few on boards now.
+void setQuestCatalogue(World& w, std::vector<QuestOffer> quests);
+const QuestOffer* questOffer(const World& w, const std::string& id);
+
+/// Index into World::contracts of the contract with this id, or -1.
+int findContract(const World& w, int id);
+/// Indices of the offers on a server's board.
+std::vector<int> offersAt(const World& w, int server);
+/// Indices of the contracts an agent holds.
+std::vector<int> contractsOf(const World& w, int agent);
+
+/// "Delivery to Lumvex Hub"
+std::string contractTitle(const World& w, const Contract& c);
+/// What to do and how far along it is: "8 sealed units to Lumvex Hub (Lumvex), about 4 cycles away".
+std::string contractLine(const World& w, const Contract& c);
+
+/// Takes an offer from the board of the server the agent is docked at. A
+/// delivery loads its sealed packages; a quest contract waits for the console
+/// (startQuest in quest.h).
+bool acceptContract(World& w, int agent, int id, std::string* why = nullptr);
+/// Drops a held contract; its packages are lost.
+bool abandonContract(World& w, int agent, int id, std::string* why = nullptr);
+
+/// Deliveries done by docking at the target, bounties met, deadlines missed and
+/// security scans of smuggled packages. endTurn runs it; docking and battles
+/// pay out at once.
+void checkContracts(World& w);
+
+} // namespace cr

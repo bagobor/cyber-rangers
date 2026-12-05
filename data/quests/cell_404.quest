@@ -1,0 +1,102 @@
+# A virtual prison break: get an informant out of a corporate sandbox.
+
+quest cell_404
+title Cell 404
+where darknet
+reward 1800
+penalty 300
+blurb A black-hat informant is locked in a corporate sandbox. Break them out.
+var noise 0 Noise
+var time 7 Time
+rule noise >= 4 -> caught
+rule time <= 0 -> lockdown
+
+node start
+The relay's broker slides you a file. Mothwick, an informant who sold the wrong secret to the wrong buyer, sits in a corporate sandbox: a prison of virtual machines, one per inmate.
+
+The vendor built it from a template, so it looks exactly like a penitentiary from an old film. Mothwick is in cell 404. The guards have spent a year insisting that cell does not exist.
+
+You get in through a printer driver. Everything gets in through a printer driver.
+* Walk down the main corridor like you belong | time-1 -> corridor
+* Crawl through the ventilation shafts | time-2 -> vents
+
+node corridor
+A watchdog process in a guard's uniform steps out of a doorway. "Pass."
+* Show it the printer driver's credentials | noise+1 time-1 -> yard
+* Tell it you're the new watchdog, here to watch it | time-1 -> yard 50% corridor_bad
+* Fork a copy of yourself to argue with it while you walk on | noise+2 time-1 -> yard
+
+node corridor_bad
+do noise+2
+"There is no new watchdog," it says. "I would know. I am all of them."
+
+A siren starts, politely, at low volume.
+* Run -> yard
+
+node vents
+The vents go round and round. Someone wrote them as a loop and forgot the way out.
+* Insert a break statement | time-1 -> yard
+* Keep crawling: it has to end somewhere | time-2 -> vents_again
+
+node vents_again
+It does not end somewhere. You pass the same dust bunny for the fourth time, and it has started to recognise you.
+* Insert a break statement, finally | time-1 -> yard
+
+node yard
+The exercise yard. Inmate processes do push-ups to keep their memory allocation. Above them a guard tower sweeps a searchlight across the yard, and the searchlight is a regular expression.
+* Wait until it is busy matching something else | time-1 -> cellblock
+* [noise <= 1] Walk straight through it: it can't match what it doesn't expect -> cellblock
+* Pay an inmate to start a riot as cover | noise+2 pay-300 -> cellblock
+
+node cellblock
+Cell 404. Mothwick looks up from a bunk drawn in sixteen colours. "Oh good. A person."
+
+The lock is a hash of a password nobody wrote down.
+* Brute-force the hash | time-2 noise+1 -> cell_open
+* Ask Mothwick for the password -> ask_mothwick
+* Look under the mat. It's a template: somebody always leaves a key under the mat -> cell_open 60% mat_empty
+
+node ask_mothwick
+"If I knew the password, would I still be in here?"
+
+A pause.
+
+"It's password404. I worked it out on day two. I didn't have hands."
+* Type it in -> cell_open
+
+node mat_empty
+Under the mat is a note in the vendor's handwriting: NICE TRY.
+* Brute-force it, then | time-2 noise+1 -> cell_open
+
+node cell_open
+The door swings open. Mothwick steps out and stretches, which inside a sandbox is mostly a formality. "Now, how do we leave?"
+* Back out through the printer driver | time-1 -> exit_printer
+* Out through the release notes: nobody reads them | time-1 -> exit_notes
+* [noise >= 2] Out the front gate, since everyone knows you're here anyway -> exit_gate 50% caught
+
+node exit_printer
+do noise+2
+The printer driver takes you both, and prints your escape route on four hundred pages in a corporate office. Someone will notice that.
+* Keep going -> freedom
+
+node exit_notes
+You hide inside the release notes for version 4.0.4 and walk out with them. Nobody reads release notes. Nobody ever will.
+* Walk out -> freedom
+
+node exit_gate
+You march Mothwick out through the front gate. The watchdogs are too busy filing incident reports about the noise to stop you.
+* Go -> freedom
+
+node freedom
+end win
+Mothwick is free and grateful in the way of people who owe you money. The broker pays you the fee, minus whatever you spent inside.
+
+"Cell 404," the broker says. "Found it after all."
+
+node caught
+end lose
+Every watchdog in the sandbox turns its head at once. You jack out a second before they reach you, and the relay pays your fine to keep its name out of the report. It takes the fine out of you.
+
+node lockdown
+end lose
+The sandbox goes into lockdown for its nightly backup. Your session gets backed up with it. Somewhere in a corporate archive, a copy of you is still crawling through the vents.

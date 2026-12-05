@@ -110,6 +110,31 @@ struct ShopItem {
 	int price = 0;		///< before the faction discount
 };
 
+/// Server-admin and black-hat jobs (contracts.h).
+enum class ContractKind : uint8_t { Delivery, Smuggle, Bounty, Quest };
+
+struct Contract {
+	int id = 0;
+	ContractKind kind = ContractKind::Delivery;
+	int issuer = -1;		///< the server that posted it
+	int target = -1;		///< Delivery, Smuggle: the server to dock at; Bounty: the subnet, or -1 for anywhere
+	int amount = 0;			///< sealed units to carry, or swarms to delete
+	int reward = 0;
+	int deadline = 0;		///< the last cycle it can be done in
+	std::string quest;		///< Quest: the console quest's id (quest.h)
+	int holder = -1;		///< the agent who took it; -1 while it is on offer
+	int progress = 0;		///< Bounty: swarms deleted so far
+};
+
+/// What the network needs to know of a console quest to post it (quest.h has the rest).
+struct QuestOffer {
+	std::string id;
+	std::string title;
+	std::string blurb;
+	ServerKind where = ServerKind::Hub;
+	int reward = 0;
+};
+
 // ---------------------------------------------------------------------------
 // the network
 // ---------------------------------------------------------------------------
@@ -176,6 +201,7 @@ struct Agent {
 	int stimCycles = 0;			///< a clinic's combat stim still works this many cycles
 	int credits = 0;
 	GoodArray cargo{};
+	int sealed = 0;				///< hold taken by contract packages, which cannot be sold
 	int capacity = 40;
 	/// What the cargo of each good cost, to count trade profit.
 	GoodArray costBasis{};
@@ -188,13 +214,15 @@ struct Agent {
 	int kills = 0;
 	int liberations = 0;
 	int tradeProfit = 0;
+	int contractsDone = 0;
+	int questsWon = 0;
 	int retreats = 0;
 	int downTurns = 0;			///< turns left patching up after a retreat
 
 	bool travelling() const { return destination >= 0; }
 	int cargoUsed() const;
 	bool hostileToCoalition() const { return kind == AgentKind::Purger || kind == AgentKind::Pirate; }
-	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100; }
+	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100 + contractsDone * 15 + questsWon * 30; }
 };
 
 // ---------------------------------------------------------------------------
@@ -246,6 +274,13 @@ struct World {
 	/// Set by endTurn when hostiles engage the player: the subnet where the
 	/// player must fight a Battle (battle.h) before the next turn. -1 = none.
 	int pendingBattle = -1;
+	/// Every contract on offer or taken; finished ones are removed.
+	std::vector<Contract> contracts;
+	int nextContract = 1;
+	/// The console quests servers may post (the game loads them, quest.h).
+	std::vector<QuestOffer> questCatalogue;
+	/// Quests the player has finished, won or lost: each runs once.
+	std::vector<std::string> questsDone;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
@@ -295,7 +330,7 @@ void endTurn(World& w);
 /// Rangers and the player by rank points, best first.
 std::vector<int> leaderboard(const World& w);
 
-/// The campaign score so far.
+/// The campaign score so far: kills, liberations, credits, trade, contracts and console quests.
 int score(const World& w);
 
 } // namespace cr
