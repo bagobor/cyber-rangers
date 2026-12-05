@@ -2,6 +2,7 @@
 // markets, and the agents a campaign starts with.
 
 #include "sim/world.h"
+#include "sim/endgame.h"
 #include "sim/contracts.h"
 #include "sim/fitting.h"
 #include "sim/rift.h"
@@ -311,6 +312,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		outfit(a, rng);
 		addAgent(a);
 	}
+	detail::spawnPrime(w);
 	// the front already burns next to the Deep Subnet
 	for (int l : w.subnets[size_t(w.deepSubnet)].links) w.subnets[size_t(l)].infection = 0.25f;
 

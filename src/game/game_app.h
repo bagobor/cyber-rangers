@@ -12,6 +12,7 @@
 #include "game/meshes.h"
 #include "game/rift_view.h"
 #include "sim/battle.h"
+#include "sim/endgame.h"
 #include "sim/quest.h"
 #include "sim/rift.h"
 #include "sim/world.h"
@@ -71,6 +72,12 @@ private:
 	void frameRift();
 	/// The player's controls this frame, or the autopilot's.
 	RiftInput riftInput();
+	/// A fresh network from `seed`, the screens reset.
+	void newGame(uint64_t seed);
+	void handshake();
+	void endWarNow(bool terminate);
+	/// The war is over, or waits on the choice after the handshake: the map takes no orders.
+	bool campaignHeld() const { return m_world.ending != Ending::None || m_world.handshakeSent; }
 	fx::Box view() const { return { 0.f, 0.f, float(m_width), float(m_height) }; }
 	bool inputStep(const std::string& step, int& wait, std::string& shot);
 
@@ -89,6 +96,7 @@ private:
 	bool m_liveInput = true;
 
 	World m_world;
+	uint64_t m_seed = 1;
 	Meshes m_meshes;
 	MapView m_map{ m_meshes };
 	Hud m_hud{ m_world, m_map };

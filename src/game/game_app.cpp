@@ -113,12 +113,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	std::vector<std::string> questErrors;
 	m_quests = loadQuests(std::string(CR_DATA_DIR) + "/quests", &questErrors);
 	for (const std::string& e : questErrors) std::cerr << "cyber_rangers: quest " << e << "\n";
-	m_world = generate(o.seed);
-	{
-		std::vector<QuestOffer> offers;
-		for (const QuestDef& q : m_quests) offers.push_back(q.offer());
-		setQuestCatalogue(m_world, std::move(offers));
-	}
+	newGame(o.seed);
 	for (int t = 0; t < o.turns; ++t) endTurn(m_world);
 	frameMap();
 	m_hud.onEndTurn = [this] { endTurnAnimated(); };
@@ -128,6 +123,9 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_hud.onCloseQuest = [this] { closeQuestConsole(); };
 	m_hud.onDive = [this] { diveRift(); };
 	m_hud.onLeaveRift = [this] { leaveRift(); };
+	m_hud.onHandshake = [this] { handshake(); };
+	m_hud.onEndWar = [this](bool terminate) { endWarNow(terminate); };
+	m_hud.onNewGame = [this] { newGame(m_seed + 1); };
 	m_hud.onAutopilot = [this] {
 		if (m_battle && !m_battle->over() && !m_bview.animating()) aiPlot(*m_battle, m_battle->player);
 	};
@@ -161,9 +159,52 @@ void GameApp::draw(const std::string& panel, const fx::Box& area)
 	m_hud.draw(p, area, m_ui);
 }
 
+void GameApp::newGame(uint64_t seed)
+{
+	m_seed = seed;
+	m_battle.reset();
+	m_quest.reset();
+	m_rift.reset();
+	m_hud.battle = nullptr;
+	m_hud.battleView = nullptr;
+	m_hud.quest = nullptr;
+	m_hud.rift = nullptr;
+	m_hud.riftView = nullptr;
+	m_world = generate(seed);
+	std::vector<QuestOffer> offers;
+	for (const QuestDef& q : m_quests) offers.push_back(q.offer());
+	setQuestCatalogue(m_world, std::move(offers));
+	m_hud.selected = m_world.me().subnet;
+	frameMap();
+}
+
+void GameApp::handshake()
+{
+	if (!m_battle || m_bview.animating()) return;
+	std::string why;
+	if (!sendHandshake(m_world, *m_battle, &why)) {
+		m_hud.toast(why, true);
+		return;
+	}
+	finishBattle(m_world, *m_battle);
+	m_hud.toast("Handshake broadcast");
+}
+
+void GameApp::endWarNow(bool terminate)
+{
+	if (!m_world.handshakeSent || m_world.ending != Ending::None) return;
+	endWar(m_world, terminate);
+	const glm::vec3 deep = m_map.subnetPos(m_world, m_world.deepSubnet);
+	m_effects.spawn(terminate ? "purge_burst" : "liberation", deep + glm::vec3(0.f, 0.2f, 0.f));
+	// the quarantined subnets light up as the swarms leave
+	if (!terminate)
+		for (int i = 0; i < int(m_world.subnets.size()); ++i)
+			if (m_world.subnets[size_t(i)].quarantined) m_effects.spawn("liberation", m_map.subnetPos(m_world, i), 0.3f + 0.08f * float(i));
+}
+
 void GameApp::endTurnAnimated()
 {
-	if (m_map.animating() || m_battle || m_quest || m_rift || m_world.pendingBattle >= 0) return;
+	if (m_map.animating() || m_battle || m_quest || m_rift || m_world.pendingBattle >= 0 || campaignHeld()) return;
 	m_map.beforeTurn(m_world);
 	endTurn(m_world);
 	// bursts where things happened, as the rigs get there
@@ -366,14 +407,14 @@ void GameApp::onButton(int button, bool down)
 		if (down) {
 			m_ui.pressed = true;
 			m_ui.pressAt = m_ui.mouse;
-			if (!m_hud.overPanel(m_ui.mouse)) {
+			if (!m_hud.overPanel(m_ui.mouse) && !campaignHeld()) {
 				const int s = m_map.pick(m_world, m_ui.mouse, { 0.f, 0.f, float(m_width), float(m_height) });
 				if (s >= 0) m_hud.selected = s;
 			}
 		} else {
 			m_ui.released = true;
 		}
-	} else if (button == 1 && down && !m_hud.overPanel(m_ui.mouse)) {
+	} else if (button == 1 && down && !m_hud.overPanel(m_ui.mouse) && !campaignHeld()) {
 		// right click: jump to a linked subnet
 		const int s = m_map.pick(m_world, m_ui.mouse, { 0.f, 0.f, float(m_width), float(m_height) });
 		if (s >= 0) {
@@ -469,8 +510,19 @@ void GameApp::onKey(int key, bool down)
 			break;
 		case GLFW_KEY_ESCAPE: m_battle->units[size_t(m_battle->player)].target = -1; break;
 		case GLFW_KEY_F: frameBattle(); break;
+		case GLFW_KEY_H:
+			if (canHandshake(m_world, *m_battle)) handshake();
+			break;
 		default: break;
 		}
+		return;
+	}
+	if (m_world.ending != Ending::None) {
+		if (key == GLFW_KEY_N) newGame(m_seed + 1);
+		return;
+	}
+	if (m_world.handshakeSent) {
+		if (key == GLFW_KEY_R || key == GLFW_KEY_T) endWarNow(key == GLFW_KEY_T);
 		return;
 	}
 	const float step = m_map.camera.distance * 0.04f;
@@ -539,6 +591,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 	} else if (op == "battle") {	// battle [SUBNET]: (debug) put the rig there and fight now
 		int s = -1;
 		if (!(in >> s)) s = m_world.me().subnet;
+		if (s == -1) s = m_world.deepSubnet;	// battle -1: the Deep Subnet, Warden Prime's lair
 		if (s < 0 || s >= int(m_world.subnets.size()) || m_battle) return false;
 		if (m_world.countIn(s, AgentKind::Purger) + m_world.countIn(s, AgentKind::Pirate) == 0) return false;
 		Agent& me = m_world.me();
@@ -613,6 +666,56 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 	} else if (op == "autopilot") {	// autopilot: rift: the autopilot flies, or stops flying
 		if (!m_rift) return false;
 		m_hud.riftAutopilot = m_keys.autopilot = !m_keys.autopilot;
+	} else if (op == "handshake") {	// handshake: battle: broadcast the handshake to Warden Prime
+		if (!m_battle || !canHandshake(m_world, *m_battle)) return false;
+		handshake();
+	} else if (op == "reroute" || op == "terminate") {	// after the handshake: the choice
+		if (!m_world.handshakeSent || m_battle) return false;
+		endWarNow(op == "terminate");
+	} else if (op == "deliver") {	// deliver: hand the fragments in at the docked R&D Sandbox
+		if (!deliverFragments(m_world, m_world.player)) return false;
+	} else if (op == "load") {	// load: the handshake, at an R&D Sandbox
+		if (!loadHandshake(m_world, m_world.player)) return false;
+	} else if (op == "trace") {	// trace: Vex Corrin, at a darknet relay
+		const int at = traceVex(m_world, m_world.player);
+		if (at < 0) return false;
+		m_hud.selected = at;
+	} else if (op == "overclock") {	// overclock mount|module N (from 1), at an R&D Sandbox
+		std::string what;
+		int n = 0;
+		if (!(in >> what >> n) || (what != "mount" && what != "module")) return false;
+		if (!overclock(m_world, m_world.player, what == "module", n - 1)) return false;
+	} else if (op == "fragments") {	// fragments N: (debug) set the code fragments in the rig
+		if (!(in >> m_world.me().fragments)) return false;
+	} else if (op == "research") {	// research N: (debug) add research points
+		int n = 0;
+		if (!(in >> n)) return false;
+		detail::addResearch(m_world, n);
+	} else if (op == "fit") {	// fit arbiter: (debug) a Mk III Arbiter with the handshake loaded
+		std::string what;
+		if (!(in >> what) || what != "arbiter") return false;
+		Agent& me = m_world.me();
+		me.chassis = 5;
+		me.mounts = { { Weapon::Icebreaker, 3 }, { Weapon::Icebreaker, 3 }, { Weapon::FragPacket, 3 }, { Weapon::LogicBomb, 3 }, { Weapon::LogicBomb, 3 } };
+		me.modules = { { ModuleKind::FirewallGen, 3 }, { ModuleKind::AutoPatcher, 3 }, { ModuleKind::PingRadar, 3 }, { ModuleKind::Router, 3 },
+			{ ModuleKind::DataSiphon, 2 } };
+		refit(me);
+		me.hull = me.maxHull;
+	} else if (op == "ending") {	// ending NAME AT: (debug) end the war: deleted, rerouted, complete, ruthless, fallen
+		std::string name;
+		int at = m_world.cycle;
+		if (!(in >> name)) return false;
+		in >> at;
+		static const std::pair<const char*, Ending> kNames[] = { { "deleted", Ending::Deleted }, { "rerouted", Ending::Rerouted },
+			{ "complete", Ending::Complete }, { "ruthless", Ending::Ruthless }, { "fallen", Ending::Fallen } };
+		const auto e = std::find_if(std::begin(kNames), std::end(kNames), [&](const auto& k) { return name == k.first; });
+		if (e == std::end(kNames)) return false;
+		m_world.ending = e->second;
+		m_world.endedAt = at;
+	} else if (op == "newgame") {	// newgame [SEED]
+		uint64_t seed = m_seed + 1;
+		in >> seed;
+		newGame(seed);
 	} else if (op == "credits") {	// credits N: (debug) set the player's credits
 		if (!(in >> m_world.me().credits)) return false;
 	} else if (op == "select") {

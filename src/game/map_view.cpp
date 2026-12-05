@@ -299,6 +299,12 @@ void MapView::build(const World& w, int selected, fx::RenderList& list, std::vec
 		const glm::vec4 c = agentColor(a);
 		switch (a.kind) {
 		case AgentKind::Purger:
+			if (a.id == w.wardenPrime) {	// the kernel sits in the maw
+				m = glm::rotate(glm::translate(glm::mat4(1.f), subnetPos(w, a.subnet) + glm::vec3(0.f, 0.15f, 0.f)), m_time * 0.4f,
+					glm::vec3(0, 1, 0));
+				put(list, agentId(a.id), m_meshes.wardenPrime, glm::scale(m, glm::vec3(1.5f)), c, 3.f + pulse);
+				break;
+			}
 			m = glm::rotate(m, m_time * 1.3f + float(a.id), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
 			put(list, agentId(a.id), m_meshes.swarm, m, c, 2.5f + pulse);
 			break;

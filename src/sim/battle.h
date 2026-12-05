@@ -51,6 +51,7 @@ struct Combatant {
 	bool alive = true;
 	bool escaped = false;
 	int downedBy = -1;			///< unit that dealt the last blow
+	bool boss = false;			///< Warden Prime or Vex Corrin: drawn larger
 
 	bool active() const { return alive && !escaped; }
 };
@@ -64,7 +65,8 @@ struct Shot {
 	glm::vec2 fromPos{ 0.f }, toPos{ 0.f };
 };
 
-enum class BattleOutcome : uint8_t { Running, Won, Lost, Escaped };
+/// Handshake: the player broadcast the handshake to Warden Prime (endgame.h).
+enum class BattleOutcome : uint8_t { Running, Won, Lost, Escaped, Handshake };
 
 struct Battle {
 	int subnet = -1;

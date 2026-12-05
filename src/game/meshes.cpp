@@ -309,6 +309,8 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 	replace(riftTurret, "rift_turret");
 	replace(riftSentinel, "rift_sentinel");
 	replace(riftWarden, "rift_warden");
+	wardenPrime = riftWarden;
+	replace(wardenPrime, "warden_prime");
 }
 
 } // namespace cr

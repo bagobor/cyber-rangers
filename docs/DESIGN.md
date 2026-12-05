@@ -14,8 +14,9 @@ leader *Rachekhan* and the *Kliss* prefix. The game uses its own:
 | Rachekhan | Vex Corrin (black-hat syndicate leader) |
 
 The central twist (the Purgers see machines as alive and users as parasites) also follows
-Space Rangers closely. It stays out of the code until we write the story beats, and we should
-give it a turn of our own before then.
+Space Rangers closely. Milestone 6 gives it a turn of our own: Warden Prime is the Deep Subnet's
+garbage collector, and our minds look like unreferenced memory to it because black-hat brokers
+strip the identity tables that point to them.
 
 ## Stack
 
@@ -221,5 +222,64 @@ diamonds. The HUD shows the wave, the daemons left, the shards and the collapse 
 hull, firewall and gun reloads at the bottom left, and a summary with the cache at the end. P
 hands the rig to the autopilot.
 
+## Milestone 6: R&D, the handshake, Warden Prime and the endings
+
+The rules live in `src/sim/endgame.h`; the war now has an end.
+
+- **Code fragments.** Every swarm deleted in a fight the player comes out of drops 1 to 3
+  fragments into the rig; they take no hold space. AI Rangers hand in one for every swarm they
+  delete.
+- **R&D Sandboxes** can be docked now. They pay 80 credits a fragment and add it to the
+  network's research. Four findings come out on the way to 100 points (at 20, 45, 70 and 100),
+  each in the NetFeed and in full on the Sandbox tab:
+  1. *Not a virus*: the fragments are maintenance code: mark, sweep, reclaim.
+  2. *Mark and sweep*: Warden Prime runs the Deep Subnet's garbage collector and reclaims
+     whatever nothing points to.
+  3. *Unreferenced*: to the collector the machines are the live data and our minds are leaked
+     allocations, and black-hat brokers make it worse by stripping identity tables. The trail
+     leads to Vex Corrin.
+  4. *Handshake compiled*: a signed reference table that tells Warden Prime every mind is still
+     held. Any Sandbox loads it into a rig.
+  Sandboxes also overclock a weapon or module one mark up: 700 credits and 2 fragments from
+  Mk I, 1400 and 4 from Mk II.
+- **Warden Prime** sits in the Deep Subnet and never leaves: 480 hull, a 90-point firewall, two
+  Mk III purge spikes and two Mk III logic-bombs, slow. A rig that jumps in fights it and the
+  swarms around it. Deleting it ends the war by force (a 5000-credit bounty), and every swarm
+  goes dark at once, in the fight and on the map.
+- **The handshake.** With the protocol loaded, the battle offers HANDSHAKE [H]. The fight
+  stops, and back on the map the player chooses: reroute the swarms home, or delete the kernel
+  through its open ports.
+- **Vex Corrin.** After the third finding a darknet relay sells a trace for 2500 credits. It
+  pins Vex (260 hull, Mk III guns) and two bodyguards to a quiet subnet at least two cycles away;
+  jumping in starts the fight at once. Wiping him pays 3000 credits.
+- **The Mesh falls** when the Purgers hold 85% of the subnets. Left alone, the war ends this way
+  around cycle 150 to 250 on most seeds; on some the front holds.
+
+| Ending | How | Bonus |
+|---|---|---|
+| Warden Prime deleted | delete it in battle without the handshake | 5000 |
+| The collector goes home | handshake, reroute, Vex Corrin alive or never traced | 8000 |
+| The Mesh, referenced | handshake, reroute, Vex Corrin wiped | 12000 |
+| Handshake, then delete | handshake, then terminate (the epilogue mentions Vex either way) | 7000 |
+| The Mesh falls | the Purgers quarantine 85% of the subnets | none, score halved |
+
+**The final score** adds 100 a hostile deleted, 400 a subnet liberated, 40 a fragment delivered,
+a tenth of the credits, a twentieth of the trade profit, 50 a contract, 300 a console quest won,
+500 a rift cleared, 2000, 1200 or 600 for Ranger rank 1 to 3, and the ending's bonus. A victory
+multiplies it by 2 − cycle/200, between 1 and 1.75: ×1.75 up to cycle 50, ×1.5 at cycle 100,
+×1 from cycle 200. A fallen Mesh multiplies it by 0.5. The ending screen shows every line, the
+epilogue and a NEW NETWORK button.
+
+Balance, with the autopilot fighting Warden Prime and the swarms in the Deep Subnet at cycle 100
+over 40 seeds: the starting rig wins 0 times, a Bulwark with Mk II guns and modules 2, the same
+Bulwark at Mk III 37, a Mk III Arbiter 40. A fight lasts 25 to 40 rounds.
+
+The screen: Warden Prime has its own Blender model (`warden_prime`), a crowned spire of claws
+and rings, turning in the maw of the Deep Subnet on the map and drawn large in the battle. The
+map labels it WARDEN PRIME and a traced Vex Corrin VEX CORRIN. The top bar shows the research or
+the handshake and the fragments carried.
+
 ## Later milestones
-6. R&D, the handshake protocol, Warden Prime, the endings and the final score.
+
+Nothing is scheduled. Candidates: Ranger skills and experience, wingmen, crypto-exchanges and
+loans, difficulty sliders, community championships on a shared seed.

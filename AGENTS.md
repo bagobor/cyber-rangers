@@ -23,6 +23,11 @@
   real-time run at a fixed 60 Hz, and `riftAutopilot()`. After a balance change, compare the
   autopilot's clear rates with docs/DESIGN.md, Milestone 5. `rift TIER` and `autopilot` show a
   run in a headless picture.
+- The endgame lives in `src/sim/endgame.cpp` (`tests/endgame_test.cpp`): code fragments,
+  research and its four findings, overclocking, the trace on Vex Corrin, Warden Prime, the
+  handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.
+  After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
+  Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

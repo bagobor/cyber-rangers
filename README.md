@@ -27,6 +27,12 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
   turns into a real-time top-down arena shooter: waves of rogue security daemons, a Warden in
   the deeper ones, data shards to collect, a cache with a Zero-Day Relic or a high-mark module
   behind the exit, and a collapse clock.
+- The end of the war: swarms you delete drop Purger code fragments, and R&D Sandboxes buy them,
+  publish what they find and overclock your gear. The research compiles a handshake protocol
+  for Warden Prime, the Purger hive kernel in the Deep Subnet. Delete it by force, or broadcast
+  the handshake and choose: send the swarms home or delete the kernel while its ports are open.
+  A darknet trace on Vex Corrin, the black-hat broker behind the escalation, decides the best
+  ending. Leave the war alone and the Mesh falls. Every ending shows a final score.
 - Effects from fxforge where shots land, swarms die, rigs crash and subnets come back.
 
 ![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
@@ -66,7 +72,8 @@ cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./
 | F | Frame the whole network |
 
 Dock at a hub to open its market, shop, job board and your rig; a darknet relay has a black
-market and its own jobs, and a clinic its services. The tabs at the top of the docked panel switch between them, and the wheel
+market and its own jobs (and a trace on Vex Corrin once R&D names him), a clinic its services,
+and an R&D Sandbox its research, fragment buying and overclocking. The tabs at the top of the docked panel switch between them, and the wheel
 scrolls a long shop. Undocked in a subnet with Purgers (or black-hats looking for a score), the
 next turn starts a battle:
 
@@ -77,6 +84,10 @@ next turn starts a battle:
 | A | Autopilot: let the AI plot your round |
 | Space | Execute the round; when it is over, back to the network |
 | ON / OFF | Switch a mount off to spare it |
+| H | Broadcast the handshake (with it loaded, in a fight with Warden Prime) |
+
+After the handshake a dialog asks what to do with Warden Prime: R sends the swarms home, T
+deletes it. When the war is over the final score comes up, and N starts a new network.
 
 A console job opens a console over the map:
 
@@ -116,8 +127,9 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 
 `--help` lists the steps (`move`, `click`, `key`, `wait`, `shot`, `jump`, `select`, `effect`,
 `look`, for battles `battle`, `plot`, `target`, for docking `tab`, `dock` and `credits`, and for
-jobs `accept` and `choose`, and for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
-`autopilot`).
+jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
+`autopilot`, and for the endgame `deliver`, `load`, `overclock`, `trace`, `handshake`, `reroute`,
+`terminate` and `newgame`).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash
@@ -150,6 +162,22 @@ the rig fly itself, and `hold KEY`, `release KEY`, `aim X Y` and `fire on|off` f
 
 ![Wave 2 of a Mk II rift: a sentinel, two turrets and drones](docs/rift.png)
 
+`fragments N`, `research N` and `fit arbiter` are debug steps that fill the hold with code
+fragments, push the research along and fit a Mk III Arbiter; `battle -1` starts the fight in
+the Deep Subnet, and `ending NAME CYCLE` ends the war at once to show its screen:
+
+```bash
+./build/game/cyber_rangers --headless --input "dock 19; fragments 37; research 52; wait 3; tab rnd; wait 3; shot rnd.png"
+```
+
+![The R&D Sandbox at Lumvex: two findings published, 37 fragments to hand in](docs/rnd.png)
+
+```bash
+./build/game/cyber_rangers --headless --input "fit arbiter; research 100; dock 19; load; battle -1; wait 30; key a; key space; wait 120; handshake; key space; wait 10; reroute; wait 30; shot ending.png"
+```
+
+![The final score after the handshake](docs/ending.png)
+
 ## Assets
 
 - **Quests** live in `data/quests` as `.quest` text files; `src/sim/quest.h` describes the
@@ -157,10 +185,10 @@ the rig fly itself, and `hold KEY`, `release KEY`, `aim X Y` and `fire on|off` f
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
   or with `fxtool set`.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
-  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All fifteen shapes
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All sixteen shapes
   have one: `rig`, `pirate`, `swarm`, `platform`, `deep`, `hub`, `ranger_node`, `rnd`,
-  `exchange`, `clinic`, `darknet`, and the rift daemons `rift_drone`, `rift_turret`,
-  `rift_sentinel`, `rift_warden`. A shape without a file falls back to a stand-in built in
+  `exchange`, `clinic`, `darknet`, the rift daemons `rift_drone`, `rift_turret`,
+  `rift_sentinel`, `rift_warden`, and `warden_prime`, the Purger hive kernel. A shape without a file falls back to a stand-in built in
   `src/game/meshes.cpp`. Model in metres
   with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across.
 - **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`.

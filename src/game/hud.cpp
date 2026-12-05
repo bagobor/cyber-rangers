@@ -1,6 +1,7 @@
 #include "game/hud.h"
 #include "game/hud_style.h"
 
+#include "sim/endgame.h"
 #include "sim/fitting.h"
 #include "sim/rift.h"
 
@@ -84,9 +85,11 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		return;
 	}
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
-	// under an open console the panels draw but take no clicks
+	// under an open console or a modal the panels draw but take no clicks
 	const UiInput blocked;
-	if (quest) m_in = &blocked;
+	const bool ended = m_w.ending != Ending::None;
+	const bool deciding = !ended && m_w.handshakeSent;
+	if (quest || ended || deciding) m_in = &blocked;
 
 	labels(p, area);
 	jobMarkers(p, area);
@@ -105,6 +108,11 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	if (quest) {
 		m_in = &in;
 		consolePanel(p, area);
+	}
+	if (ended || deciding) {
+		m_in = &in;
+		if (ended) endingPanel(p, area);
+		else decisionPanel(p, area);
 	}
 
 	m_lastPanels = m_panels;
@@ -129,6 +137,13 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 			if (s.quarantined) std::snprintf(buf, sizeof buf, "quarantined");
 			else std::snprintf(buf, sizeof buf, "infected %d%%", int(s.infection * 100.f + 0.5f));
 			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, buf, ui::warn, fx::Align::Center, true, true);
+		}
+		if (s.deep && m_w.wardenPrime >= 0 && m_w.agents[size_t(m_w.wardenPrime)].alive)
+			p.text({ at.x - 80.f, at.y + 14.f, at.x + 80.f, at.y + 30.f }, "WARDEN PRIME", ui::bad, fx::Align::Center, true, true);
+		if (m_w.vexCorrin >= 0 && m_w.agents[size_t(m_w.vexCorrin)].alive && m_w.agents[size_t(m_w.vexCorrin)].subnet == i &&
+			!m_w.agents[size_t(m_w.vexCorrin)].travelling()) {
+			const float y = at.y + (swarms > 0 || s.infection > 0.f ? 28.f : 14.f);
+			p.text({ at.x - 80.f, y, at.x + 80.f, y + 16.f }, "VEX CORRIN", ui::warn, fx::Align::Center, true, true);
 		}
 		const int rift = riftIn(m_w, i);
 		if (rift >= 0) {
@@ -164,6 +179,10 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 	const int rank = int(std::find(board.begin(), board.end(), m_w.player) - board.begin()) + 1;
 	item("RANK", "#" + std::to_string(rank) + " of " + std::to_string(board.size()), ui::text);
 	item("SCORE", thousands(score(m_w)), ui::cyan);
+	if (m_w.research.compiled)
+		item("R&D", m_w.handshakeSent ? "handshake sent" : me.handshake ? "handshake loaded" : "handshake ready", ui::good);
+	else item("R&D", std::to_string(m_w.research.points) + " / " + std::to_string(kHandshakeGoal), ui::text);
+	if (me.fragments > 0) item("FRAGMENTS", std::to_string(me.fragments), ui::bad);
 
 	std::string status;
 	if (battle)
@@ -244,9 +263,10 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			case ServerKind::Hub: what = "market, shop, jobs"; break;
 			case ServerKind::Darknet: what = "black market, jobs"; break;
 			case ServerKind::Clinic: what = "patch bay, stims, recompiling"; break;
+			case ServerKind::RnD: what = "research, overclocking"; break;
 			default: break;
 			}
-			const bool dockable = server.trades || server.kind == ServerKind::Clinic;
+			const bool dockable = server.trades || server.kind == ServerKind::Clinic || server.kind == ServerKind::RnD;
 			p.text({ r.x0, r.y0 + 14.f, r.x1 - 70.f, r.y1 }, what, ui::dim, fx::Align::Left, true);
 			if (here && dockable) {
 				if (me.docked == sv) {
@@ -289,7 +309,8 @@ bool Hud::openTab(const std::string& name)
 	const ServerKind k = m_w.servers[size_t(me.docked)].kind;
 	const bool ok = name == "rig" || (name == "market" && m_w.servers[size_t(me.docked)].trades) ||
 		((name == "shop" || name == "jobs") && (k == ServerKind::Hub || k == ServerKind::Darknet)) ||
-		(name == "clinic" && k == ServerKind::Clinic);
+		(name == "clinic" && k == ServerKind::Clinic) || (name == "rnd" && k == ServerKind::RnD) ||
+		(name == "trace" && k == ServerKind::Darknet && m_w.research.stage >= 3);
 	if (!ok) return false;
 	m_tab = name;
 	m_tabServer = me.docked;
@@ -307,8 +328,10 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	if (s.kind == ServerKind::Hub) tabs.push_back({ "shop", "SHOP" });
 	if (s.kind == ServerKind::Darknet) tabs.push_back({ "shop", "BLACK MARKET" });
 	if (s.kind == ServerKind::Clinic) tabs.push_back({ "clinic", "CLINIC" });
+	if (s.kind == ServerKind::RnD) tabs.push_back({ "rnd", "R&D SANDBOX" });
 	if (s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet) tabs.push_back({ "jobs", "JOBS" });
-	tabs.push_back({ "rig", "YOUR RIG" });
+	if (s.kind == ServerKind::Darknet && m_w.research.stage >= 3) tabs.push_back({ "trace", "TRACE" });
+	tabs.push_back({ "rig", tabs.size() >= 4 ? "RIG" : "YOUR RIG" });
 	if (m_tabServer != me.docked || std::none_of(tabs.begin(), tabs.end(), [&](const auto& t) { return t.first == m_tab; })) {
 		m_tab = tabs.front().first;
 		m_tabServer = me.docked;
@@ -341,6 +364,8 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	else if (m_tab == "shop") shopTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "clinic") clinicTab(p, body, body.y0);
 	else if (m_tab == "jobs") jobsTab(p, body, body.y0 - m_scroll);
+	else if (m_tab == "rnd") rndTab(p, body, body.y0 - m_scroll);
+	else if (m_tab == "trace") traceTab(p, body, body.y0);
 	else rigTab(p, body, body.y0 - m_scroll);
 	p.popClip();
 }
@@ -887,6 +912,7 @@ void Hud::executePanel(fx::Painter& p, const fx::Box& b)
 		case BattleOutcome::Won: what = "VICTORY"; c = ui::good; break;
 		case BattleOutcome::Lost: what = "RIG CRASHED"; c = ui::bad; break;
 		case BattleOutcome::Escaped: what = "BROKE OFF"; c = ui::warn; break;
+		case BattleOutcome::Handshake: what = "HANDSHAKE SENT"; c = ui::cyan; break;
 		case BattleOutcome::Running: break;
 		}
 		p.text(row(in, y, 26.f), what, c);
@@ -901,6 +927,10 @@ void Hud::executePanel(fx::Painter& p, const fx::Box& b)
 	p.text(row(in, y, 16.f), "All units act at once.", ui::dim, fx::Align::Left, true);
 	y += 22.f;
 	if (button(p, row(in, y, 24.f), "AUTOPILOT PLOT  [A]", !busy && !bt.over()) && onAutopilot) onAutopilot();
+	y += 30.f;
+	if (m_w.me().handshake && primeUnit(bt, m_w) >= 0 &&
+		button(p, row(in, y, 24.f), "HANDSHAKE  [H]", !busy && canHandshake(m_w, bt), true) && onHandshake)
+		onHandshake();
 	const fx::Box btn{ in.x0, in.y1 - 52.f, in.x1, in.y1 };
 	if (button(p, btn, busy ? "..." : "EXECUTE ROUND  [Space]", !busy, true) && onExecute) onExecute();
 }

@@ -2,6 +2,7 @@
 
 #include "sim/world.h"
 #include "sim/contracts.h"
+#include "sim/endgame.h"
 #include "sim/fitting.h"
 #include "sim/internal.h"
 #include "sim/rift.h"
@@ -402,6 +403,7 @@ void thinkRanger(World& w, Agent& a)
 
 void thinkPirate(World& w, Agent& a)
 {
+	if (a.id == w.vexCorrin) return;	// traced: holed up where the trace found him
 	const Subnet& here = w.subnets[size_t(a.subnet)];
 	// stay where there is prey, else roam (away from Purgers and fleets)
 	bool prey = false;
@@ -417,6 +419,7 @@ void thinkPirate(World& w, Agent& a)
 
 void thinkPurger(World& w, Agent& a)
 {
+	if (a.id == w.wardenPrime) return;	// the kernel stays home
 	const Subnet& here = w.subnets[size_t(a.subnet)];
 	// infect until the subnet falls, then move on to clean ones
 	const float leave = here.deep ? 0.25f : here.quarantined ? 0.5f : 0.f;
@@ -475,7 +478,13 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 	if (t.kind == AgentKind::Purger) {
 		t.alive = false;
 		w.events.push_back({ SimEvent::Type::SwarmDeleted, subnet, t.id });
+		if (t.id == w.wardenPrime) {
+			detail::primeDeleted(w, killer);
+			return;
+		}
 		++w.swarmsDeleted;
+		// AI Rangers hand their fragments in to the Sandboxes
+		if (killer && killer->kind == AgentKind::Ranger) detail::addResearch(w, 1);
 		if (killer && killer->kind != AgentKind::Pirate) {
 			++killer->kills;
 			killer->credits += 150;
@@ -488,6 +497,10 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 	} else if (t.kind == AgentKind::Pirate) {
 		t.alive = false;
 		w.events.push_back({ SimEvent::Type::RigCrashed, subnet, t.id });
+		if (t.id == w.vexCorrin) {
+			detail::vexDeleted(w, killer);
+			return;
+		}
 		if (killer && killer->kind != AgentKind::Purger) {
 			++killer->kills;
 			killer->credits += 200;
@@ -768,6 +781,7 @@ bool patch(World& w, int id, std::string* why)
 
 void endTurn(World& w)
 {
+	if (w.ending != Ending::None) return;
 	w.events.clear();
 	// decisions
 	for (size_t i = 0; i < w.agents.size(); ++i) {
@@ -801,7 +815,8 @@ void endTurn(World& w)
 	{
 		const Agent& me = w.me();
 		if (me.alive && !me.travelling() && me.docked < 0 && me.downTurns == 0) {
-			if (w.countIn(me.subnet, AgentKind::Purger) > 0) w.pendingBattle = me.subnet;
+			const bool vex = w.vexCorrin >= 0 && w.agents[size_t(w.vexCorrin)].alive && w.agents[size_t(w.vexCorrin)].subnet == me.subnet;
+			if (w.countIn(me.subnet, AgentKind::Purger) > 0 || vex) w.pendingBattle = me.subnet;
 			else if (w.countIn(me.subnet, AgentKind::Pirate) > 0 && w.rng.chance(0.6f)) w.pendingBattle = me.subnet;
 		}
 	}
@@ -830,6 +845,7 @@ void endTurn(World& w)
 		}
 	detail::scanSmugglers(w);
 	detail::updateRifts(w);
+	detail::updateEndgame(w);
 	for (Agent& a : w.agents)
 		if (a.downTurns > 0) --a.downTurns;
 	++w.cycle;
@@ -852,8 +868,8 @@ std::vector<int> leaderboard(const World& w)
 int score(const World& w)
 {
 	const Agent& p = w.me();
-	return p.kills * 100 + p.liberations * 400 + p.credits / 10 + std::max(0, p.tradeProfit) / 20 + p.contractsDone * 50 +
-		p.questsWon * 300 + p.riftsCleared * 500;
+	return p.kills * 100 + p.liberations * 400 + p.fragmentsDelivered * 40 + p.credits / 10 + std::max(0, p.tradeProfit) / 20 +
+		p.contractsDone * 50 + p.questsWon * 300 + p.riftsCleared * 500;
 }
 
 } // namespace cr

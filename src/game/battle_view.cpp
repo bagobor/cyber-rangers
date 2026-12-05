@@ -188,11 +188,17 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 		const bool hurt = !c.alive;
 		switch (c.kind) {
 		case AgentKind::Purger:
+			if (c.boss) {	// Warden Prime turns slowly and stands tall
+				m = glm::rotate(m, m_time * 0.4f, glm::vec3(0, 1, 0));
+				put(list, unitId(u), m_meshes.wardenPrime, glm::scale(m, glm::vec3(7.f)), col, hurt ? 0.6f : 3.f + pulse);
+				break;
+			}
 			m = glm::rotate(m, m_time * 1.3f + float(u), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
 			put(list, unitId(u), m_meshes.swarm, glm::scale(m, glm::vec3(3.2f)), col, hurt ? 0.6f : 2.5f + pulse);
 			break;
 		case AgentKind::Pirate:
-			put(list, unitId(u), m_meshes.pirate, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.4f)), col, 2.5f);
+			put(list, unitId(u), m_meshes.pirate, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.boss ? 3.4f : 2.4f)), col,
+				c.boss ? 3.2f : 2.5f);
 			break;
 		case AgentKind::Player:
 			put(list, unitId(u), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.8f)), col, 3.f + pulse);

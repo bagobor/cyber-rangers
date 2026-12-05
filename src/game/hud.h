@@ -44,6 +44,9 @@ public:
 	std::function<void()> onCloseQuest;		///< settles the quest and closes the console
 	std::function<void()> onDive;			///< dives into the rift in the player's subnet
 	std::function<void()> onLeaveRift;		///< jacks out of a running rift, or closes a finished one
+	std::function<void()> onHandshake;		///< battle: broadcast the handshake to Warden Prime
+	std::function<void(bool terminate)> onEndWar;	///< after the handshake: reroute home or delete
+	std::function<void()> onNewGame;		///< the war is over: a new network
 
 	/// Set while a battle is on screen.
 	Battle* battle = nullptr;
@@ -68,7 +71,7 @@ public:
 	void toast(const std::string& msg, bool error = false);
 	/// Mouse wheel over a panel: scrolls a long shop or rig list.
 	void scroll(float dy) { m_scroll = std::max(0.f, m_scroll - dy * 30.f); }
-	/// Docked tabs, by name: "market", "shop", "jobs", "rig", "clinic" (scripts use it).
+	/// Docked tabs, by name: "market", "shop", "jobs", "rig", "clinic", "rnd", "trace" (scripts use it).
 	bool openTab(const std::string& name);
 	void tick(float dt) { m_toastTime = std::max(0.f, m_toastTime - dt); }
 
@@ -102,6 +105,14 @@ private:
 	void logPanel(fx::Painter& p, const fx::Box& b);
 	void executePanel(fx::Painter& p, const fx::Box& b);
 	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
+
+	// hud_endgame.cpp
+	void rndTab(fx::Painter& p, const fx::Box& in, float y);
+	void traceTab(fx::Painter& p, const fx::Box& in, float y);
+	/// After the handshake: reroute or terminate. Modal.
+	void decisionPanel(fx::Painter& p, const fx::Box& area);
+	/// The war is over: the epilogue and the final score. Modal.
+	void endingPanel(fx::Painter& p, const fx::Box& area);
 
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
 	/// The rift in the selected subnet, in the subnet panel; returns the y below it.

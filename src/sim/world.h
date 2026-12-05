@@ -224,13 +224,17 @@ struct Agent {
 	int contractsDone = 0;
 	int questsWon = 0;
 	int riftsCleared = 0;
+	int fragments = 0;			///< Purger code fragments in the hold (no hold space)
+	int fragmentsDelivered = 0;	///< to R&D Sandbox Servers
+	bool handshake = false;		///< carries the compiled handshake protocol (endgame.h)
 	int retreats = 0;
 	int downTurns = 0;			///< turns left patching up after a retreat
 
 	bool travelling() const { return destination >= 0; }
 	int cargoUsed() const;
 	bool hostileToCoalition() const { return kind == AgentKind::Purger || kind == AgentKind::Pirate; }
-	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100 + contractsDone * 15 + questsWon * 30 + riftsCleared * 40; }
+	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100 + contractsDone * 15 + questsWon * 30 + riftsCleared * 40 +
+		fragmentsDelivered * 2; }
 };
 
 // ---------------------------------------------------------------------------
@@ -256,6 +260,16 @@ struct SimEvent {
 // ---------------------------------------------------------------------------
 // the world
 // ---------------------------------------------------------------------------
+
+/// How the war ended (endgame.h). None while the campaign runs.
+enum class Ending : uint8_t { None, Deleted, Rerouted, Complete, Ruthless, Fallen };
+
+/// The R&D Sandboxes' work on the Purger code, network-wide.
+struct Research {
+	int points = 0;			///< fragments analysed, the player's and the AI Rangers'
+	int stage = 0;			///< findings published, 0..4 (endgame.h)
+	bool compiled = false;	///< the handshake protocol is ready to load
+};
 
 struct GenOptions {
 	int subnets = 18;
@@ -290,6 +304,13 @@ struct World {
 	/// Quests the player has finished, won or lost: each runs once.
 	std::vector<std::string> questsDone;
 	std::vector<Rift> rifts;
+	Research research;
+	int wardenPrime = -1;		///< the Purger hive kernel, in the Deep Subnet
+	int vexCorrin = -1;			///< the black-hat leader, once traced (-1 before)
+	bool vexDown = false;		///< Vex Corrin has been wiped
+	bool handshakeSent = false;	///< the player broadcast the handshake to Warden Prime
+	Ending ending = Ending::None;
+	int endedAt = -1;			///< the cycle the war ended
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
@@ -333,13 +354,14 @@ void refit(Agent& a);
 int patchCost(const Agent& a);
 bool patch(World& w, int agent, std::string* why = nullptr);
 
-/// One cycle for the whole network.
+/// One cycle for the whole network. Does nothing once the war has ended.
 void endTurn(World& w);
 
 /// Rangers and the player by rank points, best first.
 std::vector<int> leaderboard(const World& w);
 
-/// The campaign score so far: kills, liberations, credits, trade, contracts, console quests and rifts.
+/// The campaign score so far: kills, liberations, code fragments, credits, trade, contracts, console quests and
+/// rifts. finalScore (endgame.h) adds the ending and the speed multiplier.
 int score(const World& w);
 
 } // namespace cr

@@ -1,6 +1,7 @@
 // Turn-based combat inside a subnet (battle.h).
 
 #include "sim/battle.h"
+#include "sim/endgame.h"
 #include "sim/fitting.h"
 #include "sim/internal.h"
 
@@ -127,6 +128,7 @@ Battle startBattle(World& w, int subnet)
 		b.units.push_back(c);
 	}
 	for (Combatant& c : b.units) {
+		c.boss = c.agent >= 0 && (c.agent == w.wardenPrime || c.agent == w.vexCorrin);
 		c.from = c.plot = c.pos;
 		c.cooldown.assign(c.mounts.size(), 0);
 	}
@@ -365,6 +367,15 @@ void battleRound(Battle& b)
 		b.log.push_back("R" + std::to_string(b.round) + ": you deal " + std::to_string(dealt) + ", take " + std::to_string(taken) +
 			(absorbed > 0 ? " (firewall soaks " + std::to_string(absorbed) + ")" : "") + ".");
 
+	// a boss Purger down (Warden Prime): its swarms go dark
+	for (const Combatant& c : b.units) {
+		if (!c.boss || c.side != BattleSide::Purger || c.alive) continue;
+		bool dark = false;
+		for (Combatant& o : b.units)
+			if (o.side == BattleSide::Purger && o.active()) o.escaped = dark = true;
+		if (dark) b.log.push_back("The hive kernel is down. Every swarm in the fight goes dark.");
+	}
+
 	// outcome
 	if (!me.alive) {
 		b.outcome = BattleOutcome::Lost;
@@ -406,6 +417,7 @@ void finishBattle(World& w, Battle& b)
 		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) detail::deleted(w, a, killer, b.subnet);
 		else detail::retreat(w, a, by ? by->name : std::string("hostile code"));
 	}
+	detail::battleFragments(w, b);
 	// what the player's Data-Siphon pulls out of the wrecks
 	Agent& me = w.me();
 	const RigBonus bonus = rigBonus(me);
