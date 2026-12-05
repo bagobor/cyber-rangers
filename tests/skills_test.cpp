@@ -43,12 +43,12 @@ void give(World& w, int levels)
 TEST_CASE("experience buys levels on a rising curve")
 {
 	CHECK(xpForLevel(1) == 0);
-	CHECK(xpForLevel(2) == 100);
-	CHECK(xpForLevel(3) == 300);
+	CHECK(xpForLevel(2) == 80);
+	CHECK(xpForLevel(3) == 240);
 	CHECK(levelOf(0) == 1);
-	CHECK(levelOf(99) == 1);
-	CHECK(levelOf(100) == 2);
-	CHECK(levelOf(4500) == 10);
+	CHECK(levelOf(79) == 1);
+	CHECK(levelOf(80) == 2);
+	CHECK(levelOf(3600) == 10);
 	for (int l = 2; l < 30; ++l) CHECK(xpForLevel(l + 1) - xpForLevel(l) > xpForLevel(l) - xpForLevel(l - 1));
 }
 
@@ -61,7 +61,7 @@ TEST_CASE("each level is a skill point, and a skill stops at its peak")
 	CHECK(why == "no skill points to spend");
 
 	const size_t news = w.news.size();
-	detail::gainXp(w, w.me(), XpSource::Combat, 350);
+	detail::gainXp(w, w.me(), XpSource::Combat, 300);
 	CHECK(level(w.me()) == 3);
 	CHECK(skillPoints(w.me()) == 2);
 	CHECK(w.news.size() == news + 1);	// one line for the jump from 1 to 3
@@ -100,8 +100,8 @@ TEST_CASE("Targeting and Evasion show up in the rig's battle numbers")
 	}
 	const RigBonus after = rigBonus(me);
 	CHECK(after.accuracy == doctest::Approx(before.accuracy + 0.09f));
-	CHECK(after.damage == doctest::Approx(before.damage * 1.12f));
-	CHECK(me.evasion == doctest::Approx(evasion + 0.075f));
+	CHECK(after.damage == doctest::Approx(before.damage * 1.09f));
+	CHECK(me.evasion == doctest::Approx(evasion + 0.15f));
 }
 
 TEST_CASE("Market-Ops moves prices, but never so far that a server pays more than it asks")
@@ -137,8 +137,8 @@ TEST_CASE("selling at a profit and deleting swarms earn experience")
 		}
 		REQUIRE(b.outcome == BattleOutcome::Won);
 		finishBattle(w, b);
-		CHECK(w.me().xp == 40);
-		CHECK(w.me().xpFrom[size_t(XpSource::Combat)] == 40);
+		CHECK(w.me().xp == kKillXp);
+		CHECK(w.me().xpFrom[size_t(XpSource::Combat)] == kKillXp);
 	}
 	{
 		World w = generate(1);
@@ -228,7 +228,7 @@ TEST_CASE("Botnet Command brings drones into battles")
 	for (const Combatant& c : b.units) {
 		if (!c.botnet) continue;
 		CHECK(c.side == BattleSide::Coalition);
-		CHECK(c.mounts[0].tier == 2);
+		CHECK(c.mounts[0].tier == 1);
 		CHECK(glm::length(c.pos) < b.radius);
 	}
 	// a drone lost in the fight is not a security daemon lost
@@ -238,6 +238,33 @@ TEST_CASE("Botnet Command brings drones into battles")
 	b.outcome = BattleOutcome::Escaped;
 	finishBattle(w, b);
 	CHECK(w.subnets[size_t(w.me().subnet)].fleet == 2);
+}
+
+TEST_CASE("botnet drones fly escort on the rig's target and leave the other units alone")
+{
+	World w = arena(2);
+	const Battle plain = startBattle(w, w.me().subnet);
+	w.me().skills[size_t(Skill::Botnet)] = 5;
+	Battle b = startBattle(w, w.me().subnet);
+	// the drones come last, so everyone else keeps their place and their AI
+	REQUIRE(b.units.size() == plain.units.size() + 3);
+	for (size_t i = 0; i < plain.units.size(); ++i) {
+		CHECK(b.units[i].name == plain.units[i].name);
+		CHECK_FALSE(b.units[i].botnet);
+	}
+	int target = -1;
+	for (int i = 0; i < int(b.units.size()); ++i)
+		if (b.units[size_t(i)].side == BattleSide::Purger) target = i;
+	REQUIRE(target >= 0);
+	REQUIRE(plotTarget(b, b.player, target));
+	plotMove(b, b.player, b.units[size_t(b.player)].pos + glm::vec2(0.f, 2.f));
+	battleRound(b);
+	const Combatant& me = b.units[size_t(b.player)];
+	for (const Combatant& c : b.units) {
+		if (!c.botnet || !c.active()) continue;
+		if (b.units[size_t(target)].active()) CHECK(c.target == target);
+		CHECK(glm::distance(c.pos, me.pos + c.escort) < 1.6f);
+	}
 }
 
 TEST_CASE("quest files may test skills without declaring them")

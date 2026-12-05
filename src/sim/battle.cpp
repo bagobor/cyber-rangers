@@ -61,11 +61,11 @@ Combatant drone(int n, int skill)
 	c.kind = AgentKind::Ranger;
 	c.side = BattleSide::Coalition;
 	c.botnet = true;
-	c.hull = c.maxHull = 35 + 10 * skill;
-	c.firewall = c.maxFirewall = 5 * skill;
+	c.hull = c.maxHull = 24 + 4 * skill;
+	c.firewall = c.maxFirewall = skill;
 	c.speed = 3.2f;
 	c.evasion = 0.08f;
-	c.mounts = { { Weapon::Icebreaker, skill >= 4 ? 3 : skill >= 2 ? 2 : 1 } };
+	c.mounts = { { Weapon::Icebreaker, skill >= 4 ? 2 : 1 } };
 	return c;
 }
 
@@ -127,13 +127,6 @@ Battle startBattle(World& w, int subnet)
 	for (int id : rigs) b.units.push_back(fromAgent(w.agents[size_t(id)], BattleSide::Coalition));
 	const int nRigs = int(b.units.size());
 	for (int k = 0; k < nRigs; ++k) b.units[size_t(k)].pos = formation(k, nRigs, -0.55f * R, -2.f);
-	// the player's botnet, just behind the rigs
-	const int drones = botnetDrones(w.me());
-	for (int d = 0; d < drones; ++d) {
-		Combatant c = drone(d + 1, skillLevel(w.me(), Skill::Botnet));
-		c.pos = formation(d, drones, -0.68f * R, -1.6f, 0.5f * kSpacing);
-		b.units.push_back(c);
-	}
 	if (purgers)
 		for (int f = 0; f < sn.fleet; ++f) {
 			Combatant c = daemon(f + 1);
@@ -151,6 +144,15 @@ Battle startBattle(World& w, int subnet)
 		Combatant c = fromAgent(w.agents[size_t(pirates[size_t(k)])], BattleSide::Pirate);
 		if (b.raid) c.pos = formation(k, int(pirates.size()), 0.5f * R, 1.8f);
 		else c.pos = glm::vec2((float(k) - float(pirates.size() - 1) * 0.5f) * kSpacing, 0.7f * R);
+		b.units.push_back(c);
+	}
+	// the player's botnet, just behind the rigs; last in the list, so the
+	// other units keep their indices (and their AI's fan-out) with or without it
+	const int drones = botnetDrones(w.me());
+	for (int d = 0; d < drones; ++d) {
+		Combatant c = drone(d + 1, skillLevel(w.me(), Skill::Botnet));
+		c.pos = formation(d, drones, -0.68f * R, -1.6f, 0.5f * kSpacing);
+		c.escort = c.pos - b.units[size_t(b.player)].pos;
 		b.units.push_back(c);
 	}
 	for (Combatant& c : b.units) {
@@ -269,9 +271,17 @@ void battleRound(Battle& b)
 	Combatant& me = b.units[size_t(b.player)];
 
 	// plots
-	for (int u = 0; u < int(b.units.size()); ++u)
-		if (u != b.player && b.units[size_t(u)].active()) aiPlot(b, u);
 	if (me.target >= 0 && !b.units[size_t(me.target)].active()) me.target = -1;
+	for (int u = 0; u < int(b.units.size()); ++u) {
+		Combatant& c = b.units[size_t(u)];
+		if (u == b.player || !c.active()) continue;
+		aiPlot(b, u);
+		// the botnet flies escort: behind the rig, on the rig's target
+		if (c.botnet && me.active()) {
+			c.plot = clampMove(b, u, me.plot + c.escort);
+			if (me.target >= 0) c.target = me.target;
+		}
+	}
 
 	// everyone moves at once
 	for (int u = 0; u < int(b.units.size()); ++u) {

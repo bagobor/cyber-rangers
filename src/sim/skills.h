@@ -27,6 +27,7 @@
 namespace cr {
 
 constexpr int kMaxSkill = 5;
+constexpr int kKillXp = 60;	///< experience for a swarm or black-hat deleted
 
 const char* skillName(Skill s);
 /// The lowercase one-word name scripts and quest files use: "targeting", "market", ...

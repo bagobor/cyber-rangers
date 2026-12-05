@@ -246,6 +246,8 @@ The rules live in `src/sim/endgame.h`; the war now has an end.
   Mk III purge spikes and two Mk III logic-bombs, slow. A rig that jumps in fights it and the
   swarms around it. Deleting it ends the war by force (a 5000-credit bounty), and every swarm
   goes dark at once, in the fight and on the map.
+  Between fights it mends 40 hull a cycle (`kPrimeRepair`), so a string of lost fights cannot
+  wear it down.
 - **The handshake.** With the protocol loaded, the battle offers HANDSHAKE [H]. The fight
   stops, and back on the map the player chooses: reroute the swarms home, or delete the kernel
   through its open ports.
@@ -284,13 +286,13 @@ the handshake and the fragments carried.
 The rules live in `src/sim/skills.h`. A Ranger earns experience from what they do and spends a
 point a level on six skills.
 
-- **Levels.** Level L needs 50·L·(L−1) experience in all: 100 for level 2, 300 for level 3,
-  4500 for level 10. Each level past the first is one skill point, and a skill takes up to 5.
+- **Levels.** Level L needs 40·L·(L−1) experience in all: 80 for level 2, 240 for level 3,
+  3600 for level 10. Each level past the first is one skill point, and a skill takes up to 5.
 - **Experience.**
 
   | Source | Experience |
   |---|---|
-  | Combat | 40 a swarm or black-hat deleted, 300 for Vex Corrin |
+  | Combat | 60 a swarm or black-hat deleted, 300 for Vex Corrin |
   | Trade | a twenty-fifth of the profit on each sale |
   | Contracts | 60 a contract, 120 a console quest won |
   | Darknet | 80 a smuggling run, 120 a darknet console quest won |
@@ -301,22 +303,41 @@ point a level on six skills.
 
   | Skill | Effect |
   |---|---|
-  | Targeting | +3% hit chance, +4% damage, in battles and rifts |
-  | Evasion | +2.5% evasion; 4% less damage taken in rifts |
+  | Targeting | +3% hit chance, +3% damage, in battles and rifts |
+  | Evasion | +5% evasion; 5% less damage taken in rifts |
   | Systems Engineering | 10% less wear, 8% smaller patch bills |
   | Market-Ops | buy 1% cheaper, sell 1% dearer (a server never pays more than it asks) |
   | Social Engineering | 6% more contract and console quest pay |
   | Botnet Command | a botnet drone for every two points (rounded up) |
 
-  Botnet drones fight on the rig's side: hull 35 + 10 a point, firewall 5 a point,
-  an Icebreaker Mk I, Mk II from 2 points, Mk III from 4. A drone lost does not count against
-  the subnet's security daemons.
+  Botnet drones fly escort: they keep their place behind the rig, fire at its target and come
+  last in the battle's unit list, so the other units' AI moves as it would without them. Each
+  has hull 24 + 4 a point, a firewall of 1 a point and an Icebreaker Mk I (Mk II from 4 points).
+  A drone lost does not count against the subnet's security daemons.
 - **Specialization.** The source with the most experience names the Ranger: Net-Enforcer
   (combat), Data-Broker (trade), Fixer (contracts), Black-Hat (darknet), Rift Diver or Frontline
   Ranger (the war). Under 100 experience the Ranger is a Rookie.
 - **Quests** see the skills as counters named `targeting`, `evasion`, `systems`, `market`,
   `social` and `botnet`, so a `.quest` file can offer `* [social >= 2] ...` without declaring
   them. Help Desk Con and Cell 404 now have one such choice each.
+
+Balance, from probes over 30 seeds (December 2026):
+
+- A player who hunts swarms of up to three, dives every rift within two jumps and moves up to a
+  Bulwark Mk II at cycle 25 and Mk III at cycle 70 reaches level 1.8 at cycle 10, 4.4 at
+  cycle 50, 6.9 at cycle 100 and 9.8 at cycle 200. Without the rifts: 1.2, 3.7, 5.8 and 7.4.
+  Trade, contracts and quests come on top, so an all-round player should stand near level 8 at
+  cycle 100: seven points, enough to max one skill and start a second, never all six (30
+  points).
+- AI Rangers earn experience by the same rules (mostly from trade) and stand at level 3.6 on
+  average at cycle 100. They spend no points.
+- Against Warden Prime at cycle 80 (40 seeds, autopilot), a Bulwark Mk II wins 0 times bare,
+  22 with Targeting 5, 21 with Botnet Command 5, 2 with Evasion 5 (which keeps it alive, 100
+  rounds on average, without the damage to finish), 31 with Targeting 5 and Evasion 2. A
+  Bulwark Mk III wins 36 bare and 39 to 40 with any of them.
+- Against four early swarms with the starting rig, the rig ends with 49% of its hull bare, 69%
+  with Targeting 5, 72% with Evasion 5, and 99% with Botnet Command 3, whose drones draw the
+  swarms that close in. Systems Engineering 5 halves the wear (0.71 to 0.35).
 
 The screen: the top bar shows LEVEL N and the unspent points; K or a click opens the Ranger
 panel with the experience bar, where it came from, the specialization and a row a skill with

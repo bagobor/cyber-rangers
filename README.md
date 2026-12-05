@@ -191,7 +191,7 @@ experience:
 ./build/game/cyber_rangers --headless --input "xp 900 combat; xp 500 trade; xp 300 rifts; learn targeting; learn targeting; learn botnet; learn botnet; learn botnet; skills; wait 4; shot ranger.png"
 ```
 
-![The Ranger panel at level 6](docs/ranger.png)
+![The Ranger panel at level 7, one point to spend](docs/ranger.png)
 
 ## Assets
 

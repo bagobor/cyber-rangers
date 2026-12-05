@@ -504,7 +504,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		if (killer && killer->kind != AgentKind::Pirate) {
 			++killer->kills;
 			killer->credits += 150;
-			detail::gainXp(w, *killer, XpSource::Combat, 40);
+			detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
 		}
 		if (killer && killer->kind != AgentKind::Pirate) detail::contractKill(w, *killer, subnet);
 		const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
@@ -521,7 +521,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		if (killer && killer->kind != AgentKind::Purger) {
 			++killer->kills;
 			killer->credits += 200;
-			detail::gainXp(w, *killer, XpSource::Combat, 40);
+			detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
 		}
 		w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
 			(killer && killer->kind == AgentKind::Player ? std::string("You wipe black-hat ") : "Black-hat ") + t.name +

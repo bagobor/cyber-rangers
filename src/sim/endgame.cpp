@@ -319,6 +319,10 @@ void detail::battleFragments(World& w, const Battle& b)
 void detail::updateEndgame(World& w)
 {
 	if (w.ending != Ending::None) return;
+	if (w.wardenPrime >= 0) {
+		Agent& prime = w.agents[size_t(w.wardenPrime)];
+		if (prime.alive) prime.hull = std::min(prime.maxHull, prime.hull + kPrimeRepair);
+	}
 	int n = 0, q = 0;
 	for (const Subnet& s : w.subnets) {
 		if (s.deep) continue;

@@ -64,6 +64,17 @@ TEST_CASE("Warden Prime waits in the Deep Subnet and never leaves")
 	CHECK_FALSE(w.agents[size_t(w.wardenPrime)].travelling());
 }
 
+TEST_CASE("Warden Prime mends between fights, so lost battles do not wear it down")
+{
+	World w = generate(2);
+	Agent& prime = w.agents[size_t(w.wardenPrime)];
+	prime.hull = 100;
+	endTurn(w);
+	CHECK(prime.hull == 100 + kPrimeRepair);
+	for (int i = 0; i < 20; ++i) endTurn(w);
+	CHECK(prime.hull == prime.maxHull);
+}
+
 TEST_CASE("swarms deleted in the player's battle drop code fragments")
 {
 	World w = generate(1);

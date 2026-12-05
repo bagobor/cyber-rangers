@@ -38,6 +38,7 @@ constexpr int kFragmentCredits = 80;	///< an R&D Sandbox pays this per fragment
 constexpr int kTracePrice = 2500;		///< a darknet relay's trace on Vex Corrin
 constexpr int kVexBounty = 3000;
 constexpr float kFallenShare = 0.85f;	///< of the subnets quarantined: the Mesh falls
+constexpr int kPrimeRepair = 40;		///< hull Warden Prime mends a cycle, so lost fights do not wear it down
 
 /// Research points at which finding `stage` (1..kStages) is published.
 int stageThreshold(int stage);

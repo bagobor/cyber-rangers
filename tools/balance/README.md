@@ -1,0 +1,16 @@
+# Balance probes
+
+Small programs that play the sim without a screen and print numbers to compare with
+docs/DESIGN.md. Build the sim first (`ninja -C build/sim`), then one probe:
+
+```bash
+c++ -std=c++20 -O2 -Isrc -Ibuild/sim/_deps/glm-src tools/balance/levelling.cpp build/sim/libcrsim.a -o build/levelling
+```
+
+```bash
+./build/levelling 3 1 300 1
+```
+
+- `levelling.cpp`: how fast an active player levels over a campaign (Milestone 7).
+- `skills_vs_prime.cpp CYCLE`: Warden Prime against Bulwarks with skill mixes (Milestones 6, 7).
+- `skills_small_fight.cpp SWARMS [TIER]`: what each combat skill does in a small fight.

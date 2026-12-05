@@ -22,7 +22,6 @@ const char* const kKeys[kSkills] = { "targeting", "evasion", "systems", "market"
 const char* const kTitles[kXpSources] = { "Net-Enforcer", "Data-Broker", "Fixer", "Black-Hat", "Rift Diver", "Frontline Ranger" };
 const char* const kSources[kXpSources] = { "combat", "trade", "contracts", "darknet", "rifts", "the war" };
 
-int pct(float f) { return int(f * 100.f + 0.5f); }
 
 } // namespace
 
@@ -44,22 +43,22 @@ std::string skillEffect(Skill s, int n)
 {
 	char buf[120];
 	switch (s) {
-	case Skill::Targeting: std::snprintf(buf, sizeof buf, "+%d%% hit chance, +%d%% damage", 3 * n, 4 * n); break;
-	case Skill::Evasion: std::snprintf(buf, sizeof buf, "+%d%% evasion, -%d%% rift damage", pct(0.025f * float(n)), 4 * n); break;
+	case Skill::Targeting: std::snprintf(buf, sizeof buf, "+%d%% hit chance, +%d%% damage", 3 * n, 3 * n); break;
+	case Skill::Evasion: std::snprintf(buf, sizeof buf, "+%d%% evasion, -%d%% rift damage", 5 * n, 5 * n); break;
 	case Skill::Systems: std::snprintf(buf, sizeof buf, "-%d%% wear, -%d%% patch bills", 10 * n, 8 * n); break;
 	case Skill::MarketOps: std::snprintf(buf, sizeof buf, "buy %d%% cheaper, sell %d%% dearer", n, n); break;
 	case Skill::Social: std::snprintf(buf, sizeof buf, "+%d%% contract and quest pay", 6 * n); break;
 	case Skill::Botnet: {
 		const int d = (n + 1) / 2;
 		if (d == 0) std::snprintf(buf, sizeof buf, "no botnet drones");
-		else std::snprintf(buf, sizeof buf, "%d botnet drone%s in battles, Mk %s", d, d == 1 ? "" : "s", n >= 4 ? "III" : n >= 2 ? "II" : "I");
+		else std::snprintf(buf, sizeof buf, "%d botnet drone%s in battles, Mk %s", d, d == 1 ? "" : "s", n >= 4 ? "II" : "I");
 		break;
 	}
 	}
 	return buf;
 }
 
-int xpForLevel(int level) { return level <= 1 ? 0 : 50 * level * (level - 1); }
+int xpForLevel(int level) { return level <= 1 ? 0 : 40 * level * (level - 1); }
 
 int levelOf(int xp)
 {
@@ -92,14 +91,14 @@ const char* specialization(const Agent& a)
 }
 
 float skillAccuracy(const Agent& a) { return 0.03f * float(skillLevel(a, Skill::Targeting)); }
-float skillDamage(const Agent& a) { return 1.f + 0.04f * float(skillLevel(a, Skill::Targeting)); }
-float skillEvasion(const Agent& a) { return 0.025f * float(skillLevel(a, Skill::Evasion)); }
+float skillDamage(const Agent& a) { return 1.f + 0.03f * float(skillLevel(a, Skill::Targeting)); }
+float skillEvasion(const Agent& a) { return 0.05f * float(skillLevel(a, Skill::Evasion)); }
 float wearFactor(const Agent& a) { return 1.f - 0.1f * float(skillLevel(a, Skill::Systems)); }
 float patchFactor(const Agent& a) { return 1.f - 0.08f * float(skillLevel(a, Skill::Systems)); }
 float buyFactor(const Agent& a) { return 1.f - 0.01f * float(skillLevel(a, Skill::MarketOps)); }
 float sellFactor(const Agent& a) { return 1.f + 0.01f * float(skillLevel(a, Skill::MarketOps)); }
 float rewardFactor(const Agent& a) { return 1.f + 0.06f * float(skillLevel(a, Skill::Social)); }
-float riftDamageTaken(const Agent& a) { return 1.f - 0.04f * float(skillLevel(a, Skill::Evasion)); }
+float riftDamageTaken(const Agent& a) { return 1.f - 0.05f * float(skillLevel(a, Skill::Evasion)); }
 int botnetDrones(const Agent& a) { return (skillLevel(a, Skill::Botnet) + 1) / 2; }
 
 void detail::gainXp(World& w, Agent& a, XpSource from, int xp)
