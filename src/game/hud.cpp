@@ -3,6 +3,7 @@
 
 #include "sim/endgame.h"
 #include "sim/fitting.h"
+#include "sim/finance.h"
 #include "sim/wing.h"
 #include "sim/skills.h"
 #include "sim/rift.h"
@@ -283,6 +284,7 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 		item("R&D", m_w.handshakeSent ? "handshake sent" : me.handshake ? "handshake loaded" : "handshake ready", ui::good);
 	else item("R&D", std::to_string(m_w.research.points) + " / " + std::to_string(kHandshakeGoal), ui::text,
 		float(m_w.research.points) / float(kHandshakeGoal));
+	if (me.debt > 0) item("Debt", thousands(me.debt), overdue(m_w, me) ? ui::bad : ui::warn);
 	if (me.fragments > 0) item("Fragments", std::to_string(me.fragments), ui::bad);
 
 	// the Ranger and the menu, at the right end
@@ -458,10 +460,11 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			case ServerKind::Clinic: what = "patch bay, stims, recompiling"; break;
 			case ServerKind::RnD: what = "research, overclocking"; break;
 			case ServerKind::RangerNode: what = "wingmen for hire"; break;
+			case ServerKind::Exchange: what = "bank, loans, tokens"; break;
 			default: break;
 			}
 			const bool dockable = server.trades || server.kind == ServerKind::Clinic || server.kind == ServerKind::RnD ||
-				server.kind == ServerKind::RangerNode;
+				server.kind == ServerKind::RangerNode || server.kind == ServerKind::Exchange;
 			p.text({ r.x0, r.y0 + 14.f, r.x1 - 70.f, r.y1 }, what, ui::dim, fx::Align::Left, true);
 			if (here && dockable) {
 				if (me.docked == sv) {
@@ -506,7 +509,8 @@ bool Hud::openTab(const std::string& name)
 	const bool ok = name == "rig" || (name == "market" && m_w.servers[size_t(me.docked)].trades) ||
 		((name == "shop" || name == "jobs") && (k == ServerKind::Hub || k == ServerKind::Darknet)) ||
 		(name == "clinic" && k == ServerKind::Clinic) || (name == "rnd" && k == ServerKind::RnD) ||
-		(name == "trace" && k == ServerKind::Darknet && m_w.research.stage >= 3) || (name == "wing" && k == ServerKind::RangerNode);
+		(name == "trace" && k == ServerKind::Darknet && m_w.research.stage >= 3) || (name == "wing" && k == ServerKind::RangerNode) ||
+		((name == "bank" || name == "tokens") && k == ServerKind::Exchange);
 	if (!ok) return false;
 	m_tab = name;
 	m_tabServer = me.docked;
@@ -526,6 +530,10 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	if (s.kind == ServerKind::Clinic) tabs.push_back({ "clinic", "Clinic" });
 	if (s.kind == ServerKind::RnD) tabs.push_back({ "rnd", "R&D Sandbox" });
 	if (s.kind == ServerKind::RangerNode) tabs.push_back({ "wing", "Wing" });
+	if (s.kind == ServerKind::Exchange) {
+		tabs.push_back({ "bank", "Bank" });
+		tabs.push_back({ "tokens", "Tokens" });
+	}
 	if (s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet) tabs.push_back({ "jobs", "Jobs" });
 	if (s.kind == ServerKind::Darknet && m_w.research.stage >= 3) tabs.push_back({ "trace", "Trace" });
 	tabs.push_back({ "rig", tabs.size() >= 4 ? "Rig" : "Your rig" });
@@ -564,6 +572,8 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	else if (m_tab == "rnd") rndTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "trace") traceTab(p, body, body.y0);
 	else if (m_tab == "wing") wingTab(p, body, body.y0 - m_scroll);
+	else if (m_tab == "bank") bankTab(p, body, body.y0 - m_scroll);
+	else if (m_tab == "tokens") tokensTab(p, body, body.y0 - m_scroll);
 	else rigTab(p, body, body.y0 - m_scroll);
 	p.popClip();
 }

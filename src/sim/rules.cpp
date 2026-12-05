@@ -8,6 +8,7 @@
 #include "sim/internal.h"
 #include "sim/rift.h"
 #include "sim/wing.h"
+#include "sim/finance.h"
 
 #include <algorithm>
 #include <cmath>
@@ -282,6 +283,7 @@ bool orderDock(World& w, int id, int server, std::string* why)
 	a.docked = server;
 	a.route.clear();
 	detail::docked(w, a);
+	detail::collectDebt(w, a);
 	if (a.kind == AgentKind::Player) detail::syncWing(w);
 	return true;
 }
@@ -969,6 +971,7 @@ void endTurn(World& w)
 	economy(w);
 	repairDocked(w);
 	detail::payWing(w);
+	detail::updateFinance(w);
 	// Auto-Patchers mend rigs in flight; clinic stims wear off
 	for (Agent& a : w.agents) {
 		if (!a.alive || a.chassis < 0) continue;
@@ -1011,7 +1014,7 @@ std::vector<int> leaderboard(const World& w)
 int score(const World& w)
 {
 	const Agent& p = w.me();
-	return p.kills * 100 + p.liberations * 400 + p.fragmentsDelivered * 40 + p.credits / 10 + std::max(0, p.tradeProfit) / 20 +
+	return p.kills * 100 + p.liberations * 400 + p.fragmentsDelivered * 40 + netWorth(w, p) / 10 + std::max(0, p.tradeProfit) / 20 +
 		p.contractsDone * 50 + p.questsWon * 300 + p.riftsCleared * 500;
 }
 

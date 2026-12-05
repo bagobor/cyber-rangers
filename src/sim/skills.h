@@ -63,6 +63,8 @@ float patchFactor(const Agent& a);		///< multiplies patch bills
 float buyFactor(const Agent& a);		///< multiplies market buy prices
 float sellFactor(const Agent& a);		///< multiplies market sell prices
 float rewardFactor(const Agent& a);		///< multiplies contract and quest pay
+float spreadFactor(const Agent& a);		///< Market-Ops: multiplies the exchanges' token spread
+float loanRateFactor(const Agent& a);	///< Social Engineering: multiplies a loan's rate
 float riftDamageTaken(const Agent& a);	///< multiplies damage the rig takes in a rift
 float riftClearBonus(const Agent& a);	///< added to an AI Ranger's chance to clear a rift it dives
 /// Botnet drones that join the rig's battles.

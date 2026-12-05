@@ -8,6 +8,7 @@
 #include "sim/fitting.h"
 #include "sim/skills.h"
 #include "sim/wing.h"
+#include "sim/finance.h"
 
 #include <bit>
 #include <filesystem>
@@ -243,6 +244,13 @@ template <class A> void io(A& a, Agent& x)
 		v(a, x.wage);
 		v(a, x.unpaid);
 	}
+	if (a.version >= 4) {
+		v(a, x.deposit);
+		v(a, x.debt);
+		v(a, x.debtDue);
+		v(a, x.tokens);
+		v(a, x.tokenCost);
+	}
 	a.line();
 }
 
@@ -345,6 +353,11 @@ template <class A> void io(A& a, World& w)
 	v(a, w.ending);
 	v(a, w.endedAt);
 	a.line();
+	if (a.version >= 4) {
+		v(a, w.tokenPrice);
+		v(a, w.tokenHistory);
+		a.line();
+	}
 }
 
 template <class A> void io(A& a, SaveInfo& x)
@@ -501,6 +514,8 @@ bool readSave(std::istream& in, World& w, std::string* why)
 	// saves from before wingmen: the Ranger Nodes post their boards now
 	if (info.version < 3)
 		for (int i = 0; i < int(loaded.servers.size()); ++i) detail::stockRecruits(loaded, i);
+	// and from before the exchanges: opening prices
+	if (info.version < 4) detail::initFinance(loaded);
 	w = std::move(loaded);
 	return true;
 }

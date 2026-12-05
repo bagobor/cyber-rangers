@@ -4,6 +4,7 @@
 #include "sim/skills.h"
 #include "sim/contracts.h"
 #include "sim/fitting.h"
+#include "sim/finance.h"
 
 #include <algorithm>
 #include <cmath>
@@ -402,7 +403,7 @@ FinalScore finalScore(const World& w)
 	line("Hostiles deleted (" + std::to_string(p.kills) + ")", p.kills * 100);
 	line("Subnets liberated (" + std::to_string(p.liberations) + ")", p.liberations * 400);
 	line("Code fragments to R&D (" + std::to_string(p.fragmentsDelivered) + ")", p.fragmentsDelivered * 40);
-	line("Net Credits", p.credits / 10);
+	line("Net worth", netWorth(w, p) / 10);
 	line("Trade profit", std::max(0, p.tradeProfit) / 20);
 	line("Contracts (" + std::to_string(p.contractsDone) + ")", p.contractsDone * 50);
 	line("Console quests won (" + std::to_string(p.questsWon) + ")", p.questsWon * 300);

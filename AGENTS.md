@@ -49,6 +49,11 @@
   `src/game/hud_wing.cpp`. A wingman is an `Agent` of kind `Wingman` that copies the player's
   place through `detail::syncWing()`; call it after any code that moves or docks the player
   directly. `dock 18; tab wing; hire N` hires one headless on the default seed.
+- Exchanges live in `src/sim/finance.cpp` (`tests/finance_test.cpp`), their tabs in
+  `src/game/hud_exchange.cpp`. `spreadFactor()` and `loanRateFactor()` in skills.cpp carry
+  Market-Ops and Social Engineering. Token prices use their own `Rng`; keep `w.rng` out of
+  finance so trading never changes the war. Server 21 is an exchange on the default seed:
+  `dock 21; deposit N; borrow N; buytoken mesh|hype|q N; tab bank|tokens`.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

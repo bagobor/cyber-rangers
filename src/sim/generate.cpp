@@ -7,6 +7,7 @@
 #include "sim/fitting.h"
 #include "sim/rift.h"
 #include "sim/wing.h"
+#include "sim/finance.h"
 
 #include <algorithm>
 #include <cmath>
@@ -390,6 +391,7 @@ World generate(uint64_t seed, const GenOptions& o)
 	if (!w.rifts.empty())
 		w.say(NewsKind::Info, "A Zero-Day Rift (Mk I) flickers in " + w.subnets[size_t(w.rifts[0].subnet)].name +
 				", one jump away. Rogue daemons inside, a cache behind them.");
+	detail::initFinance(w);
 	return w;
 }
 

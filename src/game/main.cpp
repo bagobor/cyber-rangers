@@ -48,6 +48,8 @@ void usage()
 		"                       fragments N, research N, fit arbiter, ending NAME [CYCLE]\n"
 		"                       (debug); battle -1 fights in the Deep Subnet |\n"
 		"                       skills | learn SKILL | xp N [SOURCE] (debug) | hire N | dismiss N |\n"
+		"                       deposit N | withdraw N | borrow N | repay N |\n"
+		"                       buytoken mesh|hype|q N | selltoken mesh|hype|q N |\n"
 		"                       savegame SLOT | loadgame SLOT (autosave, quicksave,\n"
 		"                       slot1..3) |\n"
 		"                       menu title|newgame|pause|save|load|none | type TEXT\n"

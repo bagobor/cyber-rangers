@@ -178,6 +178,9 @@ private:
 	/// hud_wing.cpp: the Ranger Node's board, and the wing the player flies with.
 	void wingTab(fx::Painter& p, const fx::Box& in, float y);
 	float wingRoster(fx::Painter& p, const fx::Box& in, float y);
+	/// hud_exchange.cpp: the Crypto-Exchange's deposit and loan, and its tokens.
+	void bankTab(fx::Painter& p, const fx::Box& in, float y);
+	void tokensTab(fx::Painter& p, const fx::Box& in, float y);
 	/// After the handshake: reroute or terminate. Modal.
 	void decisionPanel(fx::Painter& p, const fx::Box& area);
 	/// The war is over: the epilogue and the final score. Modal.

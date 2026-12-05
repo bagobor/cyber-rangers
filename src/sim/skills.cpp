@@ -109,6 +109,8 @@ float patchFactor(const Agent& a) { return 1.f - 0.08f * float(skillLevel(a, Ski
 float buyFactor(const Agent& a) { return 1.f - 0.01f * float(skillLevel(a, Skill::MarketOps)); }
 float sellFactor(const Agent& a) { return 1.f + 0.01f * float(skillLevel(a, Skill::MarketOps)); }
 float rewardFactor(const Agent& a) { return 1.f + 0.06f * float(skillLevel(a, Skill::Social)); }
+float spreadFactor(const Agent& a) { return 1.f - 0.12f * float(skillLevel(a, Skill::MarketOps)); }
+float loanRateFactor(const Agent& a) { return 1.f - 0.08f * float(skillLevel(a, Skill::Social)); }
 float riftDamageTaken(const Agent& a) { return 1.f - 0.05f * float(skillLevel(a, Skill::Evasion)); }
 float riftClearBonus(const Agent& a) { return 0.02f * float(skillLevel(a, Skill::Targeting) + skillLevel(a, Skill::Evasion)); }
 int botnetDrones(const Agent& a) { return (skillLevel(a, Skill::Botnet) + 1) / 2; }

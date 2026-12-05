@@ -3,6 +3,7 @@
 #include "sim/contracts.h"
 #include "sim/save.h"
 #include "sim/skills.h"
+#include "sim/finance.h"
 #include "sim/wing.h"
 
 #include <core/video.h>
@@ -833,6 +834,19 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int n = 0;
 		const std::vector<int> wing = wingOf(m_world, m_world.player);
 		if (!(in >> n) || n < 1 || n > int(wing.size()) || !dismissWingman(m_world, wing[size_t(n - 1)])) return false;
+	} else if (op == "deposit" || op == "withdraw" || op == "borrow" || op == "repay") {	// deposit|withdraw|borrow|repay N at an exchange
+		int n = 0;
+		if (!(in >> n)) return false;
+		const int id = m_world.player;
+		const bool ok = op == "deposit" ? depositCredits(m_world, id, n) : op == "withdraw" ? withdrawCredits(m_world, id, n) :
+			op == "borrow" ? borrow(m_world, id, n) : repay(m_world, id, n);
+		if (!ok) return false;
+	} else if (op == "buytoken" || op == "selltoken") {	// buytoken|selltoken mesh|hype|q N at an exchange
+		std::string key;
+		int n = 0;
+		Token t{};
+		if (!(in >> key >> n) || !tokenFromKey(key, t)) return false;
+		if (!(op == "buytoken" ? buyToken(m_world, m_world.player, t, n) : sellToken(m_world, m_world.player, t, n))) return false;
 	} else if (op == "accept") {	// accept N: take offer N (from 1) on the docked server's board; a quest opens the console
 		int n = 0;
 		if (!(in >> n) || m_world.me().docked < 0) return false;

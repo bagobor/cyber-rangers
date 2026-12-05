@@ -14,7 +14,8 @@
 // `a.version >= N` and raise kSaveVersion to N.
 //
 // Versions: 1 the first; 2 adds Agent::route; 3 adds wingmen (Agent::leader,
-// wage and unpaid, Server::recruits).
+// wage and unpaid, Server::recruits); 4 adds the exchanges (Agent::deposit,
+// debt, debtDue, tokens and tokenCost, World::tokenPrice and tokenHistory).
 
 #include "sim/world.h"
 
@@ -23,7 +24,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 3;
+constexpr int kSaveVersion = 4;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

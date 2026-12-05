@@ -111,6 +111,11 @@ constexpr int kSkills = 6;
 enum class XpSource : uint8_t { Combat, Trade, Contracts, Darknet, Rifts, War };
 constexpr int kXpSources = 6;
 
+/// Tokens traded at Crypto-Exchanges (finance.h): MeshBond follows the war,
+/// HypeCoin follows nothing at all, Q-Futures pay off as subnets fall.
+enum class Token : uint8_t { MeshBond, HypeCoin, QFutures };
+constexpr int kTokens = 3;
+
 /// Something a server sells: a chassis (id = chassis index), a weapon, a module or a relic.
 struct ShopItem {
 	enum class Kind : uint8_t { Chassis, Weapon, Module, Relic };
@@ -256,6 +261,13 @@ struct Agent {
 	int wage = 0;				///< credits a cycle, paid by the leader; a recruit's asking wage
 	int unpaid = 0;				///< cycles in a row the leader could not pay
 
+	// the Crypto-Exchanges' ledger (finance.h)
+	int deposit = 0;			///< credits on deposit, earning interest; safe when the rig crashes
+	int debt = 0;				///< what a loan stands at, interest included
+	int debtDue = -1;			///< the cycle the loan falls due; -1 without one
+	std::array<int, kTokens> tokens{};		///< tokens held, kept at the exchanges
+	std::array<int, kTokens> tokenCost{};	///< what they cost, to show the profit
+
 	bool travelling() const { return destination >= 0; }
 	int cargoUsed() const;
 	bool hostileToCoalition() const { return kind == AgentKind::Purger || kind == AgentKind::Pirate; }
@@ -354,6 +366,9 @@ struct World {
 	bool handshakeSent = false;	///< the player broadcast the handshake to Warden Prime
 	Ending ending = Ending::None;
 	int endedAt = -1;			///< the cycle the war ended
+	/// Token prices in credits now, and once a cycle for the last kTokenHistory cycles (finance.h).
+	std::array<float, kTokens> tokenPrice{};
+	std::vector<std::array<float, kTokens>> tokenHistory;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }

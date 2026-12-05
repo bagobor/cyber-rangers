@@ -464,7 +464,35 @@ GDD §6 gives Botnet Command "hiring and coordinating allied wingman rigs"; the 
 - **Save version 3** adds `Agent::leader`, `wage` and `unpaid` and `Server::recruits`. Older
   saves load; their Ranger Nodes post a fresh board.
 
+## After milestone 8: exchanges and loans
+
+GDD §8 gives the Crypto-Exchanges "loans, interest deposits, credit transfers, financial
+services"; the code is `src/sim/finance.*` (tests in `tests/finance_test.cpp`) and
+`src/game/hud_exchange.cpp`. Every order needs the rig docked at a Crypto-Exchange, which now
+opens Bank and Tokens tabs. Credit transfers are left out: with one player nobody can receive
+them.
+
+- **Deposit**: 0.5% interest a cycle, compounded at the end of every cycle (5,000 credits
+  grow to about 8,200 over 100 cycles). A crash takes a fifth of the credits on hand and none
+  of the deposit.
+- **Loan**: the limit is 2,000 credits at level 1 and 1,000 more a level, at most 12,000. It
+  costs 1.5% a cycle, less 8% of that for each point of Social Engineering, and falls due 30
+  cycles after the first credit borrowed. From the cycle after it falls due the loan is
+  overdue: the rate doubles, the exchanges lend nothing more, and every server the player
+  docks at takes what credits it can toward the debt.
+- **Tokens**: MeshBond follows the war (it drifts toward 100 less 130 a share of the network
+  quarantined, plus 5 a liberated subnet), Q-Futures bet the other way (toward 30 plus 260 a
+  share quarantined), and HypeCoin drifts toward 20 with 12% noise and a 5% chance each of a
+  pump (x1.5 to x2) and a dump (x0.4 to x0.6) every cycle, both in the NetFeed. A trade costs
+  a 4% spread each way, less 12% of that for each point of Market-Ops. The tab shows the last
+  48 cycles of each price. Prices run on random numbers of their own (from the seed and the
+  cycle), so the war plays out the same whatever the player trades.
+- **Score**: the score and the final score count net worth (credits, deposit and tokens at
+  today's selling price, less the loan) where they counted credits.
+- **Save version 4** adds `Agent::deposit`, `debt`, `debtDue`, `tokens` and `tokenCost` and
+  the world's token prices and price history. Older saves load with today's opening prices.
+
 ## Later milestones
 
-Nothing is scheduled. Candidates: crypto-exchanges and loans, community championships
+Nothing is scheduled. Candidates: community championships
 on a shared seed (a seed and campaign options are all a championship needs now).

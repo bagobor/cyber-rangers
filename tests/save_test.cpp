@@ -133,7 +133,7 @@ TEST_CASE("a damaged save or one from another version does not load and leaves t
 	fails(good.substr(0, good.size() / 2));	// cut short
 	{
 		std::string other = good;
-		other.replace(other.find(" 3 "), 3, " 99 ");
+		other.replace(other.find(" 4 "), 3, " 99 ");
 		fails(other);
 		CHECK(why.find("version 99") != std::string::npos);
 	}
@@ -256,6 +256,10 @@ TEST_CASE("a version 1 save still loads, without a route")
 	World a = w;
 	for (Server& s : a.servers) s.recruits.clear();
 	for (Server& s : back.servers) s.recruits.clear();
+	// and the exchanges open at fresh prices
+	CHECK(back.tokenHistory.size() == 1);
+	a.tokenPrice = back.tokenPrice;
+	a.tokenHistory = back.tokenHistory;
 	CHECK(text(back) == text(a));
 }
 

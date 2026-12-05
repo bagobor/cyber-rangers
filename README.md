@@ -42,6 +42,9 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 - Wingmen: Ranger Nodes post Rangers for hire. A wingman costs a signing fee and a wage every
   cycle, flies and docks with you, fights on your side, fires at your target and keeps a range
   that suits its temper. Its bounties are yours. Botnet Command makes room for up to three.
+- Crypto-Exchanges: a deposit that earns interest and survives a crash, a loan sized by your
+  level that turns costly once overdue, and three tokens to trade: MeshBond follows the war,
+  Q-Futures bet against it, HypeCoin pumps and dumps. The score counts your net worth.
 - Campaigns: a title screen, a new-game screen (your Ranger handle, the network seed, its size
   and the Purger pressure), save and load in three slots plus a quick save, and an autosave
   after every cycle.
@@ -103,8 +106,8 @@ was about to start when you saved starts again after loading.
 
 Dock at a hub to open its market, shop, job board and your rig; a darknet relay has a black
 market and its own jobs (and a trace on Vex Corrin once R&D names him), a clinic its services,
-an R&D Sandbox its research, fragment buying and overclocking, and a Ranger Node its board of
-wingmen for hire. The tabs at the top of the docked panel switch between them, and the wheel
+an R&D Sandbox its research, fragment buying and overclocking, a Ranger Node its board of
+wingmen for hire, and a Crypto-Exchange its bank and tokens. The tabs at the top of the docked panel switch between them, and the wheel
 scrolls a long shop. Undocked in a subnet with Purgers (or black-hats looking for a score), the
 next turn starts a battle:
 
@@ -167,8 +170,9 @@ The picture at the top undocks, then points at Jetorb-7 to show its card and rou
 `look`, for battles `battle`, `plot`, `target`, for docking `tab`, `dock` and `credits`, and for
 jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
 `autopilot`, and for the endgame `deliver`, `load`, `overclock`, `trace`, `handshake`, `reroute`,
-`terminate` and `newgame`, for skills `skills` and `learn`, and for wingmen `hire` and
-`dismiss`).
+`terminate` and `newgame`, for skills `skills` and `learn`, for wingmen `hire` and
+`dismiss`, and for the exchanges `deposit`, `withdraw`, `borrow`, `repay`, `buytoken` and
+`selltoken`).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash
@@ -234,6 +238,14 @@ A Ranger Node's Wing tab, with one wingman hired at cycle 30:
 ```
 
 ![The Wing tab at the Fyrryn Ranger Node](docs/wing.png)
+
+The Iontor Crypto-Exchange's Tokens tab at cycle 40, with a deposit, a loan and two tokens held:
+
+```bash
+./build/game/cyber_rangers --headless --turns 40 --input "dock 21; credits 6000; deposit 2500; borrow 2000; buytoken mesh 10; buytoken hype 25; tab tokens; shot exchange.png"
+```
+
+![The Tokens tab at the Iontor Crypto-Exchange](docs/exchange.png)
 
 `--title` starts on the title screen, `menu NAME` opens a screen (`title`, `newgame`, `pause`,
 `save`, `load`, `none`), `type TEXT` types into the new-campaign screen's focused field, and
