@@ -73,8 +73,9 @@ The game runs offscreen with a fixed clock, for checks and pictures:
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
   or with `fxtool set`.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
-  body and `<name>_trim.glb` the neon parts, which the game tints per faction. Made so far: `rig`,
-  `pirate`, `swarm`, `platform`, `hub`. Shapes without a file (`deep`, `ranger_node`, `rnd`,
-  `exchange`, `clinic`, `darknet`) use stand-ins built in `src/game/meshes.cpp`. Model in metres
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All eleven shapes
+  have one: `rig`, `pirate`, `swarm`, `platform`, `deep`, `hub`, `ranger_node`, `rnd`,
+  `exchange`, `clinic`, `darknet`. A shape without a file falls back to a stand-in built in
+  `src/game/meshes.cpp`. Model in metres
   with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across.
 - **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`.

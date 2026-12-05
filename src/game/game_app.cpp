@@ -281,7 +281,9 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 	} else if (op == "look") {	// look SUBNET DISTANCE: camera on a subnet
 		int s = -1;
 		float d = 0.f;
-		if (!(in >> s >> d) || s < 0 || s >= int(m_world.subnets.size())) return false;
+		if (!(in >> s >> d)) return false;
+		if (s < 0) s = m_world.deepSubnet;	// look -1: the Deep Subnet
+		if (s >= int(m_world.subnets.size())) return false;
 		m_map.camera.target = m_map.subnetPos(m_world, s);
 		m_map.camera.distance = d;
 	} else if (op == "select") {

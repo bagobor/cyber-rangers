@@ -30,7 +30,7 @@ void usage()
 		"  --input \"STEPS\"      ';'-separated, one step a frame: move X Y | click X Y [B] |\n"
 		"                       down B | up B | scroll D | key NAME | wait N | shot F.png |\n"
 		"                       jump SUBNET | select SUBNET | effect NAME SUBNET |\n"
-		"                       look SUBNET DISTANCE\n"
+		"                       look SUBNET DISTANCE (-1: the Deep Subnet)\n"
 		"  --headless           no window: draw offscreen\n"
 		"  --scale F            headless pixels per window unit (default 1)\n"
 		"\n"
