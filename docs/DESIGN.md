@@ -527,7 +527,7 @@ known from cycle 0, and battles a series of Execute clicks.
 - **The map**: the camera frames the charted subnets (at least 11x6.5 world units) and glides
   to take in new charts once a turn's moves end; F frames them again. The floor carries
   circuitry with pulses running along it, chips with blinking lights and motes rising out of
-  it; packets run both ways along charted links. The player's rig has faint radar waves, a beam of
+  it; packets run both ways along charted links. The player's rig has a faint radar sweep, a beam of
   light, a chevron and a HUD tag (with an arrow on the map's edge when it is out of view).
 - **The battle clock** (GDD's interactive combat, "pause and plan"): the round rules are
   unchanged, and the game plays the rounds one after another as soon as the last one has

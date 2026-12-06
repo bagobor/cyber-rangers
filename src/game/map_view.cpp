@@ -496,20 +496,40 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 		}
 	}
 
-	// the player's beacon: faint radar waves sweeping out over the floor, and
-	// a column of light over the rig, so the eye finds it without shouting
+	// the player's beacon: a radar sweep turning over the floor round the rig
+	// (a beam with a fading trail over faint range rings), and a column of
+	// light over the rig, so the eye finds it without shouting
 	{
 		const glm::vec3 p = agentPos(w, me.id);
 		const glm::vec3 base = me.travelling() ? p - glm::vec3(0.f, 0.3f, 0.f) : subnetPos(w, me.subnet) + glm::vec3(0.f, 0.08f, 0.f);
-		for (int k = 0; k < 2; ++k) {
-			const float u = std::fmod(m_time * 0.22f + float(k) * 0.5f, 1.f);
-			const float r = 0.8f + 1.4f * u;
-			const glm::vec4 c{ 0.3f, 0.9f, 1.f, 0.3f * (1.f - u) * (1.f - u) };
-			constexpr int kSegs = 64;
+		constexpr float kReach = 2.1f, kInner = 0.75f;
+		const glm::vec3 col{ 0.3f, 0.95f, 1.f };
+		auto ring = [&](float r, float alpha) {
+			constexpr int kSegs = 72;
 			for (int i = 0; i < kSegs; ++i) {
 				const float a0 = 2.f * kPi * float(i) / kSegs, a1 = 2.f * kPi * float(i + 1) / kSegs;
-				addLine(lines, base + glm::vec3(std::cos(a0) * r, 0.f, std::sin(a0) * r), base + glm::vec3(std::cos(a1) * r, 0.f, std::sin(a1) * r), c);
+				addLine(lines, base + glm::vec3(std::cos(a0) * r, 0.f, std::sin(a0) * r), base + glm::vec3(std::cos(a1) * r, 0.f, std::sin(a1) * r),
+					glm::vec4(col, alpha));
 			}
+		};
+		ring(kReach, 0.14f);
+		ring((kInner + kReach) * 0.5f, 0.06f);
+		// ticks on the outer ring every 30 degrees
+		for (int k = 0; k < 12; ++k) {
+			const float a = float(k) * kPi / 6.f;
+			const glm::vec3 d{ std::cos(a), 0.f, std::sin(a) };
+			addLine(lines, base + d * (kReach - 0.1f), base + d * kReach, glm::vec4(col, 0.2f));
+		}
+		// the beam and its afterglow: spokes behind it, fading
+		const float sweep = m_time * 1.3f;
+		constexpr int kTrail = 28;
+		constexpr float kTrailArc = 1.1f;
+		for (int i = 0; i <= kTrail; ++i) {
+			const float t = float(i) / float(kTrail);
+			const float a = sweep - t * kTrailArc;
+			const glm::vec3 d{ std::cos(a), 0.f, std::sin(a) };
+			const float alpha = i == 0 ? 0.55f : 0.2f * (1.f - t) * (1.f - t);
+			addLine(lines, base + d * kInner, base + d * kReach, glm::vec4(col, alpha));
 		}
 		// a beam: a fan of lines a little apart, so it reads from far out
 		const glm::vec3 top = base + glm::vec3(0.f, 3.2f, 0.f);
