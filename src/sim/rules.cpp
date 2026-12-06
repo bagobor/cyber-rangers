@@ -76,14 +76,14 @@ bool goodContraband(Good g) { return g == Good::ZeroDays || g == Good::NeuralSti
 
 const WeaponSpec& weaponSpec(Weapon w)
 {
-	//                          name               range dmg  acc  homing splash reload wear
+	//                          name               range dmg  acc  homing splash reload wear energy
 	static const WeaponSpec specs[kWeapons] = {
-		{ "Laser-icebreaker", 9.f, 8, 0.85f, false, 0.f, 0, 0.015f },
-		{ "Fragmentation packet", 5.f, 11, 0.7f, false, 2.f, 0, 0.02f },
-		{ "Homing logic-bomb", 12.f, 18, 0.9f, true, 0.f, 2, 0.04f },
-		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f },
-		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f },
-		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f },
+		{ "Laser-icebreaker", 9.f, 8, 0.85f, false, 0.f, 0, 0.015f, 2 },
+		{ "Fragmentation packet", 5.f, 11, 0.7f, false, 2.f, 0, 0.02f, 3 },
+		{ "Homing logic-bomb", 12.f, 18, 0.9f, true, 0.f, 2, 0.04f, 4 },
+		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f, 0 },
+		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f, 0 },
+		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f, 0 },
 	};
 	return specs[int(w)];
 }
@@ -93,9 +93,11 @@ void outfit(Agent& a, Rng& rng)
 	a.mounts.clear();
 	a.modules.clear();
 	a.relics.clear();
+	a.core = 0;
 	switch (a.kind) {
 	case AgentKind::Player:
 		a.chassis = kPathfinder;
+		a.core = 1;
 		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket }, { Weapon::LogicBomb } };
 		a.modules = { { ModuleKind::FirewallGen } };
 		break;
@@ -103,6 +105,7 @@ void outfit(Agent& a, Rng& rng)
 	case AgentKind::Wingman:
 		// traders fly Couriers, the rest Pathfinders
 		a.chassis = a.aggression < 0.3f ? 0 : kPathfinder;
+		a.core = 1;
 		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket } };
 		if (a.aggression > 0.6f) a.mounts.push_back({ Weapon::LogicBomb });
 		a.modules = { { ModuleKind::FirewallGen } };

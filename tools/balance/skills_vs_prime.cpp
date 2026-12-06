@@ -8,8 +8,8 @@
 #include <vector>
 using namespace cr;
 void fit(Agent& me, int rig){
-  if(rig==1){ me.chassis=3; me.mounts={{Weapon::Icebreaker,2},{Weapon::FragPacket,2},{Weapon::LogicBomb,2},{Weapon::LogicBomb,2}}; me.modules={{ModuleKind::FirewallGen,2},{ModuleKind::AutoPatcher,2},{ModuleKind::PingRadar,2}}; }
-  if(rig==2){ me.chassis=3; me.mounts={{Weapon::Icebreaker,3},{Weapon::FragPacket,3},{Weapon::LogicBomb,3},{Weapon::LogicBomb,3}}; me.modules={{ModuleKind::FirewallGen,3},{ModuleKind::AutoPatcher,3},{ModuleKind::PingRadar,3}}; }
+  if(rig==1){ me.chassis=3; me.core=2; me.mounts={{Weapon::Icebreaker,2},{Weapon::FragPacket,2},{Weapon::LogicBomb,2},{Weapon::LogicBomb,2}}; me.modules={{ModuleKind::FirewallGen,2},{ModuleKind::AutoPatcher,2},{ModuleKind::PingRadar,2}}; }
+  if(rig==2){ me.chassis=3; me.core=3; me.mounts={{Weapon::Icebreaker,3},{Weapon::FragPacket,3},{Weapon::LogicBomb,3},{Weapon::LogicBomb,3}}; me.modules={{ModuleKind::FirewallGen,3},{ModuleKind::AutoPatcher,3},{ModuleKind::PingRadar,3}}; }
 }
 struct Cfg{ const char* name; std::array<int,6> s; };
 int main(int argc,char**argv){

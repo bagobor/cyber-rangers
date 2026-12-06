@@ -89,16 +89,18 @@ A rig is now a chassis with attack suites, core modules and Zero-Day Relics fitt
 fitting, and battles read their bonuses from `rigBonus()`.
 
 - **Chassis.** Six frames, each with its own hull, hold, weapon mounts, module slots, speed,
-  evasion and base firewall:
+  evasion and core bay (the largest energy core it takes; see Energy cores below):
 
-  | Chassis | Hull | Hold | Mounts | Slots | Speed | Evasion | Firewall | Price | Tech |
+  | Chassis | Hull | Hold | Mounts | Slots | Speed | Evasion | Core bay | Price | Tech |
   |---|---|---|---|---|---|---|---|---|---|
-  | Courier | 90 | 60 | 2 | 2 | 3.6 | 14% | 10 | 2,500 | 1, any hub |
-  | Pathfinder | 120 | 40 | 3 | 3 | 3.5 | 12% | 15 | 4,000 | 1, Standard-OS |
-  | Hauler | 140 | 110 | 2 | 3 | 3.0 | 6% | 15 | 8,500 | 2, Proxy-Guild |
-  | Bulwark | 230 | 50 | 4 | 3 | 2.9 | 4% | 30 | 11,000 | 2, Iron-Nodes |
-  | Wraith | 110 | 35 | 3 | 4 | 4.4 | 22% | 25 | 24,000 | 3, Neural-Weavers |
-  | Arbiter | 180 | 60 | 5 | 5 | 3.8 | 15% | 35 | 32,000 | 3, Core-Architects |
+  | Courier | 90 | 60 | 2 | 2 | 3.6 | 14% | Mk I | 2,500 | 1, any hub |
+  | Pathfinder | 120 | 40 | 3 | 3 | 3.5 | 12% | Mk II | 4,000 | 1, Standard-OS |
+  | Hauler | 140 | 110 | 2 | 3 | 3.0 | 6% | Mk II | 8,500 | 2, Proxy-Guild |
+  | Bulwark | 230 | 50 | 4 | 3 | 2.9 | 4% | Mk III | 11,000 | 2, Iron-Nodes |
+  | Wraith | 110 | 35 | 3 | 4 | 4.4 | 22% | Mk II | 24,000 | 3, Neural-Weavers |
+  | Arbiter | 180 | 60 | 5 | 5 | 3.8 | 15% | Mk III | 32,000 | 3, Core-Architects |
+
+  Until the energy cores, each chassis had its own base firewall (10, 15, 15, 30, 25 and 35).
 
   Every rig starts on a Pathfinder. A new chassis must carry what is fitted and what is in the
   hold; the old one counts in at 60% of its price.
@@ -873,6 +875,57 @@ own terms, and stay quiet enough that a full round still reads.
   60 Hz frames.
 - Step while paused now plays the round out; before, the clock stayed held, the round froze
   half-drawn and further steps were refused.
+
+## After milestone 8: energy cores
+
+Play question: the chassis should cap the energy generator, and the generator should set the
+shield and the fire rate. It did not: the chassis gave a base firewall, the Firewall Generator
+module added to it, and each weapon fired as often as its reload allowed.
+
+- **The core.** Every rig carries one energy core, Mk I to Mk III (`Agent::core`,
+  `coreSpec()` in fitting.cpp). The chassis's core bay caps the mark (table above). The core
+  sets the base firewall, and the Firewall Generator module still adds its 15 a mark on top:
+
+  | Core | Energy a round | Store | Firewall | Price |
+  |---|---|---|---|---|
+  | Mk I | 7 | 14 | 15 | 1,200 |
+  | Mk II | 10 | 20 | 30 | 3,000 |
+  | Mk III | 14 | 28 | 45 | 7,500 |
+
+- **Fire rate.** Each shot draws energy from the rig's store: a Laser-icebreaker 2, a
+  Fragmentation packet 3, a Homing logic-bomb 4 (`WeaponSpec::energy`). The store starts a
+  battle full and the core charges it at the end of each round. A mount that finds the store
+  short waits that round and fires first the next, so a hungry logic-bomb is not starved by the
+  cheap guns ahead of it. Switching a mount off saves its energy for the rest. Purgers,
+  security daemons, botnet drones and the bosses have no core and fire freely.
+- **Demand.** `energyDemand()` sums what the armed, working mounts draw a round at their full
+  rate (a weapon that rests R rounds counts 1/(R+1) of its cost); `fireRate()` is the core's
+  output over that, at most 1. The Mk I just feeds the starting Pathfinder (laser, frag,
+  logic-bomb: 6.3 a round), so a new player sees no change. A Bulwark with four guns on a
+  Mk I runs at 91%, with two frags and two lasers at 70%; a Mk II feeds both sets. The
+  Rig tab shows the rate ("guns at 91%"). Zero-Day Rifts slow every gun's reload by the same
+  rate, and `riftPower()` counts it.
+- **Shops.** Every hub sells each core mark its tech reaches, listed under the chassis, with no
+  random draw (so shop stocks and the war play as before). The old core counts in at half its
+  price, and a core cannot be sold off on its own. A chassis whose bay is smaller than the
+  fitted core is refused until a smaller core goes in. AI Rangers buy the biggest core their
+  bay and credits allow, fighters for the firewall and anyone whose guns go hungry; traders
+  keep their Mk I. Veteran wingmen (level 4 and up) come with a Mk II.
+- **The screen.** The Rig tab has an Energy core section; the shop lists Energy cores with
+  their energy and firewall; chassis rows show the bay. In battle the rig panel shows the
+  store under the firewall, each weapon its cost, and a mount short of energy reads "waiting
+  for energy".
+- **Balance.** The starting rig keeps 30 firewall and its full fire rate, so the Milestone 2
+  numbers and the rift calibration hold (the autopilot clears Mk I rifts 30 of 30, as before).
+  At its top core a Courier or a Wraith gains 5 firewall over its old base, an Arbiter 10, a
+  Pathfinder, Hauler or Bulwark 15; a Bulwark on a Mk I has 15 less. Against Warden
+  Prime (`tools/balance/skills_vs_prime.cpp`, 40 seeds, bare skills; the rigs now carry a core
+  of their mark): at cycle 80 the Bulwark Mk II wins 1 time (1 before the cores) and the Mk III
+  32 (28); at cycle 100, 0 (0) and 36 (25). The Mk III core's 45 firewall is the difference.
+  The other skill mixes move by 2 wins or less. The AI's 200-cycle tech run is unchanged
+  (65 projects).
+- **Save version 12** writes the core. Older saves give every rig a Mk I and refit it, and
+  their hubs start selling cores.
 
 ## Later milestones
 

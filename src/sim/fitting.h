@@ -4,9 +4,12 @@
 // Zero-Day Relics; the shops at hubs and darknet relays; the Cyber-Clinic.
 //
 // A chassis sets hull, cargo, weapon mounts, module slots, speed, evasion
-// and the base firewall. Modules and relics add to that (refit() in
-// world.h works it out). Wear weakens weapons and modules alike, and a
-// clinic purges the corruption a rig picks up fighting Purgers.
+// and the largest energy core its bay takes. The energy core powers the
+// rest: its mark sets the base firewall and how much energy it charges each
+// round, and every shot draws energy, so a small core in a big rig cannot
+// keep all its guns firing. Modules and relics add to that (refit() works
+// it out). Wear weakens weapons and modules alike, and a clinic purges the
+// corruption a rig picks up fighting Purgers.
 
 #include "sim/world.h"
 
@@ -26,7 +29,7 @@ struct ChassisSpec {
 	int slots;			///< core modules it carries
 	float speed;		///< battle units per round
 	float evasion;
-	int firewall;		///< firewall armour before any generator
+	int core;			///< the largest energy core (mark 1..3) its bay takes
 	int price;
 	int tier;			///< tech level a hub needs to sell it
 	Faction maker;		///< None: every hub sells it
@@ -47,6 +50,24 @@ const char* relicEffect(Relic r);
 int weaponPrice(Weapon w, int tier);
 int modulePrice(ModuleKind k, int tier);
 int relicPrice(Relic r);
+
+/// An energy core, by mark. In a battle the rig's energy store starts full,
+/// gains `output` each round and holds `store`; a shot fires only when the
+/// store has its weapon's energy (WeaponSpec::energy).
+struct CoreSpec {
+	int output;			///< energy charged each round
+	int store;			///< the most it holds
+	int firewall;		///< the firewall it powers, before any Firewall Generator
+};
+const CoreSpec& coreSpec(int mark);
+int corePrice(int mark);
+/// What a core of this mark does, in a few words.
+std::string coreEffect(int mark);
+/// Energy a rig's armed, working weapons draw a round when each fires as
+/// often as its reload lets it.
+float energyDemand(const Agent& a);
+/// The share of that rate the rig's core keeps up, 0..1 (1 without weapons or a core).
+float fireRate(const Agent& a);
 
 /// A mount's damage and accuracy with its mark and wear.
 int weaponDamage(const Mount& m);

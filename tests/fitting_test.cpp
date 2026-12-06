@@ -153,7 +153,7 @@ TEST_CASE("modules: firewall, speed, jumps, wear")
 	Agent& me = w.me();
 	me.modules = { { ModuleKind::FirewallGen, 2 }, { ModuleKind::Router, 3 } };
 	refit(me);
-	CHECK(me.maxFirewall == chassisSpec(kPathfinder).firewall + 30);
+	CHECK(me.maxFirewall == coreSpec(me.core).firewall + 30);
 	CHECK(me.speed == doctest::Approx(chassisSpec(kPathfinder).speed + 1.2f));
 	// the router shortens long jumps
 	const int from = 0, to = w.subnets[0].links[0];
@@ -168,10 +168,10 @@ TEST_CASE("modules: firewall, speed, jumps, wear")
 	// worn modules give less, broken ones nothing
 	me.modules = { { ModuleKind::FirewallGen, 2, 0.5f } };
 	refit(me);
-	CHECK(me.maxFirewall == chassisSpec(kPathfinder).firewall + int(std::lround(15.f * 2.f * 0.7f)));
+	CHECK(me.maxFirewall == coreSpec(me.core).firewall + int(std::lround(15.f * 2.f * 0.7f)));
 	me.modules[0].wear = 1.f;
 	refit(me);
-	CHECK(me.maxFirewall == chassisSpec(kPathfinder).firewall);
+	CHECK(me.maxFirewall == coreSpec(me.core).firewall);
 	// patching pays for module wear too
 	me.docked = w.subnets[size_t(me.subnet)].servers[0];
 	me.hull = me.maxHull;
@@ -179,7 +179,64 @@ TEST_CASE("modules: firewall, speed, jumps, wear")
 	CHECK(patchCost(me) == 120);
 	CHECK(patch(w, w.player));
 	CHECK(me.modules[0].wear == 0.f);
-	CHECK(me.maxFirewall == chassisSpec(kPathfinder).firewall + 30);
+	CHECK(me.maxFirewall == coreSpec(me.core).firewall + 30);
+}
+
+TEST_CASE("energy cores: the chassis bay caps the mark, the core powers the firewall")
+{
+	int hub = -1;
+	World w = worldWith(ServerKind::Hub, Faction::StandardOS, hub);
+	dockAt(w, hub);
+	Agent& me = w.me();
+	CHECK(me.core == 1);
+	CHECK(me.maxFirewall == coreSpec(1).firewall + 15);
+	Server& s = w.servers[size_t(hub)];
+	s.shop = { { ShopItem::Kind::Chassis, 0, 1, chassisSpec(0).price }, { ShopItem::Kind::Core, 0, 1, corePrice(1) },
+		{ ShopItem::Kind::Core, 0, 2, corePrice(2) }, { ShopItem::Kind::Core, 0, 3, corePrice(3) } };
+	me.credits = 100000;
+	std::string why;
+	CHECK_FALSE(buyItem(w, w.player, 1, &why));	// fitted already
+	CHECK_FALSE(buyItem(w, w.player, 3, &why));	// a Pathfinder's bay takes Mk II at most
+	CHECK(why.find("bay") != std::string::npos);
+	// the old core counts in at half its price
+	const bool own = w.subnets[size_t(s.subnet)].owner == me.faction;
+	CHECK(shopPrice(w, me, hub, 2) == int(std::lround(float(corePrice(2)) * (own ? 0.85f : 1.f) - float(corePrice(1) / 2))));
+	const int credits = me.credits, price = shopPrice(w, me, hub, 2);
+	REQUIRE(buyItem(w, w.player, 2, &why));
+	CHECK(me.credits == credits - price);
+	CHECK(me.core == 2);
+	CHECK(me.maxFirewall == coreSpec(2).firewall + 15);
+	CHECK(fireRate(me) == 1.f);
+	// a Courier's bay is too small for it
+	me.mounts.pop_back();	// two mounts on a Courier
+	CHECK_FALSE(buyItem(w, w.player, 0, &why));
+	CHECK(why.find("core") != std::string::npos);
+	// the core cannot be sold off: the rig needs one
+	CHECK_FALSE(sellFitted(w, w.player, ShopItem::Kind::Core, 0, &why));
+	// a chassis set directly clamps the core to its bay
+	me.chassis = 0;
+	refit(me);
+	CHECK(me.core == 1);
+}
+
+TEST_CASE("energy demand: more guns than the core feeds lower the fire rate")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	// laser 2 a round, frag 3, a logic-bomb 4 every third round
+	CHECK(energyDemand(me) == doctest::Approx(2.f + 3.f + 4.f / 3.f));
+	CHECK(fireRate(me) == 1.f);	// the Mk I feeds the starting guns
+	me.chassis = 3;	// a Bulwark with four guns on the Mk I
+	me.mounts.push_back({ Weapon::FragPacket });
+	refit(me);
+	CHECK(fireRate(me) == doctest::Approx(7.f / (2.f + 3.f + 3.f + 4.f / 3.f)));
+	me.mounts[1].armed = false;	// one frag switched off: the Mk I keeps up
+	CHECK(fireRate(me) == 1.f);
+	me.mounts[1].armed = true;
+	me.core = 3;
+	refit(me);
+	CHECK(fireRate(me) == 1.f);
+	CHECK(me.maxFirewall == coreSpec(3).firewall + 15);
 }
 
 TEST_CASE("the clinic purges corruption, sells stims and recompiles the OS")
@@ -298,4 +355,9 @@ TEST_CASE("AI Rangers spend their money on their rigs")
 	const int before = fitted();
 	for (int t = 0; t < 80; ++t) endTurn(w);
 	CHECK(fitted() > before);
+	for (const Agent& a : w.agents)
+		if (a.chassis >= 0) {
+			CHECK(a.core >= 1);
+			CHECK(a.core <= chassisSpec(a.chassis).core);
+		}
 }

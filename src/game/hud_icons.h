@@ -24,7 +24,7 @@ enum class Icon : uint8_t {
 	Hub, Darknet, Clinic, RnD, RangerNode, Exchange, Market, Shop, Jobs, Rig, Trace, Bank, Tokens,
 	// fittings and their numbers
 	Laser, Frag, Bomb, Module, Relic, Chassis, Damage, Range, Accuracy, Speed, Firewall, Mounts, Slots,
-	Splash, Homing, Wear,
+	Splash, Homing, Wear, Energy, Core,
 	// the state of a subnet and the war
 	Clean, Infected, Quarantined, Liberated, Kill, Route, Jump, Rift, Warden, Info, Undock,
 	// lost packets

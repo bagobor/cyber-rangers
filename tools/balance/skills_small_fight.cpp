@@ -20,7 +20,7 @@ int main(int argc,char**argv){
       int won=0; double hull=0, wear=0, rounds=0; int N=200;
       for(int i=0;i<N;++i){
         World w=arena(swarms, 100+i); Agent& me=w.me();
-        if(tier){ me.chassis=3; me.mounts={{Weapon::Icebreaker,tier},{Weapon::FragPacket,tier},{Weapon::LogicBomb,tier},{Weapon::LogicBomb,tier}}; me.modules={{ModuleKind::FirewallGen,tier},{ModuleKind::AutoPatcher,tier},{ModuleKind::PingRadar,tier}}; }
+        if(tier){ me.chassis=3; me.core=tier; me.mounts={{Weapon::Icebreaker,tier},{Weapon::FragPacket,tier},{Weapon::LogicBomb,tier},{Weapon::LogicBomb,tier}}; me.modules={{ModuleKind::FirewallGen,tier},{ModuleKind::AutoPatcher,tier},{ModuleKind::PingRadar,tier}}; }
         if(sk>=0) me.skills[sk]=lvl; refit(me); me.hull=me.maxHull;
         Battle b=startBattle(w,me.subnet);
         for(int r=0;r<150&&!b.over();++r){aiPlot(b,b.player);battleRound(b);}

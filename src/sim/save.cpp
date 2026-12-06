@@ -236,6 +236,7 @@ template <class A> void io(A& a, Agent& x)
 	v(a, x.mounts);
 	v(a, x.modules);
 	v(a, x.relics);
+	if (a.version >= 12) v(a, x.core);
 	v(a, x.maxFirewall);
 	v(a, x.speed);
 	v(a, x.evasion);
@@ -473,7 +474,7 @@ bool sane(const World& w, std::string* why)
 		if (!in(a.subnet, subnets, false) || !in(a.destination, subnets, true) || !in(a.docked, servers, true) ||
 			!in(a.goalServer, servers, true) || !in(a.leader, agents, true))
 			return false;
-		if (a.chassis < -1 || a.chassis >= kChassisCount) return false;
+		if (a.chassis < -1 || a.chassis >= kChassisCount || a.core < 0 || a.core > 3) return false;
 		for (int r : a.route)
 			if (!in(r, subnets, false)) return false;
 		for (const Mount& m : a.mounts)
@@ -497,8 +498,8 @@ bool sane(const World& w, std::string* why)
 		for (const Agent& r : s.recruits)
 			if (!agentOk(r)) return fail(why, "bad recruit");
 		for (const ShopItem& i : s.shop) {
-			const int ids[] = { kChassisCount, kWeapons, kModuleKinds, kRelics };
-			if (!enumOk(i.kind, 4) || i.id < 0 || i.id >= ids[int(i.kind)]) return fail(why, "bad shop item");
+			const int ids[] = { kChassisCount, kWeapons, kModuleKinds, kRelics, 1 };
+			if (!enumOk(i.kind, 5) || i.id < 0 || i.id >= ids[int(i.kind)]) return fail(why, "bad shop item");
 		}
 	}
 	for (int i = 0; i < agents; ++i) {
@@ -605,6 +606,24 @@ bool readSave(std::istream& in, World& w, std::string* why)
 	if (info.version < 6) detail::seedPackets(loaded);
 	// and the servers get their tech tiers, the markets as they were
 	if (info.version < 7) detail::assignTech(loaded, false);
+	// and from before energy cores: every rig gets a Mk I, every hub sells them
+	if (info.version < 12) {
+		auto core = [](Agent& a) {
+			if (a.chassis < 0) return;
+			const int hull = a.hull;
+			refit(a);	// fits the Mk I and moves the firewall to it
+			a.hull = hull;
+		};
+		for (Agent& a : loaded.agents) core(a);
+		for (Server& s : loaded.servers) {
+			for (Agent& r : s.recruits) core(r);
+			const bool has = std::any_of(s.shop.begin(), s.shop.end(), [](const ShopItem& i) { return i.kind == ShopItem::Kind::Core; });
+			if (s.kind != ServerKind::Hub || has) continue;
+			// after the chassis, where a new shop lists them
+			auto at = std::find_if(s.shop.begin(), s.shop.end(), [](const ShopItem& i) { return i.kind != ShopItem::Kind::Chassis; });
+			for (int t = std::clamp(s.tech, 1, 3); t >= 1; --t) at = s.shop.insert(at, { ShopItem::Kind::Core, 0, t, corePrice(t) });
+		}
+	}
 	w = std::move(loaded);
 	return true;
 }

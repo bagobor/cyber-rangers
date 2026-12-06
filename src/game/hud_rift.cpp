@@ -139,7 +139,7 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 			std::snprintf(buf, sizeof buf, "%s %s", weaponSpec(g.weapon).name, tierName(g.tier));
 			p.text({ in.x0, y, in.x1 - 120.f, y + 14.f }, buf, ui::text, fx::Align::Left, true);
 			p.text({ in.x1 - 116.f, y, in.x1 - 84.f, y + 14.f }, key, ui::dim, fx::Align::Left, true);
-			const float reload = g.weapon == Weapon::LogicBomb ? 2.2f : g.weapon == Weapon::FragPacket ? 0.7f : 0.18f;
+			const float reload = (g.weapon == Weapon::LogicBomb ? 2.2f : g.weapon == Weapon::FragPacket ? 0.7f : 0.18f) * r.reloadMul;
 			bar(p, { in.x1 - 80.f, y + 4.f, in.x1, y + 10.f }, 1.f - std::max(0.f, g.cooldown) / reload, weaponColor(g.weapon));
 			y += 16.f;
 		}

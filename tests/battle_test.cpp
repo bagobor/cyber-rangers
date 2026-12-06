@@ -1,4 +1,5 @@
 #include "sim/battle.h"
+#include "sim/fitting.h"
 
 #include <doctest/doctest.h>
 
@@ -216,6 +217,38 @@ TEST_CASE("a mount rests its reload rounds between shots")
 	}
 	CHECK(laser == 6);
 	CHECK(bomb == 2);	// rounds 1 and 4
+}
+
+TEST_CASE("shots draw on the energy store: a hungry mount waits, then fires first")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[0];
+	CHECK(me.charge == coreSpec(1).output);
+	CHECK(me.energy == coreSpec(1).store);
+	b.units[1].hull = b.units[1].maxHull = 100000;
+	b.units[1].pos = me.pos + glm::vec2(4.f, 0.f);
+	me.mounts = { { Weapon::LogicBomb }, { Weapon::LogicBomb }, { Weapon::LogicBomb }, { Weapon::LogicBomb } };
+	me.cooldown.assign(4, 0);
+	me.energy = me.maxEnergy = 12;
+	me.charge = 6;
+	auto fired = [&] {
+		std::vector<int> out;
+		for (const Shot& s : b.shots)
+			if (s.from == 0) out.push_back(s.mount);
+		return out;
+	};
+	battleRound(b);
+	CHECK(fired() == std::vector<int>{ 0, 1, 2 });	// 12 energy: three bombs, the fourth waits
+	CHECK(me.energy == 6);
+	battleRound(b);
+	CHECK(fired() == std::vector<int>{ 3 });	// the hungry one goes first
+	// a unit without a core fires freely
+	me.charge = 0;
+	me.energy = 0;
+	me.cooldown.assign(4, 0);
+	battleRound(b);
+	CHECK(fired().size() == 4);
 }
 
 TEST_CASE("impacts point at their shots and mark each kill once")

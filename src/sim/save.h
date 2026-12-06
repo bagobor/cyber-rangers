@@ -24,7 +24,8 @@
 // offensives and patched subnets (World::offensives, nextOffensive,
 // Subnet::patched); 10 grades rifts F..SSS (Rift::grade in place of its mark:
 // Mk I, II and III load as F, D and B); 11 adds Purger strains
-// (Agent::strain; older swarms load as plain swarms).
+// (Agent::strain; older swarms load as plain swarms); 12 adds energy cores
+// (Agent::core; older rigs load with a Mk I, older hubs start selling them).
 
 #include "sim/world.h"
 
@@ -33,7 +34,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 11;
+constexpr int kSaveVersion = 12;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

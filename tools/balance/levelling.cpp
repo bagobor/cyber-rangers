@@ -29,7 +29,7 @@ int main(int argc,char**argv){
     for(int c=1;c<=200;++c){
       Agent& me=w.me();
       me.credits += income;
-      auto rig=[&](int t){ me.chassis=3; me.mounts={{Weapon::Icebreaker,t},{Weapon::FragPacket,t},{Weapon::LogicBomb,t},{Weapon::LogicBomb,t}}; me.modules={{ModuleKind::FirewallGen,t},{ModuleKind::AutoPatcher,t},{ModuleKind::PingRadar,t}}; refit(me); me.hull=me.maxHull; };
+      auto rig=[&](int t){ me.chassis=3; me.core=t; me.mounts={{Weapon::Icebreaker,t},{Weapon::FragPacket,t},{Weapon::LogicBomb,t},{Weapon::LogicBomb,t}}; me.modules={{ModuleKind::FirewallGen,t},{ModuleKind::AutoPatcher,t},{ModuleKind::PingRadar,t}}; refit(me); me.hull=me.maxHull; };
       if(upg && c==25) rig(2);
       if(upg && c==70) rig(3);
       if(w.pendingBattle>=0){

@@ -969,6 +969,7 @@ std::string itemName(const ShopItem& it)
 	case ShopItem::Kind::Weapon: return std::string(weaponSpec(Weapon(it.id)).name) + " " + tierName(it.tier);
 	case ShopItem::Kind::Module: return std::string(moduleName(ModuleKind(it.id))) + " " + tierName(it.tier);
 	case ShopItem::Kind::Relic: return std::string(relicName(Relic(it.id))) + " (relic)";
+	case ShopItem::Kind::Core: return std::string("Energy core ") + tierName(it.tier);
 	}
 	return "?";
 }
@@ -976,8 +977,8 @@ std::string itemName(const ShopItem& it)
 std::string chassisLine(const ChassisSpec& c)
 {
 	char buf[160];
-	std::snprintf(buf, sizeof buf, "hull %d  hold %d  %d mounts  %d slots  speed %.1f  fw %d", c.hull, c.capacity, c.mounts, c.slots,
-		c.speed, c.firewall);
+	std::snprintf(buf, sizeof buf, "hull %d  hold %d  %d mounts  %d slots  speed %.1f  core up to %s", c.hull, c.capacity, c.mounts,
+		c.slots, c.speed, tierName(c.core));
 	return buf;
 }
 
@@ -986,8 +987,8 @@ std::string weaponLine(Weapon w, int tier)
 	const WeaponSpec& s = weaponSpec(w);
 	const Mount m{ w, tier };
 	char buf[160];
-	std::snprintf(buf, sizeof buf, "dmg %d  range %.0f  %d%% acc%s%s", weaponDamage(m), s.range, int(weaponAccuracy(m) * 100.f + 0.5f),
-		s.splash > 0.f ? "  splash" : "", s.homing ? "  homing  1 shot/3 rounds" : "");
+	std::snprintf(buf, sizeof buf, "dmg %d  range %.0f  %d%% acc  %d energy%s%s", weaponDamage(m), s.range,
+		int(weaponAccuracy(m) * 100.f + 0.5f), s.energy, s.splash > 0.f ? "  splash" : "", s.homing ? "  homing  1 shot/3 rounds" : "");
 	return buf;
 }
 
@@ -998,6 +999,7 @@ std::string itemLine(const ShopItem& it)
 	case ShopItem::Kind::Weapon: return weaponLine(Weapon(it.id), it.tier);
 	case ShopItem::Kind::Module: return moduleEffect(ModuleKind(it.id), it.tier);
 	case ShopItem::Kind::Relic: return relicEffect(Relic(it.id));
+	case ShopItem::Kind::Core: return coreEffect(it.tier);
 	}
 	return "";
 }
@@ -1022,6 +1024,7 @@ Icon itemIcon(const ShopItem& it)
 	case ShopItem::Kind::Weapon: return weaponIcon(Weapon(it.id));
 	case ShopItem::Kind::Module: return Icon::Module;
 	case ShopItem::Kind::Relic: return Icon::Relic;
+	case ShopItem::Kind::Core: return Icon::Core;
 	}
 	return Icon::Module;
 }
@@ -1038,6 +1041,7 @@ std::vector<HudStat> weaponStats(Weapon w, int tier)
 	out.push_back({ Icon::Accuracy, std::to_string(int(weaponAccuracy(m) * 100.f + 0.5f)) + "%", "Accuracy" });
 	if (s.splash > 0.f) out.push_back({ Icon::Splash, "", "Splash: hits everything near the target" });
 	if (s.homing) out.push_back({ Icon::Homing, "1/3", "Homing: one shot every three rounds" });
+	out.push_back({ Icon::Energy, std::to_string(s.energy), "Energy a shot, from the rig's energy core" });
 	return out;
 }
 
@@ -1047,7 +1051,15 @@ std::vector<HudStat> chassisStats(const ChassisSpec& c)
 	std::snprintf(buf, sizeof buf, "%.1f", c.speed);
 	return { { Icon::Hull, std::to_string(c.hull), "Hull" }, { Icon::Hold, std::to_string(c.capacity), "Hold" },
 		{ Icon::Mounts, std::to_string(c.mounts), "Mounts for attack suites" }, { Icon::Slots, std::to_string(c.slots), "Core module slots" },
-		{ Icon::Speed, buf, "Speed" }, { Icon::Firewall, std::to_string(c.firewall), "Firewall" } };
+		{ Icon::Speed, buf, "Speed" }, { Icon::Core, tierName(c.core), "The largest energy core its bay takes" } };
+}
+
+std::vector<HudStat> coreStats(int mark)
+{
+	const CoreSpec& c = coreSpec(mark);
+	char tipText[96];
+	std::snprintf(tipText, sizeof tipText, "Energy: %d a round into a store of %d; every shot draws on it", c.output, c.store);
+	return { { Icon::Energy, "+" + std::to_string(c.output), tipText }, { Icon::Firewall, std::to_string(c.firewall), "Firewall it powers" } };
 }
 
 } // namespace
@@ -1073,23 +1085,30 @@ void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
 	for (int i = 0; i < int(s.shop.size()); ++i) {
 		const ShopItem& it = s.shop[size_t(i)];
 		if (it.kind != last) {
-			static const char* heads[] = { "Chassis", "Attack suites", "Core modules", "Zero-day relics" };
-			y = section(p, in, y, heads[int(it.kind)], it.kind == ShopItem::Kind::Chassis ? "your old one counts in at 60%" : "") - 2.f;
+			static const char* heads[] = { "Chassis", "Attack suites", "Core modules", "Zero-day relics", "Energy cores" };
+			const char* note = it.kind == ShopItem::Kind::Chassis ? "your old one counts in at 60%"
+				: it.kind == ShopItem::Kind::Core ? "your old one counts in at half"
+				: "";
+			y = section(p, in, y, heads[int(it.kind)], note) - 2.f;
 			last = it.kind;
 		}
 		const fx::Box r{ in.x0, y, in.x1, y + 38.f };
-		const bool mine = it.kind == ShopItem::Kind::Chassis && it.id == me.chassis;
+		const bool mine = (it.kind == ShopItem::Kind::Chassis && it.id == me.chassis) || (it.kind == ShopItem::Kind::Core && it.tier == me.core);
 		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
 		const glm::vec4 nameColor = it.kind == ShopItem::Kind::Relic ? ui::warn : ui::text;
 		drawIcon(p, itemIcon(it), { r.x0 + 13.f, r.y0 + 19.f }, 20.f, ui::withAlpha(nameColor, 0.8f));
 		p.text({ r.x0 + 32.f, r.y0 + 1.f, r.x1 - 150.f, r.y0 + 18.f }, itemName(it), nameColor, fx::Align::Left, true);
 		if (it.kind == ShopItem::Kind::Weapon) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, weaponStats(Weapon(it.id), it.tier));
 		else if (it.kind == ShopItem::Kind::Chassis) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, chassisStats(chassisSpec(it.id)));
+		else if (it.kind == ShopItem::Kind::Core) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, coreStats(it.tier));
 		else p.text({ r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, r.y0 + 35.f }, itemLine(it), ui::dim, fx::Align::Left, true);
 		const int price = shopPrice(m_w, me, me.docked, i);
-		p.text({ r.x1 - 150.f, r.y0 + 10.f, r.x1 - 62.f, r.y0 + 28.f }, mine ? "fitted" : price == 0 ? std::string("free swap") : thousands(price) + " cr",
-			price > me.credits ? ui::bad : ui::warn, fx::Align::Right, true);
-		if (!mine && button(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "BUY", !busy && price <= me.credits)) {
+		const bool tooBig = it.kind == ShopItem::Kind::Core && it.tier > c.core;	// the bay cannot take it
+		p.text({ r.x1 - 150.f, r.y0 + 10.f, r.x1 - 62.f, r.y0 + 28.f },
+			mine ? "fitted" : tooBig ? std::string("bay too small") : price == 0 ? std::string("free swap") : thousands(price) + " cr",
+			tooBig ? ui::dim : price > me.credits ? ui::bad : ui::warn, fx::Align::Right, true);
+		if (tooBig) tip(r, std::string("Your ") + c.name + "'s core bay takes up to " + tierName(c.core) + ": a bigger chassis fits this core");
+		if (!mine && button(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "BUY", !busy && !tooBig && price <= me.credits)) {
 			if (buyItem(m_w, m_w.player, i, &why)) toast("Fitted: " + itemName(it));
 			else toast(why, true);
 		}
@@ -1168,6 +1187,22 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text(r, buf, wear >= 1.f ? ui::bad : wear > 0.6f ? ui::warn : ui::dim, fx::Align::Right, true);
 	};
 
+	// the energy core: what it powers, and whether it keeps the guns fed
+	y = section(p, in, y, "Energy core", std::string("bay takes up to ") + tierName(c.core)) - 2.f;
+	{
+		drawIcon(p, Icon::Core, { in.x0 + 13.f, y + 17.f }, 20.f, ui::withAlpha(ui::energy, 0.85f));
+		p.text({ in.x0 + 32.f, y, in.x1 - 170.f, y + 16.f }, std::string("Energy core ") + tierName(me.core), ui::text, fx::Align::Left, true);
+		const float rate = fireRate(me);
+		const int pct = int(rate * 100.f + 0.5f);
+		std::snprintf(buf, sizeof buf, "guns at %d%%", pct);
+		p.text({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf, rate < 1.f ? ui::warn : ui::good, fx::Align::Right, true);
+		std::snprintf(buf, sizeof buf, "Your guns draw %.1f energy a round at full rate; the core makes %d", energyDemand(me),
+			coreSpec(me.core).output);
+		tip({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf);
+		p.text({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, coreEffect(me.core), ui::dim, fx::Align::Left, true);
+		y += 38.f;
+	}
+	y += 6.f;
 	std::snprintf(buf, sizeof buf, "%d of %d mounts", int(me.mounts.size()), c.mounts);
 	y = section(p, in, y, "Attack suites", buf) - 2.f;
 	for (int i = 0; i < int(me.mounts.size()); ++i) {
@@ -1529,7 +1564,16 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 	chip(p, in.x0, y, 18.f, Icon::Firewall, buf, ui::cyan, ui::cyan);
 	bar(p, { in.x0 + 110.f, y + 7.f, in.x1, y + 11.f }, me.maxFirewall ? float(me.firewall) / float(me.maxFirewall) : 0.f, ui::cyan);
 	tip(row(in, y, 18.f), "Firewall: soaks hits before the hull");
-	y += 24.f;
+	y += 22.f;
+	if (me.charge > 0) {
+		std::snprintf(buf, sizeof buf, "%d/%d", me.energy, me.maxEnergy);
+		chip(p, in.x0, y, 18.f, Icon::Energy, buf, ui::energy, ui::energy);
+		bar(p, { in.x0 + 110.f, y + 7.f, in.x1, y + 11.f }, float(me.energy) / float(me.maxEnergy), ui::energy);
+		std::snprintf(buf, sizeof buf, "Energy: every shot draws on it; your core adds %d a round", me.charge);
+		tip(row(in, y, 18.f), buf);
+		y += 22.f;
+	}
+	y += 2.f;
 	{
 		char sp[16];
 		std::snprintf(sp, sizeof sp, "%.1f", me.speed);
@@ -1560,6 +1604,7 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 				{ Icon::Range, rg, "Range" } };
 			if (s.splash > 0.f) st.push_back({ Icon::Splash, "", "Splash: hits everything near the target" });
 			if (s.homing) st.push_back({ Icon::Homing, "", "Homing" });
+			if (me.charge > 0) st.push_back({ Icon::Energy, std::to_string(s.energy), "Energy a shot" });
 			st.push_back({ Icon::Wear, std::to_string(int(std::min(mount.wear, 1.f) * 100.f + 0.5f)) + "%", "Wear: costs credits to patch" });
 			stats(p, r.x0 + 26.f, r.y0 + 15.f, r.x1 - 4.f, st);
 		}
@@ -1569,7 +1614,10 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 		if (mount.broken()) { status = "BROKEN: patch at a server"; sc = ui::bad; }
 		else if (!mount.armed) status = "switched off";
 		else if (me.cooldown[size_t(m)] > 0) status = "reloading, " + std::to_string(me.cooldown[size_t(m)]) + " round(s)";
-		else {
+		else if (!powered(bt, bt.player, m)) {
+			status = "waiting for energy (" + std::to_string(s.energy) + ")";
+			sc = ui::energy;
+		} else {
 			// as it stands: from the plotted spot, at the target or the nearest
 			const glm::vec2 keep = me.pos;
 			me.pos = me.plot;

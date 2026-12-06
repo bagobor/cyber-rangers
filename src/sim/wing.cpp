@@ -169,6 +169,7 @@ void detail::stockRecruits(World& w, int server)
 			marks += a.mounts[i].tier - 1;
 		}
 		if (lvl >= 4 && !a.modules.empty()) a.modules.front().tier = 2;
+		if (lvl >= 4) a.core = 2;	// refit() keeps it to the chassis's bay
 		refit(a);
 		a.hull = a.maxHull;
 		a.kind = AgentKind::Wingman;

@@ -56,7 +56,8 @@ Saves stay in the browser.
   after another. It opens paused: order a move, lock a target, switch mounts, then resume.
   Pause at any moment to change orders, or step one round at a time. Three attack suites with
   their own ranges, a firewall, and mounts that wear out and cost credits to patch.
-- Rig fitting: six chassis, attack suites and core modules in three marks, Zero-Day Relics.
+- Rig fitting: six chassis, an energy core whose mark the chassis caps (it powers the firewall
+  and every shot), attack suites and core modules in three marks, Zero-Day Relics.
   Hub shops sell their faction's tech, darknet relays run a black market, and Cyber-Clinics
   purge the corruption Purgers leave, sell combat stims and recompile your OS.
 - Contracts: deliveries, smuggling runs and bounties on job boards that AI Rangers use too, and

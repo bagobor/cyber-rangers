@@ -45,6 +45,11 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.modules = a.modules;
 	c.corruption = a.corruption;
 	c.wearMul = wearFactor(a);
+	if (a.core > 0) {
+		const CoreSpec& core = coreSpec(a.core);
+		c.charge = core.output;
+		c.energy = c.maxEnergy = core.store;
+	}
 	if (a.kind == AgentKind::Wingman) c.temper = temper(a);
 	if (a.chassis >= 0) {
 		const RigBonus bonus = rigBonus(a);
@@ -290,6 +295,12 @@ float hitChance(const Battle& b, int from, int to, int mount)
 	return std::clamp(p, 0.05f, 0.97f);
 }
 
+bool powered(const Battle& b, int unit, int mount)
+{
+	const Combatant& c = b.units[size_t(unit)];
+	return c.charge <= 0 || c.energy >= weaponSpec(c.mounts[size_t(mount)].weapon).energy;
+}
+
 int fireTarget(const Battle& b, int from, int mount)
 {
 	const Combatant& c = b.units[size_t(from)];
@@ -416,11 +427,20 @@ void battleRound(Battle& b)
 	std::vector<Hit> hits;
 	for (int u = 0; u < int(b.units.size()); ++u) {
 		Combatant& c = b.units[size_t(u)];
-		for (int m = 0; m < int(c.mounts.size()); ++m) {
+		const int n = int(c.mounts.size());
+		const int first = c.starved >= 0 && c.starved < n ? c.starved : 0;	// last round's hungry mount goes first
+		c.starved = -1;
+		for (int k = 0; k < n; ++k) {
+			const int m = (first + k) % n;
 			const int t = fireTarget(b, u, m);
 			if (t < 0) continue;
 			Mount& mount = c.mounts[size_t(m)];
 			const WeaponSpec& s = weaponSpec(mount.weapon);
+			if (!powered(b, u, m)) {
+				if (c.starved < 0) c.starved = m;
+				continue;
+			}
+			if (c.charge > 0) c.energy -= s.energy;
 			Shot shot;
 			shot.from = u;
 			shot.to = t;
@@ -498,6 +518,7 @@ void battleRound(Battle& b)
 		if (c.active()) {
 			c.firewall = std::min(c.maxFirewall, c.firewall + std::max(1, c.maxFirewall / 10));
 			c.hull = std::min(c.maxHull, c.hull + c.patchPerRound);
+			c.energy = std::min(c.maxEnergy, c.energy + c.charge);
 		}
 		for (int& cd : c.cooldown) cd = std::max(0, cd - 1);
 	}

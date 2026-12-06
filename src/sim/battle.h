@@ -11,7 +11,11 @@
 //   2. all units move at once;
 //   3. every armed mount fires at once, at the locked target when it is in
 //      range, else at the nearest hostile in range;
-//   4. damage lands: firewall first, then hull; firewalls recharge a little.
+//   4. damage lands: firewall first, then hull; firewalls recharge a little,
+//      and each rig's energy core charges its store.
+//
+// A rig's shots draw energy from that store (fitting.h, energy cores); a
+// mount that finds it short waits, and fires first the next round.
 //
 // Firing wears a mount, and hull hits can wear a random one; wear costs
 // accuracy and damage and a mount at full wear stops working. Modules and
@@ -56,6 +60,10 @@ struct Combatant {
 	bool snap = false;			///< Firewall Snapback still unused
 	float corruption = 0.f;		///< Purger hits on the hull raise it
 	std::vector<int> cooldown;	///< rounds each mount still rests (0 = ready)
+	/// The energy core (fitting.h): the store each shot draws on, its size and
+	/// what it gains a round. charge 0: no core, the unit fires freely.
+	int energy = 0, maxEnergy = 0, charge = 0;
+	int starved = -1;			///< the first mount that went without energy last round: it fires first
 	bool alive = true;
 	bool escaped = false;
 	int downedBy = -1;			///< unit that dealt the last blow
@@ -134,8 +142,11 @@ void aiPlot(Battle& b, int unit);
 
 /// Chance that `mount` of unit `from` hits `to` from where they stand now.
 float hitChance(const Battle& b, int from, int to, int mount);
-/// Whom `mount` of `from` would fire at now, or -1.
+/// Whom `mount` of `from` would fire at now, or -1. The shot also needs
+/// energy in the store: powered().
 int fireTarget(const Battle& b, int from, int mount);
+/// Whether the unit's energy store holds a shot of `mount` now.
+bool powered(const Battle& b, int unit, int mount);
 
 /// Broods in the fight compile their mites (battleRound calls it).
 void compileMites(Battle& b);

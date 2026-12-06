@@ -40,11 +40,11 @@ float rawFirepower(const Agent& a)
 		case Weapon::HexSpike: break;	// Purger weapons: never on a rig
 		}
 	}
-	return f * rigBonus(a).damage;
+	return f * rigBonus(a).damage * fireRate(a);	// a small core slows every gun
 }
 float rawToughness(const Agent& a) { return (float(a.maxHull) + 1.5f * float(a.maxFirewall)) / std::max(0.2f, riftDamageTaken(a)); }
 
-// the starting rig's numbers: Mk I guns, 120 hull, 30 firewall
+// the starting rig's numbers: Mk I guns (on a Mk I core, which feeds them all), 120 hull, 30 firewall
 constexpr float kStartFire = 72.f, kStartTough = 165.f;
 constexpr float kStartGrade = 2.f;			///< the starting rig clears D rifts four times in five
 constexpr float kGradesPerDoubling = 5.3f;	///< grades a doubling of riftPower adds (autopilot, 20 seeds)
@@ -205,7 +205,7 @@ void fireGuns(RiftRun& r, const RiftInput& in)
 			b.radius = 0.25f;
 			b.weapon = g.weapon;
 			r.bullets.push_back(b);
-			g.cooldown = 0.18f;
+			g.cooldown = 0.18f * r.reloadMul;
 			++g.shots;
 			break;
 		}
@@ -221,7 +221,7 @@ void fireGuns(RiftRun& r, const RiftInput& in)
 				b.weapon = g.weapon;
 				r.bullets.push_back(b);
 			}
-			g.cooldown = 0.7f;
+			g.cooldown = 0.7f * r.reloadMul;
 			++g.shots;
 			break;
 		}
@@ -240,7 +240,7 @@ void fireGuns(RiftRun& r, const RiftInput& in)
 			b.weapon = g.weapon;
 			r.bullets.push_back(b);
 			r.events.push_back({ RiftEvent::Type::Bomb, b.pos });
-			g.cooldown = 2.2f;
+			g.cooldown = 2.2f * r.reloadMul;
 			++g.shots;
 			break;
 		}
@@ -427,6 +427,7 @@ RiftRun startRift(World& w)
 	r.damageMul = bonus.damage;
 	r.takenMul = riftDamageTaken(me);
 	r.patchRate = 0.25f * float(bonus.patchPerRound);
+	r.reloadMul = 1.f / std::max(0.1f, fireRate(me));
 	r.magnet = 4.f + 2.f * moduleStrength(me, ModuleKind::DataSiphon);
 	for (int i = 0; i < int(me.mounts.size()); ++i) {
 		const Mount& m = me.mounts[size_t(i)];

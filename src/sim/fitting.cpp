@@ -18,14 +18,24 @@ bool fail(std::string* why, const char* msg)
 }
 
 const ChassisSpec kChassis[kChassisCount] = {
-	// name        hull cargo mounts slots speed evasion fw  price  tier maker
-	{ "Courier", 90, 60, 2, 2, 3.6f, 0.14f, 10, 2500, 1, Faction::None, "Cheap and quick, a big hold, thin skin" },
-	{ "Pathfinder", 120, 40, 3, 3, 3.5f, 0.12f, 15, 4000, 1, Faction::StandardOS, "The Ranger standard: good at everything" },
-	{ "Hauler", 140, 110, 2, 3, 3.0f, 0.06f, 15, 8500, 2, Faction::ProxyGuild, "A smuggler's hold with an engine" },
-	{ "Bulwark", 230, 50, 4, 3, 2.9f, 0.04f, 30, 11000, 2, Faction::IronNodes, "Iron-Nodes armour: slow, and hard to kill" },
-	{ "Wraith", 110, 35, 3, 4, 4.4f, 0.22f, 25, 24000, 3, Faction::NeuralWeavers, "Light, fast and hard to hit" },
-	{ "Arbiter", 180, 60, 5, 5, 3.8f, 0.15f, 35, 32000, 3, Faction::CoreArchitects, "Core-Architect flagship: five mounts" },
+	// name        hull cargo mounts slots speed evasion core price  tier maker
+	{ "Courier", 90, 60, 2, 2, 3.6f, 0.14f, 1, 2500, 1, Faction::None, "Cheap and quick, a big hold, thin skin" },
+	{ "Pathfinder", 120, 40, 3, 3, 3.5f, 0.12f, 2, 4000, 1, Faction::StandardOS, "The Ranger standard: good at everything" },
+	{ "Hauler", 140, 110, 2, 3, 3.0f, 0.06f, 2, 8500, 2, Faction::ProxyGuild, "A smuggler's hold with an engine" },
+	{ "Bulwark", 230, 50, 4, 3, 2.9f, 0.04f, 3, 11000, 2, Faction::IronNodes, "Iron-Nodes armour: slow, and hard to kill" },
+	{ "Wraith", 110, 35, 3, 4, 4.4f, 0.22f, 2, 24000, 3, Faction::NeuralWeavers, "Light, fast and hard to hit" },
+	{ "Arbiter", 180, 60, 5, 5, 3.8f, 0.15f, 3, 32000, 3, Faction::CoreArchitects, "Core-Architect flagship: five mounts" },
 };
+
+// energy cores: Mk I just feeds the starting Pathfinder's three guns, so a
+// fourth gun, or a second frag, wants a bigger core
+const CoreSpec kCores[3] = {
+	// output store firewall
+	{ 7, 14, 15 },
+	{ 10, 20, 30 },
+	{ 14, 28, 45 },
+};
+constexpr int kCoreBase = 1200;
 
 // each mark costs 2.5 times the last: prices climb on a log scale, like the power
 constexpr float kTierPrice[3] = { 1.f, 2.5f, 6.25f };
@@ -60,6 +70,7 @@ int basePrice(ShopItem::Kind kind, int id, int tier)
 	case ShopItem::Kind::Weapon: return weaponPrice(Weapon(id), tier);
 	case ShopItem::Kind::Module: return modulePrice(ModuleKind(id), tier);
 	case ShopItem::Kind::Relic: return relicPrice(Relic(id));
+	case ShopItem::Kind::Core: return corePrice(tier);
 	}
 	return 0;
 }
@@ -138,6 +149,34 @@ int weaponPrice(Weapon w, int tier) { return int(std::lround(float(kWeaponBase[i
 int modulePrice(ModuleKind k, int tier) { return int(std::lround(float(kModuleBase[int(k)]) * kTierPrice[tierIndex(tier)])); }
 int relicPrice(Relic r) { return kRelicPrice[int(r)]; }
 
+const CoreSpec& coreSpec(int mark) { return kCores[tierIndex(mark)]; }
+int corePrice(int mark) { return int(std::lround(float(kCoreBase) * kTierPrice[tierIndex(mark)])); }
+
+std::string coreEffect(int mark)
+{
+	const CoreSpec& c = coreSpec(mark);
+	return std::to_string(c.output) + " energy a round, stores " + std::to_string(c.store) + ", powers " + std::to_string(c.firewall) +
+		" firewall";
+}
+
+float energyDemand(const Agent& a)
+{
+	float d = 0.f;
+	for (const Mount& m : a.mounts) {
+		if (!m.armed || m.broken()) continue;
+		const WeaponSpec& s = weaponSpec(m.weapon);
+		d += float(s.energy) / float(s.reload + 1);
+	}
+	return d;
+}
+
+float fireRate(const Agent& a)
+{
+	const float d = energyDemand(a);
+	if (a.core <= 0 || d <= 0.f) return 1.f;
+	return std::min(1.f, float(coreSpec(a.core).output) / d);
+}
+
 int weaponDamage(const Mount& m)
 {
 	return int(std::lround(float(weaponSpec(m.weapon).damage) * (1.f + 0.3f * float(tierIndex(m.tier)))));
@@ -177,7 +216,8 @@ void refit(Agent& a)
 	a.maxHull = c.hull;
 	a.hull = std::min(a.hull, a.maxHull);
 	a.capacity = c.capacity;
-	a.maxFirewall = c.firewall + int(std::lround(15.f * moduleStrength(a, ModuleKind::FirewallGen)));
+	a.core = std::clamp(a.core, 1, c.core);	// every rig has a core, no larger than its bay
+	a.maxFirewall = coreSpec(a.core).firewall + int(std::lround(15.f * moduleStrength(a, ModuleKind::FirewallGen)));
 	a.speed = c.speed + 0.4f * moduleStrength(a, ModuleKind::Router) + (a.stimCycles > 0 ? 0.5f : 0.f);
 	const float evasion = c.evasion + (hasRelic(a, Relic::GhostHandshake) ? 0.08f : 0.f);
 	a.evasion = evasion * (1.f - 0.5f * std::clamp(a.corruption, 0.f, 1.f)) + skillEvasion(a);
@@ -213,6 +253,7 @@ void stockShop(Rng& rng, Server& s, Faction owner)
 			if (spec.tier > top) continue;
 			if (spec.maker == Faction::None || spec.maker == owner || rng.chance(0.25f)) add(ShopItem::Kind::Chassis, c, 1, 1.f);
 		}
+		for (int t = 1; t <= top; ++t) add(ShopItem::Kind::Core, 0, t, 1.f);	// every mark the hub's tech makes, no draw
 		for (int wpn = 0; wpn < int(Weapon::PurgeSpike); ++wpn)
 			for (int t = 1; t <= top; ++t)
 				if (t == 1 || rng.chance(0.55f) || (t == top && specialty(owner, ShopItem::Kind::Weapon, wpn)))
@@ -246,6 +287,7 @@ int shopPrice(const World& w, const Agent& rig, int server, int index)
 	float price = float(item.price);
 	if (s.kind == ServerKind::Hub && w.subnets[size_t(s.subnet)].owner == rig.faction) price *= kFactionDiscount;
 	if (item.kind == ShopItem::Kind::Chassis && rig.chassis >= 0) price -= float(chassisSpec(rig.chassis).price) * kTradeIn;
+	if (item.kind == ShopItem::Kind::Core) price -= float(sellValue(rig, ShopItem::Kind::Core, 0));	// the old core goes back
 	return std::max(0, int(std::lround(price)));
 }
 
@@ -269,6 +311,11 @@ bool buyItem(World& w, int id, int index, std::string* why)
 		if (int(a.modules.size()) >= now.slots) return fail(why, "every module slot is taken: sell a module first");
 		a.modules.push_back({ ModuleKind(item.id), item.tier });
 		break;
+	case ShopItem::Kind::Core:
+		if (item.tier == a.core) return fail(why, "that core is fitted already");
+		if (item.tier > now.core) return fail(why, "too big for this chassis's core bay");
+		a.core = item.tier;	// the old one went back in the price
+		break;
 	case ShopItem::Kind::Relic:
 		if (int(a.relics.size()) >= kRelicSlots) return fail(why, "four relics already fitted");
 		a.relics.push_back(Relic(item.id));
@@ -280,6 +327,7 @@ bool buyItem(World& w, int id, int index, std::string* why)
 		if (int(a.mounts.size()) > next.mounts) return fail(why, "too many weapons for that chassis: sell some first");
 		if (int(a.modules.size()) > next.slots) return fail(why, "too many modules for that chassis: sell some first");
 		if (a.cargoUsed() > next.capacity) return fail(why, "your cargo does not fit its hold");
+		if (a.core > next.core) return fail(why, "your energy core is too big for its bay: fit a smaller one first");
 		a.chassis = item.id;
 		break;
 	}
@@ -302,6 +350,7 @@ int sellValue(const Agent& a, ShopItem::Kind kind, int index)
 		return int(std::lround(float(modulePrice(m.kind, m.tier)) * 0.5f * (1.f - 0.5f * std::min(m.wear, 1.f))));
 	}
 	case ShopItem::Kind::Relic: return relicPrice(a.relics[size_t(index)]) / 2;
+	case ShopItem::Kind::Core: return a.core > 0 ? corePrice(a.core) / 2 : 0;
 	case ShopItem::Kind::Chassis: break;
 	}
 	return 0;
@@ -317,7 +366,8 @@ bool sellFitted(World& w, int id, ShopItem::Kind kind, int index, std::string* w
 		case ShopItem::Kind::Weapon: return index >= 0 && index < int(a.mounts.size()) ? sellValue(a, kind, index) : -1;
 		case ShopItem::Kind::Module: return index >= 0 && index < int(a.modules.size()) ? sellValue(a, kind, index) : -1;
 		case ShopItem::Kind::Relic: return index >= 0 && index < int(a.relics.size()) ? sellValue(a, kind, index) : -1;
-		case ShopItem::Kind::Chassis: break;
+		case ShopItem::Kind::Chassis:
+		case ShopItem::Kind::Core: break;	// a rig keeps its frame and its core: swap them in the shop
 		}
 		return -1;
 	}();
@@ -327,7 +377,8 @@ bool sellFitted(World& w, int id, ShopItem::Kind kind, int index, std::string* w
 	case ShopItem::Kind::Weapon: a.mounts.erase(a.mounts.begin() + index); break;
 	case ShopItem::Kind::Module: a.modules.erase(a.modules.begin() + index); break;
 	case ShopItem::Kind::Relic: a.relics.erase(a.relics.begin() + index); break;
-	case ShopItem::Kind::Chassis: break;
+	case ShopItem::Kind::Chassis:
+	case ShopItem::Kind::Core: break;
 	}
 	a.credits += value;
 	refit(a);
@@ -413,6 +464,18 @@ void detail::aiShop(World& w, Agent& a)
 				a.mounts.push_back(old);	// could not afford it after all: keep the old one
 				refit(a);
 			}
+			return;
+		}
+	}
+	// the biggest energy core its bay takes and its credits reach: fighters
+	// want the firewall, anyone wants it when the guns go hungry
+	const bool wantCore = a.aggression >= 0.5f || fireRate(a) < 1.f;
+	for (int i = int(s.shop.size()) - 1; wantCore && i >= 0; --i) {
+		const ShopItem& item = s.shop[size_t(i)];
+		if (item.kind != ShopItem::Kind::Core || item.tier <= a.core || item.tier > chassisSpec(a.chassis).core) continue;
+		if (shopPrice(w, a, a.docked, i) > spare) continue;
+		if (buyItem(w, a.id, i)) {
+			w.say(NewsKind::Ranger, a.name + " fits a " + std::string(tierName(item.tier)) + " energy core.");
 			return;
 		}
 	}

@@ -1193,6 +1193,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (!(in >> what) || what != "arbiter") return false;
 		Agent& me = m_world.me();
 		me.chassis = 5;
+		me.core = 3;
 		me.mounts = { { Weapon::Icebreaker, 3 }, { Weapon::Icebreaker, 3 }, { Weapon::FragPacket, 3 }, { Weapon::LogicBomb, 3 }, { Weapon::LogicBomb, 3 } };
 		me.modules = { { ModuleKind::FirewallGen, 3 }, { ModuleKind::AutoPatcher, 3 }, { ModuleKind::PingRadar, 3 }, { ModuleKind::Router, 3 },
 			{ ModuleKind::DataSiphon, 2 } };

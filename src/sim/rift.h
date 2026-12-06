@@ -144,6 +144,7 @@ struct RiftRun {
 	float damageMul = 1.f;
 	float takenMul = 1.f;			///< the rig's Evasion skill
 	float patchRate = 0.f;			///< hull per second from an Auto-Patcher
+	float reloadMul = 1.f;			///< stretches every gun's reload when the energy core cannot keep up (fireRate())
 	std::vector<RiftGun> guns;
 
 	std::vector<RiftEnemy> enemies;

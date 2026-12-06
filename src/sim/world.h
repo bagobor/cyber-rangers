@@ -80,6 +80,7 @@ struct WeaponSpec {
 	float splash;		///< radius: hostiles near the target take half damage
 	int reload;			///< rounds it rests after a shot
 	float wearPerShot;
+	int energy;			///< drawn from the rig's energy store for each shot (fitting.h, energy cores)
 };
 const WeaponSpec& weaponSpec(Weapon w);
 
@@ -120,11 +121,12 @@ constexpr int kXpSources = 6;
 enum class Token : uint8_t { MeshBond, HypeCoin, QFutures };
 constexpr int kTokens = 3;
 
-/// Something a server sells: a chassis (id = chassis index), a weapon, a module or a relic.
+/// Something a server sells: a chassis (id = chassis index), a weapon, a
+/// module, a relic or an energy core (id 0, its mark in `tier`).
 struct ShopItem {
-	enum class Kind : uint8_t { Chassis, Weapon, Module, Relic };
+	enum class Kind : uint8_t { Chassis, Weapon, Module, Relic, Core };
 	Kind kind = Kind::Weapon;
-	int id = 0;			///< chassis index, Weapon, ModuleKind or Relic
+	int id = 0;			///< chassis index, Weapon, ModuleKind, Relic, or 0 for a core
 	int tier = 1;
 	int price = 0;		///< before the faction discount
 };
@@ -270,6 +272,9 @@ struct Agent {
 	std::vector<Mount> mounts;	///< attack suites, for battles
 	std::vector<Module> modules;
 	std::vector<Relic> relics;
+	/// The energy core's mark, 1..3 (fitting.h): it powers the firewall and
+	/// charges the energy every shot draws. 0: no core (swarms, black-hats).
+	int core = 0;
 	int maxFirewall = 0;		///< absorbs damage first; full at the start of a battle
 	float speed = 3.f;			///< battle units per round
 	float evasion = 0.f;		///< taken off every hit chance against it

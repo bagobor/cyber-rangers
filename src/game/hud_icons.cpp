@@ -288,6 +288,17 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 		L(-5, 5, 2, -2);
 		p.polyline(arc(P(3.5f, -3.5f), 3.2f * u, kPi * 0.25f, kPi * 1.75f, 10), col, w);
 		break;
+	case Icon::Energy:	// a charged cell
+		PL({ { -6, -4 }, { 5, -4 }, { 5, 4 }, { -6, 4 }, { -6, -4 } });
+		F(5, -1.8f, 7, 1.8f);
+		F(-4, -2, -2, 2);
+		F(-1, -2, 1, 2);
+		break;
+	case Icon::Core:	// a reactor: a hex shell round a glowing heart
+		POLY(0, 0, 7.f, 6, kPi / 6.f);
+		POLY(0, 0, 3.2f, 12, 0.f);
+		F(-1.2f, -1.2f, 1.2f, 1.2f);
+		break;
 	case Icon::Clean:
 	case Icon::Liberated:	// a tick
 		PL({ { -6, 0 }, { -2, 5 }, { 6, -5 } });

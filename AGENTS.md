@@ -15,9 +15,13 @@
   (`orderMove()`) that the next round follows. Headless: `pause`, `step`, `order X Y`. After a
   balance change, play many battles on autopilot (as those tests do) and compare win rates with
   the numbers in docs/DESIGN.md, Milestone 2.
-- Fitting rules (chassis, modules, relics, shops, the clinic) live in `src/sim/fitting.cpp` with
-  tests in `tests/fitting_test.cpp`. A rig's stats come from `refit()`; call it after changing
-  what is fitted. `dock SERVER`, `tab NAME` and `credits N` open a shop screen in a headless run.
+- Fitting rules (chassis, energy cores, modules, relics, shops, the clinic) live in
+  `src/sim/fitting.cpp` with tests in `tests/fitting_test.cpp`. A rig's stats come from
+  `refit()`; call it after changing what is fitted (it also keeps `Agent::core` inside the
+  chassis's bay). In battle each shot draws `WeaponSpec::energy` from the core's store
+  (`powered()` in battle.cpp); `fireRate()` is the share of the guns' full rate the core keeps
+  up, which rifts use. `dock SERVER`, `tab NAME` and `credits N` open a shop screen in a
+  headless run.
 - Contracts live in `src/sim/contracts.cpp` (tests in `tests/contracts_test.cpp`), the text
   quest engine in `src/sim/quest.cpp` (`tests/quest_test.cpp`). Write quests as `.quest` files
   in `data/quests`; run the tests after editing one, since they check every file and play it at
