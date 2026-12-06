@@ -181,7 +181,7 @@ Esc jacks out (a loss), Enter closes it when the run is over.
 
 ## Milestone 5: Zero-Day Rifts
 
-A rift (`src/sim/rift.h`) tears open in a subnet for 6 to 10 cycles: Mk I (55%), Mk II (30%) or
+A rift (`src/sim/rift.h`) tears open in a subnet for 6 to 10 cycles (graded F to SSS since; see "rift grades" below): Mk I (55%), Mk II (30%) or
 Mk III (15%), at most two at a time, never in the Deep Subnet or a quarantined one. Each new
 network opens one Mk I rift a jump from home so the player meets one early. On the map a rift
 is a stack of spinning violet rings over the platform, one ring per mark, with "rift Mk II"
@@ -687,6 +687,46 @@ to hop into any clean neighbour, so 40 swarms meant raids everywhere with no war
   saves load with no offensive under way; the first musters on the next turn.
 - The `turns N` debug step ends N turns without the player's battles, for screenshots of the
   later war.
+
+## After milestone 8: rift grades
+
+Play feedback: rifts should have a level from F to SSS, scaled to the player's firepower and
+the game's progress, with more risk paying more.
+
+- **Grades** (`Rift::grade`, 0..8: F E D C B A S SS SSS) replace the marks. A grade sets the
+  daemons' hull (× 1 + 0.2 × grade) and hits (× 1 + 0.15 × grade), drone speed, the waves
+  (3 up to E, 4 with a Warden from D, 5 from S with a second Warden at SSS), more drones and
+  sentinels and wider sentinel spreads at high grades, and the clock (70 + 10 × grade seconds,
+  15 more with five waves). F, D and B play as Mk I, II and III did.
+- **The rig grade** (`riftSkill()`): `riftPower()` compares the rig with the starting one,
+  firepower (each armed mount's rift damage a second, times the Router bonus) to the 0.6 and
+  toughness (hull plus 1.5 × firewall, over the Evasion factor) to the 0.4. The grade is
+  2 + 5.3 × log2(power), so the starting rig rates D. The autopilot over 20 seeds clears its
+  own grade 16 to 19 times in 20 with each loadout tried:
+
+  | Rig | Power | Grade | Clears F E D C B A S SS SSS (of 20) |
+  |---|---|---|---|
+  | starting | 1.00 | D | 20 20 16 10 5 0 0 0 0 |
+  | Mk II guns | 1.15 | C | 20 20 20 16 9 0 0 0 0 |
+  | Mk II, 2 modules, +40 hull and firewall | 1.44 | A | 20 20 20 20 20 19 0 0 0 |
+  | Mk III, 3 modules, +80 | 1.92 | SS | all but SS 17, SSS 1 |
+  | Mk III, 4 modules, +160/+140 | 2.21 | SSS | all but SS 19, SSS 16 |
+
+- **Opening** (`riftRating()`): new rifts centre on the rig grade plus a grade every 150
+  cycles of war, then roll −2 (10%), −1 (20%), 0 (30%), +1 (20%), +2 (12%) or +3 (8%). The
+  first rift near home is still an F.
+- **Risk** (`riskName()`, against the rig grade): below it easy, at it fair, one or two above
+  hard, three or more deadly. The subnet panel's rift box shows the grade, the risk with the
+  rig grade, and the cache; the map labels it ("rift B, hard") and colours its rings by grade
+  (one more ring every three grades).
+- **Rewards**: shards × (2 + grade) / 2 (F 1×, D 2×, B 3×, SSS 5×). The cache
+  (`riftCache()`): a relic at 40% + 12.5% a grade (95% at most), else a module, Mk II up to E
+  and Mk III from D; 250 credits a grade above D; from S a relic and a module both. Rift
+  experience 50 × (grade + 2).
+- **AI Rangers** dive only up to one grade above their own rig grade (two for the boldest);
+  their odds fall 15% a grade above it, and a cleared cache pays 300 × (grade + 2) credits.
+- **Save version 10** writes the grade. Older saves read Mk I, II and III as F, D and B.
+- `rift GRADE` (debug) takes a name or a number: `rift S`, `rift 6`.
 
 ## Later milestones
 

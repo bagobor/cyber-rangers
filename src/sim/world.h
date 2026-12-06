@@ -166,7 +166,7 @@ struct PacketField {
 /// A Zero-Day Rift open in a subnet (rift.h).
 struct Rift {
 	int subnet = -1;
-	int tier = 1;			///< Mk I..III: tougher daemons, better caches
+	int grade = 0;			///< 0..8, F..SSS (rift.h): tougher daemons, better caches
 	int cyclesLeft = 8;		///< it collapses when this runs out
 };
 

@@ -1,18 +1,22 @@
 #include "sim/rift.h"
 #include "sim/fitting.h"
+#include "sim/save.h"
 
 #include <doctest/doctest.h>
+
+#include <algorithm>
+#include <sstream>
 
 using namespace cr;
 
 namespace {
 
-/// A world with a rift of `tier` where the player is, the player undocked there.
+/// A world with a rift of the old mark `tier` (I F, II D, III B) where the player is.
 World withRift(uint64_t seed, int tier)
 {
 	World w = generate(seed);
 	w.rifts.clear();
-	openRift(w, w.me().subnet, tier, 8);
+	openRift(w, w.me().subnet, (tier - 1) * 2, 8);
 	return w;
 }
 
@@ -101,7 +105,7 @@ TEST_CASE("a cleared rift pays shards and a cache")
 				me.credits > before.credits + r.shardCredits;
 		CHECK(gotSomething);
 		CHECK(me.credits >= before.credits + r.shardCredits);
-		CHECK(w.news.back().text.find("You clear the rift") == 0);
+		CHECK(w.news.back().text.find("You clear the grade F rift") == 0);
 		// written back once only
 		const int credits = me.credits;
 		finishRift(w, r);
@@ -192,4 +196,132 @@ TEST_CASE("canDive explains why not")
 	CHECK(why == "rig still patching up");
 	w.me().downTurns = 0;
 	CHECK(canDive(w));
+}
+
+TEST_CASE("rift grades run F to SSS and parse from names or numbers")
+{
+	CHECK(std::string(gradeName(0)) == "F");
+	CHECK(std::string(gradeName(4)) == "B");
+	CHECK(std::string(gradeName(8)) == "SSS");
+	CHECK(parseGrade("ss") == 7);
+	CHECK(parseGrade("A") == 5);
+	CHECK(parseGrade("3") == 3);
+	CHECK(parseGrade("Q") == -1);
+	CHECK(parseGrade("9") == -1);
+	for (int g = 0; g < kRiftGrades; ++g) CHECK(parseGrade(gradeName(g)) == g);
+}
+
+TEST_CASE("higher grades hold more waves, a longer clock and a richer cache")
+{
+	int lastWaves = 0;
+	float lastClock = 0.f, lastRelic = 0.f;
+	for (int g = 0; g < kRiftGrades; ++g) {
+		World w = generate(1);
+		w.rifts.clear();
+		openRift(w, w.me().subnet, g, 8);
+		const RiftRun r = startRift(w);
+		CHECK(r.grade == g);
+		CHECK(r.waves >= lastWaves);
+		CHECK(r.collapseAt > lastClock);
+		const RiftCache c = riftCache(g);
+		CHECK(c.relicOdds >= lastRelic);
+		lastWaves = r.waves;
+		lastClock = r.collapseAt;
+		lastRelic = c.relicOdds;
+	}
+	CHECK(lastWaves == 5);
+	CHECK(riftCache(8).both);
+	CHECK(riftCache(8).credits > riftCache(4).credits);
+	CHECK_FALSE(riftCache(0).both);
+}
+
+TEST_CASE("a better rig rates higher, and the starting rig handles D rifts")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	CHECK(riftPower(me) == doctest::Approx(1.f).epsilon(0.05));
+	CHECK(riftSkill(me) == 2);
+	CHECK(std::string(riskName(2, riftSkill(me))) == "fair");
+	CHECK(std::string(riskName(0, 2)) == "easy");
+	CHECK(std::string(riskName(4, 2)) == "hard");
+	CHECK(std::string(riskName(6, 2)) == "deadly");
+	const int before = riftSkill(me);
+	for (Mount& m : me.mounts) m.tier = 3;
+	me.maxHull += 100;
+	CHECK(riftPower(me) > 1.2f);
+	CHECK(riftSkill(me) > before);
+	// the war moves new rifts up even for a rig that stands still
+	World late = generate(1);
+	late.cycle = 300;
+	CHECK(riftRating(late, late.me()) == riftSkill(late.me()) + 2);
+}
+
+TEST_CASE("new rifts open around the player's rating")
+{
+	int below = 0, near = 0, above = 0, n = 0;
+	for (uint64_t seed = 1; seed <= 40; ++seed) {
+		World w = generate(seed);
+		for (int c = 0; c < 60; ++c) {
+			const size_t before = w.rifts.size();
+			std::vector<Rift> old = w.rifts;
+			endTurn(w);
+			if (w.ending != Ending::None) break;
+			for (const Rift& r : w.rifts) {
+				const bool fresh = std::none_of(old.begin(), old.end(), [&](const Rift& o) { return o.subnet == r.subnet; });
+				if (!fresh) continue;
+				const int d = r.grade - riftRating(w, w.me());
+				(d < 0 ? below : d == 0 ? near : above) += 1;
+				CHECK(d >= -2);
+				CHECK(d <= 3);
+				++n;
+			}
+			(void)before;
+		}
+	}
+	MESSAGE("new rifts: ", below, " below the rating, ", near, " at it, ", above, " above");
+	REQUIRE(n > 20);
+	CHECK(near > 0);
+	CHECK(above > 0);
+	CHECK(below > 0);
+}
+
+TEST_CASE("a higher grade pays more shards and experience")
+{
+	auto run = [](int grade) {
+		World w = generate(2);
+		Agent& me = w.me();
+		for (Mount& m : me.mounts) m.tier = 3;
+		for (int k = 0; k < 4; ++k) me.modules.push_back({ ModuleKind(k % kModuleKinds), 3 });
+		refit(me);
+		me.maxHull += 160;
+		me.hull = me.maxHull;
+		me.maxFirewall += 140;
+		w.rifts.clear();
+		openRift(w, me.subnet, grade, 8);
+		RiftRun r = startRift(w);
+		autopilot(r);
+		return r;
+	};
+	const RiftRun low = run(0), high = run(5);
+	REQUIRE(low.outcome == RiftOutcome::Cleared);
+	REQUIRE(high.outcome == RiftOutcome::Cleared);
+	CHECK(high.shardCredits > 2 * low.shardCredits);
+}
+
+TEST_CASE("version-9 saves load rifts by mark: I, II and III as F, D and B")
+{
+	World w = generate(1);
+	w.rifts.clear();
+	openRift(w, 1, 2, 8);
+	openRift(w, 2, 3, 8);
+	std::ostringstream out;
+	detail::writeSaveVersion(w, out, 9);
+	std::istringstream in(out.str());
+	World back;
+	std::string why;
+	REQUIRE_MESSAGE(readSave(in, back, &why), why);
+	REQUIRE(back.rifts.size() == 2);
+	CHECK(back.rifts[0].grade == 2);	// D: Mk II and back
+	CHECK(back.rifts[1].grade == 2);	// C has no mark: Mk II, read as D
+	CHECK(w.rifts[1].grade == 3);		// the save leaves the world alone
 }

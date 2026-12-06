@@ -397,7 +397,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		std::vector<int> near;
 		for (int l : w.subnets[size_t(w.me().subnet)].links)
 			if (!w.subnets[size_t(l)].deep) near.push_back(l);
-		if (!near.empty()) openRift(w, near[size_t(boards.below(int(near.size())))], 1, 10);
+		if (!near.empty()) openRift(w, near[size_t(boards.below(int(near.size())))], 0, 10);	// grade F
 	}
 	detail::seedPackets(w);
 

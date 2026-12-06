@@ -1046,9 +1046,10 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		const std::vector<int> open = questChoices(*m_quest);
 		if (n < 1 || n > int(open.size())) return false;
 		chooseQuest(*m_quest, open[size_t(n - 1)]);
-	} else if (op == "rift") {	// rift [TIER]: (debug) open a rift where the rig is and dive in
-		int tier = 1;
-		in >> tier;
+	} else if (op == "rift") {	// rift [GRADE]: (debug) open a rift (F..SSS or 0..8) where the rig is and dive in
+		std::string name;
+		int grade = 0;
+		if (in >> name && (grade = parseGrade(name)) < 0) return false;
 		if (m_battle || m_rift || m_quest) return false;
 		Agent& me = m_world.me();
 		me.docked = -1;
@@ -1056,7 +1057,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		m_world.pendingBattle = -1;
 		const int i = riftIn(m_world, me.subnet);
 		if (i >= 0) m_world.rifts.erase(m_world.rifts.begin() + i);
-		openRift(m_world, me.subnet, tier);
+		openRift(m_world, me.subnet, grade);
 		diveRift();
 		if (!m_rift) return false;
 	} else if (op == "dive") {	// dive: into the rift in the rig's subnet

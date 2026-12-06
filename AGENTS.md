@@ -31,6 +31,11 @@
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.
   After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
+- Rift grades (F..SSS) live in `src/sim/rift.cpp`: `riftPower()`, `riftSkill()` and
+  `riftRating()` rate the rig, `riftCache()` sets the rewards. After changing the daemons, the
+  waves or the weapons, rerun the grade calibration (the table in docs/DESIGN.md) and move
+  `kGradesPerDoubling` or the starting numbers if the rig grade no longer matches the
+  autopilot's clears.
 - Purger offensives live in `src/sim/offensive.cpp` (`tests/offensive_test.cpp`):
   `thinkPurger()` keeps swarms on fallen ground and `detail::runOffensives()` (in `endTurn`,
   after `spawn`) plans, launches and ends them. Re-check the war's pace after changing

@@ -12,6 +12,7 @@
 #include "sim/wing.h"
 #include "sim/finance.h"
 
+#include <algorithm>
 #include <bit>
 #include <filesystem>
 #include <fstream>
@@ -204,7 +205,14 @@ template <class A> void io(A& a, PacketField& x)
 template <class A> void io(A& a, Rift& x)
 {
 	v(a, x.subnet);
-	v(a, x.tier);
+	if (a.version >= 10) {
+		v(a, x.grade);
+	} else {
+		// marks I..III before grades: F, D and B
+		int tier = std::clamp(x.grade / 2 + 1, 1, 3);
+		v(a, tier);
+		if constexpr (A::reading) x.grade = (std::clamp(tier, 1, 3) - 1) * 2;
+	}
 	v(a, x.cyclesLeft);
 }
 

@@ -328,7 +328,10 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 			!m_w.agents[size_t(m_w.vexCorrin)].travelling())
 			l.lines.push_back({ "Vex Corrin", ui::warn });
 		const int rift = riftIn(m_w, i);
-		if (rift >= 0) l.lines.push_back({ std::string("rift ") + tierName(m_w.rifts[size_t(rift)].tier), glm::vec4(0.8f, 0.45f, 1.f, 1.f) });
+		if (rift >= 0) {
+			const int g = m_w.rifts[size_t(rift)].grade;
+			l.lines.push_back({ std::string("rift ") + gradeName(g) + ", " + riskName(g, riftSkill(m_w.me())), ui::gradeColor(g) });
+		}
 		if (const PacketField* f = fieldIn(m_w, i); f && f->total() > 0)
 			l.lines.push_back({ "packets " + std::to_string(f->total()), glm::vec4(0.45f, 0.88f, 0.92f, 1.f) });
 		float w = 0.f;

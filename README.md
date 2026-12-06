@@ -59,7 +59,11 @@ Saves stay in the browser.
 - Zero-Day Rifts: unstable pockets that open in subnets for a few cycles. Dive in and the game
   turns into a real-time top-down arena shooter: waves of rogue security daemons, a Warden in
   the deeper ones, data shards to collect, a cache with a Zero-Day Relic or a high-mark module
-  behind the exit, and a collapse clock.
+  behind the exit, and a collapse clock. Each rift has a grade from F to SSS. New rifts open
+  near your rig grade (your guns, hull and firewall), and the war pushes them higher as it
+  goes on. The subnet panel rates each one easy, fair, hard or deadly for your rig. A higher
+  grade means tougher daemons, more waves and Wardens, more shards and a richer cache: relic
+  odds, Mk III modules, credits, and both a relic and a module from S up.
 - The end of the war: swarms you delete drop Purger code fragments, and R&D Sandboxes buy them,
   publish what they find and overclock your gear. The research compiles a handshake protocol
   for Warden Prime, the Purger hive kernel in the Deep Subnet. Delete it by force, or broadcast
@@ -188,7 +192,8 @@ A console job opens a console over the map:
 | Esc | Jack out (the job fails) |
 | Enter | Close the console when the run is over |
 
-A violet stack of rings over a subnet marks a Zero-Day Rift. Fly there and press DIVE INTO THE
+A stack of rings over a subnet marks a Zero-Day Rift, coloured by its grade (grey F through
+violet to gold SSS). Fly there and press DIVE INTO THE
 RIFT in the subnet panel:
 
 | Input | Action |

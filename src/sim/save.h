@@ -22,7 +22,8 @@
 // playerFed, seenAt, seenBuy and seenSell); 8 adds the AI Rangers' shares of
 // hub projects (Server::feeders, Agent::projectsBuilt); 9 adds Purger
 // offensives and patched subnets (World::offensives, nextOffensive,
-// Subnet::patched).
+// Subnet::patched); 10 grades rifts F..SSS (Rift::grade in place of its mark:
+// Mk I, II and III load as F, D and B).
 
 #include "sim/world.h"
 
@@ -31,7 +32,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 9;
+constexpr int kSaveVersion = 10;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

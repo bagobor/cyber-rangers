@@ -49,7 +49,7 @@ void usage()
 		"                       tab market|shop|jobs|rig|clinic|rnd|trace |\n"
 		"                       dock SERVER (debug) | chart (debug: the whole map) |\n"
 		"                       credits N (debug) | accept N (job N on the board) |\n"
-		"                       choose N (console choice N) | dive | rift [TIER] (debug:\n"
+		"                       choose N (console choice N) | dive | rift [GRADE] (debug:\n"
 		"                       open one here and dive) | hold KEY | release KEY |\n"
 		"                       aim X Y (rift units) | fire on|off | autopilot |\n"
 		"                       deliver | load | overclock mount|module N | trace |\n"

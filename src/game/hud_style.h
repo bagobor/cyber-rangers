@@ -28,6 +28,15 @@ inline const glm::vec4 good{ 0.4f, 1.f, 0.55f, 1.f };
 inline const glm::vec4 wing{ 0.62f, 0.72f, 1.f, 1.f };	///< the player's wingmen
 inline const glm::vec4 warn{ 1.f, 0.75f, 0.25f, 1.f };
 inline const glm::vec4 bad{ 1.f, 0.3f, 0.35f, 1.f };
+
+/// A rift grade's colour, F (grey) through the violets to SSS (gold).
+inline glm::vec4 gradeColor(int grade)
+{
+	static const glm::vec4 c[9] = { { 0.62f, 0.68f, 0.74f, 1.f }, { 0.55f, 0.85f, 0.7f, 1.f }, { 0.45f, 0.95f, 0.6f, 1.f },
+		{ 0.35f, 0.85f, 1.f, 1.f }, { 0.55f, 0.6f, 1.f, 1.f }, { 0.8f, 0.45f, 1.f, 1.f }, { 1.f, 0.4f, 0.85f, 1.f },
+		{ 1.f, 0.55f, 0.3f, 1.f }, { 1.f, 0.85f, 0.3f, 1.f } };
+	return c[grade < 0 ? 0 : grade > 8 ? 8 : grade];
+}
 inline const glm::vec4 button{ 0.06f, 0.2f, 0.27f, 1.f };
 inline const glm::vec4 buttonHot{ 0.1f, 0.33f, 0.43f, 1.f };
 inline const glm::vec4 accent{ 0.05f, 0.45f, 0.5f, 1.f };

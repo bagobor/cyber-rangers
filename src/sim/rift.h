@@ -1,7 +1,11 @@
 #pragma once
 
 // Zero-Day Rifts: unstable pockets that tear open in subnets for a few
-// cycles. A rig that dives in leaves the turn-based network for a real-time
+// cycles. Each has a grade, F (0) to SSS (8): higher grades hold tougher
+// daemons, more waves and a longer clock, and pay more shards and a richer
+// cache. A new rift's grade is rolled around the player's rift rating
+// (riftRating: the grade the rig can handle, riftSkill, plus how far the war
+// has gone), most near it, some below and a few well above. A rig that dives in leaves the turn-based network for a real-time
 // top-down arena full of rogue security daemons:
 //
 //   - waves of drones, turrets and sentinels; a Warden guards the last wave
@@ -28,12 +32,34 @@ namespace cr {
 // rifts on the map
 // ---------------------------------------------------------------------------
 
-/// A rift in a subnet, Mk I..III, for some cycles more.
+constexpr int kRiftGrades = 9;
+/// "F", "E", "D", "C", "B", "A", "S", "SS", "SSS".
+const char* gradeName(int grade);
+/// A grade from its name or number ("B", "b", "4"); -1 if none.
+int parseGrade(const std::string& s);
+/// How a rig's guns and hull compare with a new pilot's: 1 for the starting rig.
+float riftPower(const Agent& a);
+/// The grade a rig clears about four times in five, from riftPower.
+int riftSkill(const Agent& a);
+/// Where new rifts' grades centre: the player's skill plus a grade every 150 cycles of war.
+int riftRating(const World& w, const Agent& a);
+/// How a grade compares with a rig's skill: "easy", "fair", "hard" or "deadly".
+const char* riskName(int grade, int skill);
+/// What clearing a grade pays: the chance of a relic, the module mark, bonus credits.
+struct RiftCache {
+	float relicOdds = 0.f;
+	int moduleMark = 2;
+	int credits = 0;
+	bool both = false;		///< a relic and a module
+};
+RiftCache riftCache(int grade);
+
+/// A rift in a subnet, for some cycles more.
 int riftIn(const World& w, int subnet);
 /// Whether the player can dive into the rift where it is now.
 bool canDive(const World& w, std::string* why = nullptr);
-/// Opens a rift in `subnet` (for scripts and tests); returns its index.
-int openRift(World& w, int subnet, int tier, int cycles = 8);
+/// Opens a rift of `grade` in `subnet` (for scripts and tests); returns its index.
+int openRift(World& w, int subnet, int grade, int cycles = 8);
 
 // ---------------------------------------------------------------------------
 // the arcade run
@@ -101,7 +127,7 @@ enum class RiftOutcome : uint8_t { Running, Cleared, Collapsed, Crashed, JackedO
 
 struct RiftRun {
 	int subnet = -1;
-	int tier = 1;
+	int grade = 0;
 	glm::vec2 half{ 20.f, 12.f };	///< the arena: [-half, half]
 	float time = 0.f;
 	float collapseAt = 90.f;		///< seconds
