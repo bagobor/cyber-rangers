@@ -156,6 +156,20 @@ template <class A> void io(A& a, Module& x)
 	v(a, x.wear);
 }
 
+template <class A> void io(A& a, DockSnapshot& x)
+{
+	v(a, x.server);
+	v(a, x.chassis);
+	v(a, x.core);
+	v(a, x.mounts);
+	v(a, x.modules);
+	v(a, x.relics);
+	v(a, x.hull);
+	v(a, x.credits);
+	v(a, x.corruption);
+	v(a, x.fragments);
+}
+
 template <class A> void io(A& a, ShopItem& x)
 {
 	v(a, x.kind);
@@ -423,6 +437,10 @@ template <class A> void io(A& a, World& w)
 		v(a, w.nextOffensive);
 		a.line();
 	}
+	if (a.version >= 13) {
+		v(a, w.snapshots);
+		a.line();
+	}
 }
 
 template <class A> void io(A& a, SaveInfo& x)
@@ -527,6 +545,14 @@ bool sane(const World& w, std::string* why)
 		if (!in(o.from, subnets, false) || !in(o.target, subnets, false) || o.size < 0) return fail(why, "bad offensive");
 		for (int id : o.host)
 			if (!in(id, agents, false)) return fail(why, "bad offensive");
+	}
+	if (int(w.snapshots.size()) > kMaxSnapshots) return fail(why, "too many snapshots");
+	for (const DockSnapshot& d : w.snapshots) {
+		bool ok = in(d.server, servers, false) && d.chassis >= 0 && d.chassis < kChassisCount && d.core >= 1 && d.core <= 3;
+		for (const Mount& m : d.mounts) ok = ok && enumOk(m.weapon, kWeapons);
+		for (const Module& m : d.modules) ok = ok && enumOk(m.kind, kModuleKinds);
+		for (Relic r : d.relics) ok = ok && enumOk(r, kRelics);
+		if (!ok) return fail(why, "bad snapshot");
 	}
 	for (const PacketField& f : w.fields) {
 		if (!in(f.subnet, subnets, false) || f.cycles < -1) return fail(why, "bad packet field");

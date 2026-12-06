@@ -15,6 +15,7 @@
 #include "sim/finance.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -218,7 +219,7 @@ bool orderJump(World& w, int id, int subnet, std::string* why)
 	if (a.travelling()) return fail(why, "already in transit");
 	if (subnet < 0 || subnet >= int(w.subnets.size()) || subnet == a.subnet) return fail(why, "no such route");
 	if (!w.linked(a.subnet, subnet)) return fail(why, "no jump link to that subnet");
-	a.docked = -1;
+	detail::leaveDock(w, a);
 	a.destination = subnet;
 	a.travelTotal = a.travelLeft = jumpTurns(w, a.subnet, subnet, &a);
 	a.route.clear();	// a jump by hand ends a plotted route
@@ -341,8 +342,36 @@ bool orderDock(World& w, int id, int server, std::string* why)
 
 void orderUndock(World& w, int id)
 {
-	w.agents[size_t(id)].docked = -1;
+	detail::leaveDock(w, w.agents[size_t(id)]);
 	if (id == w.player) detail::syncWing(w);
+}
+
+void detail::leaveDock(World& w, Agent& a)
+{
+	if (a.docked >= 0 && a.kind == AgentKind::Player) {
+		DockSnapshot s;
+		s.server = a.docked;
+		s.chassis = a.chassis;
+		s.core = a.core;
+		s.mounts = a.mounts;
+		s.modules = a.modules;
+		s.relics = a.relics;
+		s.hull = a.hull;
+		s.credits = a.credits;
+		s.corruption = a.corruption;
+		s.fragments = a.fragments;
+		w.snapshots.push_back(std::move(s));
+		if (int(w.snapshots.size()) > kMaxSnapshots) w.snapshots.erase(w.snapshots.begin());
+	}
+	a.docked = -1;
+}
+
+bool snapshotIntact(const World& w, const DockSnapshot& s)
+{
+	if (s.server < 0 || s.server >= int(w.servers.size())) return false;
+	const int sn = w.servers[size_t(s.server)].subnet;
+	const Subnet& sub = w.subnets[size_t(sn)];
+	return !sub.quarantined && sub.infection <= 0.f;	// what the map calls Clean
 }
 
 int buyPriceFor(const Agent& a, const Server& s, Good g)
@@ -611,6 +640,10 @@ Side sideOf(const Agent& a)
 
 void detail::retreat(World& w, Agent& a, const std::string& by)
 {
+	if (a.kind == AgentKind::Player) {
+		crashPlayer(w, by);
+		return;
+	}
 	w.events.push_back({ SimEvent::Type::RigCrashed, a.subnet, a.id });
 	const glm::vec2 at = w.subnets[size_t(a.subnet)].pos;
 	a.route.clear();
@@ -630,12 +663,110 @@ void detail::retreat(World& w, Agent& a, const std::string& by)
 		a.subnet = harbour;
 		a.docked = hubOf(w, harbour);
 	}
-	if (a.kind == AgentKind::Player) detail::syncWing(w);
-	if (a.kind == AgentKind::Player)
-		w.say(NewsKind::Player, "Your rig crashed under " + by + ". Emergency reboot at " + w.subnets[size_t(a.subnet)].name +
-			": hold wiped, " + std::to_string(lost) + " credits lost.");
-	else
-		w.say(NewsKind::Ranger, a.name + " was knocked offline by " + by + " and limps back to " + w.subnets[size_t(a.subnet)].name + ".");
+	w.say(NewsKind::Ranger, a.name + " was knocked offline by " + by + " and limps back to " + w.subnets[size_t(a.subnet)].name + ".");
+}
+
+void crashPlayer(World& w, const std::string& by)
+{
+	Agent& a = w.me();
+	w.events.push_back({ SimEvent::Type::RigCrashed, a.subnet, a.id });
+	// snapshots in subnets that are no longer clean are lost; the newest clean one stays
+	int corrupted = 0;
+	while (!w.snapshots.empty() && !snapshotIntact(w, w.snapshots.back())) {
+		w.snapshots.pop_back();
+		++corrupted;
+	}
+	// none left: the rig as it is, at the nearest safe hub
+	const bool fallback = w.snapshots.empty();
+	DockSnapshot s = fallback ? DockSnapshot{} : w.snapshots.back();
+	if (fallback) {
+		s.chassis = a.chassis;
+		s.core = a.core;
+		s.mounts = a.mounts;
+		s.modules = a.modules;
+		s.relics = a.relics;
+		s.hull = a.hull;
+		s.credits = a.credits;
+		s.corruption = a.corruption;
+		s.fragments = a.fragments;
+	}
+	int server = s.server;
+	if (server < 0) {
+		// the nearest clean hub the player has charted, as a snapshot would need;
+		// then any clean hub; else the nearest safe one
+		const glm::vec2 at = w.subnets[size_t(a.subnet)].pos;
+		for (int pass = 0; pass < 2 && server < 0; ++pass) {
+			float best = 1e9f;
+			for (int i = 0; i < int(w.subnets.size()); ++i) {
+				const Subnet& sub = w.subnets[size_t(i)];
+				const int hub = hubOf(w, i);
+				if (sub.deep || sub.quarantined || sub.infection > 0.f || hub < 0 || (pass == 0 && !w.charted(i))) continue;
+				const float d = glm::distance(sub.pos, at);
+				if (d < best) {
+					best = d;
+					server = hub;
+				}
+			}
+		}
+		if (server < 0) {
+			const int harbour = safeHarbour(w, at);
+			server = harbour >= 0 ? hubOf(w, harbour) : -1;
+		}
+	}
+	RestoreNotice n;
+	n.pending = true;
+	n.by = by;
+	n.server = server;
+	n.corrupted = corrupted;
+	n.fallback = fallback;
+	n.cargoLost = a.cargoUsed();
+	n.creditsBefore = a.credits;
+	n.creditsAfter = s.credits;
+	// the progress toward the next level is lost; levels already reached stay
+	const int lvl = level(a);
+	n.nextLevel = lvl + 1;
+	n.xpLost = a.xp - xpForLevel(lvl);
+	a.xp = xpForLevel(lvl);
+	// the hold
+	a.cargo = {};
+	a.salvage = {};
+	a.recovering = false;
+	detail::lostCargo(w, a);
+	a.costBasis = {};
+	// the rig as it left the dock
+	a.chassis = s.chassis;
+	a.core = s.core;
+	a.mounts = s.mounts;
+	a.modules = s.modules;
+	a.relics = s.relics;
+	a.corruption = s.corruption;
+	a.credits = s.credits;
+	a.fragments = s.fragments;
+	refit(a);
+	a.hull = std::clamp(s.hull, 1, a.maxHull);
+	a.route.clear();
+	a.destination = -1;
+	a.travelTotal = a.travelLeft = 0;
+	a.goalServer = -1;
+	a.downTurns = 2;
+	++a.retreats;
+	if (server >= 0) {
+		a.subnet = w.servers[size_t(server)].subnet;
+		a.docked = server;
+		explore(w, a.subnet);	// a reboot somewhere new charts it
+	}
+	detail::syncWing(w);
+	w.restore = n;
+	const std::string where = server >= 0 ? w.servers[size_t(server)].name : w.subnets[size_t(a.subnet)].name;
+	const std::string lost = corrupted > 0 ? " " + std::to_string(corrupted) + (corrupted == 1 ? " snapshot" : " snapshots") + " corrupted."
+										   : std::string();
+	std::string gone;
+	if (n.cargoLost > 0) gone += "the hold";
+	if (n.xpLost > 0) gone += (gone.empty() ? "" : " and ") + std::to_string(n.xpLost) + " experience";
+	if (!gone.empty()) gone[0] = char(std::toupper(static_cast<unsigned char>(gone[0])));
+	w.say(NewsKind::Player, "Your rig crashed under " + by + ". Data integrity compromised:" + lost +
+		(fallback ? " Emergency reboot at " + where + "." : " Restored at " + where + ".") +
+		(gone.empty() ? std::string() : " " + gone + " lost."));
 }
 
 void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
@@ -798,7 +929,7 @@ void spreadAndHeal(World& w)
 				s.quarantined = true;
 				w.events.push_back({ SimEvent::Type::Quarantined, i, -1 });
 				for (Agent& a : w.agents)
-					if (a.docked >= 0 && w.servers[size_t(a.docked)].subnet == i) a.docked = -1;
+					if (a.docked >= 0 && w.servers[size_t(a.docked)].subnet == i) detail::leaveDock(w, a);
 				w.say(NewsKind::War, s.name + " (" + factionName(s.owner) + ") falls to the Purgers. Quarantine sealed.");
 			}
 			continue;

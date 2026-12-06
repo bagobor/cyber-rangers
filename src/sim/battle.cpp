@@ -557,6 +557,7 @@ void finishBattle(World& w, Battle& b)
 	const std::string where = sn.name;
 	const int rounds = b.round;
 
+	std::string playerBy;	///< set when the player's rig crashed
 	for (const Combatant& c : b.units) {
 		if (c.agent < 0) {
 			if (!c.alive && !c.botnet && c.side == BattleSide::Coalition && sn.fleet > 0) {
@@ -576,13 +577,19 @@ void finishBattle(World& w, Battle& b)
 		Agent* killer = by && by->agent >= 0 ? &w.agents[size_t(by->agent)] : nullptr;
 		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) detail::deleted(w, a, killer, b.subnet);
 		else if (a.kind == AgentKind::Wingman) detail::wingDown(w, a, by ? by->name : std::string("hostile code"));
+		else if (a.kind == AgentKind::Player) playerBy = by ? by->name : std::string("hostile code");
 		else detail::retreat(w, a, by ? by->name : std::string("hostile code"));
 	}
+	// the player's crash last: the restore also takes back what the fight paid
+	if (!playerBy.empty()) detail::retreat(w, w.me(), playerBy);
 	detail::battleFragments(w, b);
-	// what the player's Data-Siphon pulls out of the wrecks
+	// what the player's Data-Siphon pulls out of the wrecks (not after a crash:
+	// the rig came back from its snapshot)
 	Agent& me = w.me();
 	const RigBonus bonus = rigBonus(me);
+	const bool crashed = !b.units[size_t(b.player)].alive;
 	for (const Combatant& c : b.units) {
+		if (crashed) break;
 		if (c.alive || c.escaped || c.downedBy != b.player || c.agent < 0) continue;
 		if (bonus.salvage > 0) {
 			me.credits += bonus.salvage;

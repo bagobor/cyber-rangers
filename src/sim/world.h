@@ -352,6 +352,38 @@ struct SimEvent {
 	int agent = -1;
 };
 
+/// The player's rig as it left a dock (World::snapshots). When the rig
+/// crashes the player is restored from the newest snapshot whose subnet is
+/// still clean: rig, credits and fragments as they were, docked where they
+/// were; the hold and the progress toward the next level are lost
+/// (crashPlayer()).
+struct DockSnapshot {
+	int server = -1;			///< the server it left; -1: no snapshot yet
+	int chassis = -1;
+	int core = 0;
+	std::vector<Mount> mounts;
+	std::vector<Module> modules;
+	std::vector<Relic> relics;
+	int hull = 0;
+	int credits = 0;
+	float corruption = 0.f;
+	int fragments = 0;
+};
+
+/// What the last restore cost, for the screen's alert. Not saved.
+struct RestoreNotice {
+	bool pending = false;		///< the player has not read it yet
+	std::string by;				///< what crashed the rig
+	int server = -1;			///< where the player came back
+	int corrupted = 0;			///< newer snapshots lost: their subnets were infected or had fallen
+	bool fallback = false;		///< no clean snapshot left: the rig as it was, at the nearest safe hub
+	int cargoLost = 0;			///< units in the hold, salvage and sealed packages included
+	int xpLost = 0;				///< progress toward the next level
+	int nextLevel = 0;
+	int creditsBefore = 0;		///< credits at the crash
+	int creditsAfter = 0;		///< as in the snapshot
+};
+
 // ---------------------------------------------------------------------------
 // the world
 // ---------------------------------------------------------------------------
@@ -437,6 +469,11 @@ struct World {
 	/// Purger offensives mustering or under way, and the first cycle a new one may muster.
 	std::vector<Offensive> offensives;
 	int nextOffensive = 0;
+	/// The player's rig each time it left a dock, oldest first, the last
+	/// kMaxSnapshots of them: a crash restores the newest clean one.
+	std::vector<DockSnapshot> snapshots;
+	/// The last restore, until the player reads the alert.
+	RestoreNotice restore;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
@@ -496,6 +533,19 @@ int routeTurns(const World& w, int agent, const std::vector<int>& route);
 bool orderRoute(World& w, int agent, int subnet, std::string* why = nullptr);
 bool orderDock(World& w, int agent, int server, std::string* why = nullptr);
 void orderUndock(World& w, int agent);
+/// Dock snapshots the player keeps (World::snapshots).
+constexpr int kMaxSnapshots = 8;
+/// A snapshot survives while its subnet is clean (as the map says): no
+/// infection, no quarantine. Swarms passing through do not corrupt it; the
+/// infection they leave does.
+bool snapshotIntact(const World& w, const DockSnapshot& s);
+/// The player's rig crashes (under `by`). Snapshots in subnets that are no
+/// longer clean are lost; the player is restored from the newest one left,
+/// docked where it was taken, with the hold wiped and the progress toward the
+/// next level lost. With none left, the rig as it is comes back at the
+/// nearest safe hub. Sets World::restore for the alert. AI Rangers retreat
+/// instead.
+void crashPlayer(World& w, const std::string& by);
 bool buy(World& w, int agent, Good g, int qty, std::string* why = nullptr);
 bool sell(World& w, int agent, Good g, int qty, std::string* why = nullptr);
 

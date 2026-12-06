@@ -414,7 +414,7 @@ RiftRun startRift(World& w)
 	r.subnet = me.subnet;
 	r.grade = index >= 0 ? w.rifts[size_t(index)].grade : 0;
 	if (index >= 0) w.rifts.erase(w.rifts.begin() + index);
-	me.docked = -1;
+	detail::leaveDock(w, me);
 	r.rng = Rng(w.rng.next());
 	r.waves = r.grade >= 6 ? 5 : r.grade >= 2 ? 4 : 3;
 	r.collapseAt = 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);

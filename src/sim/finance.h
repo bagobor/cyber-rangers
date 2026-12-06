@@ -4,7 +4,7 @@
 // financial services"), all on the Net Credit ledger every server shares.
 //
 // - A deposit earns kDepositRate a cycle and stays put when the rig
-//   crashes, which costs a fifth of the credits carried.
+//   crashes, which restores the credits carried from the last dock's snapshot.
 // - A loan: up to creditLimit(), at kLoanRate a cycle (Social Engineering
 //   talks it down), due kLoanTerm cycles after the first credit drawn.
 //   Past that the rate doubles and every server the rig docks at collects

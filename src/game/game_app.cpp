@@ -909,6 +909,10 @@ void GameApp::onKey(int key, bool down)
 		loadSlot("quicksave");
 		return;
 	}
+	if (m_hud.restoreOpen()) {
+		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closeRestore();
+		return;
+	}
 	if (m_world.ending != Ending::None) {
 		if (key == GLFW_KEY_N) openNewGame(m_seed + 1);
 		else if (key == GLFW_KEY_ESCAPE) m_hud.openMenu(Hud::Menu::Pause);
@@ -1188,6 +1192,14 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 			refit(a);
 			a.hull = a.maxHull;
 		}
+	} else if (op == "crash") {	// crash: (debug) the player's rig crashes and comes back from a snapshot
+		crashPlayer(m_world, "a debug spike");
+	} else if (op == "infect") {	// infect SUBNET PCT: (debug) sets a subnet's infection; -1 is the player's
+		int sn = -1, pct = 0;
+		if (!(in >> sn >> pct)) return false;
+		if (sn == -1) sn = m_world.me().subnet;
+		if (sn < 0 || sn >= int(m_world.subnets.size())) return false;
+		m_world.subnets[size_t(sn)].infection = float(pct) / 100.f;
 	} else if (op == "fit") {	// fit arbiter: (debug) a Mk III Arbiter with the handshake loaded
 		std::string what;
 		if (!(in >> what) || what != "arbiter") return false;

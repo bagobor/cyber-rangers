@@ -8,8 +8,11 @@
 
 namespace cr::detail {
 
-/// A Ranger or the player knocked offline: reboot at a safe hub, hold wiped.
+/// A Ranger knocked offline: reboot at a safe hub, hold wiped. The player
+/// is restored from its last dock instead (crashPlayer()).
 void retreat(World& w, Agent& a, const std::string& by);
+/// The agent leaves its dock (docked = -1); the player's rig is snapshotted first.
+void leaveDock(World& w, Agent& a);
 /// A swarm or a black-hat deleted in `subnet`: bounty, record, news, event.
 /// `killer` may be null (Coalition security).
 void deleted(World& w, Agent& victim, Agent* killer, int subnet);

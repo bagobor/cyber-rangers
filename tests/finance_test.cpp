@@ -63,11 +63,13 @@ TEST_CASE("a deposit earns interest and survives a crash")
 	CHECK(w.me().deposit > 2000);
 	CHECK(w.me().deposit < 2200);
 	CHECK(netWorth(w, w.me()) > before - 500);	// docked: nothing else moves the credits much
-	// a crash takes a fifth of the credits carried, nothing from the bank
+	// a crash restores the credits carried from the snapshot and leaves the bank alone
+	orderUndock(w, w.player);	// the snapshot
 	const int deposit = w.me().deposit, credits = w.me().credits;
+	w.me().credits += 900;		// earned after the dock: lost
 	detail::retreat(w, w.me(), "a test");
 	CHECK(w.me().deposit == deposit);
-	CHECK(w.me().credits == credits - credits / 5);
+	CHECK(w.me().credits == credits);
 	dockAtExchange(w);
 	REQUIRE(withdrawCredits(w, w.player, 1 << 30));
 	CHECK(w.me().deposit == 0);

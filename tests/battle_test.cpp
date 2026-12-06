@@ -1,5 +1,6 @@
 #include "sim/battle.h"
 #include "sim/fitting.h"
+#include "sim/skills.h"
 
 #include <doctest/doctest.h>
 
@@ -143,22 +144,102 @@ TEST_CASE("crossing the ring breaks off the fight")
 	CHECK(w.news.back().text.find("break off") != std::string::npos);
 }
 
-TEST_CASE("a lost battle reboots the player at a safe hub")
+TEST_CASE("a lost battle restores the player from the last dock's snapshot")
 {
 	World w = arena(3);
 	Agent& me = w.me();
+	const int home = me.subnet;
+	const int server = w.subnets[size_t(home)].servers[0];
+	REQUIRE(orderDock(w, w.player, server));
+	me.credits = 2000;
+	me.xp = xpForLevel(2) + 30;
+	const int hull = me.hull;
+	orderUndock(w, w.player);	// the snapshot
+	REQUIRE(w.snapshots.size() == 1);
+	CHECK(w.snapshots.back().server == server);
+	CHECK(w.snapshots.back().credits == 2000);
+	// what happens after the dock is lost
+	me.credits = 2600;
+	me.cargo[0] = 10;
+	me.mounts[0].tier = 3;
 	me.hull = 5;
 	me.maxFirewall = 0;
-	me.cargo[0] = 10;
-	const int home = me.subnet;
 	Battle b = startBattle(w, home);
 	autoplay(b);
 	REQUIRE(b.outcome == BattleOutcome::Lost);
 	finishBattle(w, b);
 	CHECK(me.retreats == 1);
 	CHECK(me.cargoUsed() == 0);
-	CHECK(me.hull == me.maxHull / 2);
-	CHECK(me.docked >= 0);
+	CHECK(me.credits == 2000);
+	CHECK(me.hull == hull);
+	CHECK(me.mounts[0].tier == 1);
+	CHECK(me.docked == server);
+	CHECK(me.xp == xpForLevel(2));	// the level stays, the progress toward the next is gone
+	CHECK(w.restore.pending);
+	CHECK(w.restore.server == server);
+	CHECK(w.restore.cargoLost == 10);
+	CHECK(w.restore.xpLost >= 30);	// and what the fatal fight's kills earned
+	CHECK(w.restore.nextLevel == 3);
+	CHECK(w.restore.creditsBefore >= 2600);	// bounties from the fatal fight included
+	CHECK(w.restore.creditsAfter == 2000);
+}
+
+TEST_CASE("snapshots in infected subnets are lost: the restore takes the last good one")
+{
+	World w = generate(1);
+	chartAll(w);
+	Agent& me = w.me();
+	// two docks: an older one at home, a newer one next door
+	const int home = me.subnet;
+	REQUIRE(orderDock(w, w.player, w.subnets[size_t(home)].servers[0]));
+	me.credits = 1000;
+	orderUndock(w, w.player);
+	const int next = w.subnets[size_t(home)].links[0];
+	me.subnet = next;
+	REQUIRE(orderDock(w, w.player, w.subnets[size_t(next)].servers[0]));
+	me.credits = 3000;
+	orderUndock(w, w.player);
+	REQUIRE(w.snapshots.size() == 2);
+	w.subnets[size_t(home)].infection = 0.f;
+	w.subnets[size_t(home)].quarantined = false;
+	w.subnets[size_t(next)].infection = 0.2f;	// the newer one is corrupted
+	crashPlayer(w, "a test");
+	CHECK(w.restore.corrupted == 1);
+	CHECK_FALSE(w.restore.fallback);
+	CHECK(me.docked == w.subnets[size_t(home)].servers[0]);
+	CHECK(me.credits == 1000);
+	CHECK(w.snapshots.size() == 1);
+	// that one falls too: nothing clean left, the rig reboots as it is at a safe hub
+	me.credits = 1500;
+	orderUndock(w, w.player);
+	w.snapshots.clear();
+	REQUIRE(orderDock(w, w.player, w.subnets[size_t(home)].servers[0]));
+	orderUndock(w, w.player);
+	w.subnets[size_t(home)].quarantined = true;
+	crashPlayer(w, "a test");
+	CHECK(w.restore.corrupted == 1);
+	CHECK(w.restore.fallback);
+	CHECK(w.snapshots.empty());
+	CHECK(me.credits == 1500);
+	REQUIRE(me.docked >= 0);
+	CHECK(me.subnet != home);
+	CHECK(w.servers[size_t(me.docked)].kind == ServerKind::Hub);
+	CHECK(w.subnets[size_t(me.subnet)].infection == 0.f);	// a clean hub
+}
+
+TEST_CASE("the player keeps the last eight snapshots")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	const int server = w.subnets[size_t(me.subnet)].servers[0];
+	for (int i = 0; i < 12; ++i) {
+		REQUIRE(orderDock(w, w.player, server));
+		me.credits = 100 * i;
+		orderUndock(w, w.player);
+	}
+	REQUIRE(int(w.snapshots.size()) == kMaxSnapshots);
+	CHECK(w.snapshots.front().credits == 400);
+	CHECK(w.snapshots.back().credits == 1100);
 }
 
 TEST_CASE("daemons that fall leave the subnet's fleet")

@@ -90,6 +90,10 @@
 - HUD icons live in `src/game/hud_icons.cpp`: vector shapes drawn with the painter, one colour,
   on a 16-unit square. Prefer an icon and a number with a `tip()` naming it over a text label;
   `chip()` draws one inline, `Hud::stats()` a row of them, and `button()` takes an icon.
+- A player's crash goes through `crashPlayer()` in `src/sim/rules.cpp` (tests in
+  `tests/battle_test.cpp`): it restores the newest clean `DockSnapshot`, which
+  `detail::leaveDock()` writes. Move the player out of a dock only through `leaveDock()`.
+  The alert is `Hud::restorePanel()`. `crash` and `infect SUBNET PCT` set it up headless.
 - Wingmen live in `src/sim/wing.cpp` (`tests/wing_test.cpp`), the Wing tab in
   `src/game/hud_wing.cpp`. A wingman is an `Agent` of kind `Wingman` that copies the player's
   place through `detail::syncWing()`; call it after any code that moves or docks the player

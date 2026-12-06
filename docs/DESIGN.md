@@ -72,8 +72,9 @@ a battle (`src/sim/battle.h`) and the network clock waits until it ends.
   leading the target by its last move. Rigs and daemons hold at three quarters of their longest
   range. Black-hats pick the weakest target. The player's AUTOPILOT button plots the same way.
 - **The end.** Win, break off, or crash. `finishBattle` writes hull, wear, kills, bounties,
-  fallen daemons and news back to the World; a crash reboots the player at a safe hub, hold
-  wiped, as before.
+  fallen daemons and news back to the World; a crash restores the player from the last dock's
+  snapshot (see After milestone 8: dock snapshots); AI Rangers reboot at a safe hub, hold
+  wiped.
 - **Balance check.** Against early swarms (70 hull; later ones grow to 120), the player on
   autopilot and alone beats one or two every time, three nearly always, and four about two
   times in five. With two security daemons, four swarms are a near-certain win.
@@ -476,8 +477,8 @@ opens Bank and Tokens tabs. Credit transfers are left out: with one player nobod
 them.
 
 - **Deposit**: 0.5% interest a cycle, compounded at the end of every cycle (5,000 credits
-  grow to about 8,200 over 100 cycles). A crash takes a fifth of the credits on hand and none
-  of the deposit.
+  grow to about 8,200 over 100 cycles). A crash puts the credits on hand back to the last dock's
+  snapshot and leaves the deposit alone.
 - **Loan**: the limit is 2,000 credits at level 1 and 1,000 more a level, at most 12,000. It
   costs 1.5% a cycle, less 8% of that for each point of Social Engineering, and falls due 30
   cycles after the first credit borrowed. From the cycle after it falls due the loan is
@@ -927,6 +928,36 @@ module added to it, and each weapon fired as often as its reload allowed.
   (65 projects).
 - **Save version 12** writes the core. Older saves give every rig a Mk I and refit it, and
   their hubs start selling cores.
+
+## After milestone 8: dock snapshots
+
+A crash no longer drops the player at the nearest safe hub with a fifth of the credits gone.
+The rig keeps a backup of itself at each dock and restores the last good one.
+
+- **Snapshots** (`World::snapshots`, `DockSnapshot`). Leaving a dock (`detail::leaveDock()`:
+  undock, jump, a rift dive, a quarantine eviction) saves the server, chassis, core, mounts,
+  modules, relics, hull, credits, corruption and code fragments. The player keeps the last
+  eight (`kMaxSnapshots`).
+- **Corruption.** A snapshot holds while its subnet stays clean: no quarantine and no
+  infection (`snapshotIntact()`). At a crash `crashPlayer()` drops every newer snapshot that
+  fails the check and restores the newest one that passes. With none left the rig reboots as
+  it is at the nearest clean hub the player has charted, or any clean hub, or the old safe
+  harbour.
+- **The cost.** The hold and the salvage are gone, so are the credits earned since the
+  snapshot and the experience toward the next level (`xp` falls to the level's start; the
+  level stays). The fatal fight's bounties and experience go with them: `finishBattle` crashes
+  the player after it has paid every other unit. The rig reboots for 2 cycles as before.
+  Mounts and modules bought since the snapshot vanish and its old ones come back, patched to
+  the snapshot's wear. The deposit, loans and tokens stay as they are.
+- **The screen.** A "Rig crashed" alert covers the map: "Data integrity compromised" in red,
+  a bar while it restores, how many snapshots Purger code corrupted, and what the crash cost.
+  Enter, Space or Esc closes it. The NetFeed carries one line.
+- **AI Rangers** keep no snapshots: they reboot at a safe hub, hold wiped, a fifth of their
+  credits gone. Wingmen bail out as before.
+- **Save version 13** writes the snapshots. Older saves start with none, so the first crash
+  after loading reboots the rig as it is.
+- **Headless.** `crash` crashes the player; `infect SUBNET PCT` sets a subnet's infection
+  (-1 for the player's subnet).
 
 ## Later milestones
 

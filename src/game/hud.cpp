@@ -13,6 +13,7 @@
 #include "sim/tech.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -263,7 +264,8 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	blocked.blocked = true;
 	const bool ended = m_w.ending != Ending::None;
 	const bool deciding = !ended && m_w.handshakeSent;
-	if (quest || ended || deciding || rangerOpen || menu != Menu::None) m_in = &blocked;
+	const bool restoring = m_w.restore.pending && !quest && !ended && !deciding;
+	if (quest || ended || deciding || rangerOpen || restoring || menu != Menu::None) m_in = &blocked;
 
 	labels(p, area);
 	youTag(p, area);
@@ -298,6 +300,9 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		m_in = &in;
 		if (ended) endingPanel(p, area);
 		else decisionPanel(p, area);
+	} else if (restoring) {
+		m_in = &in;
+		restorePanel(p, area);
 	} else if (rangerOpen && !quest) {
 		m_in = &in;
 		rangerPanel(p, area);
@@ -1704,6 +1709,68 @@ void Hud::executePanel(fx::Painter& p, const fx::Box& b)
 	const fx::Box btn{ in.x0, std::max(y, in.y1 - 48.f), in.x1, in.y1 };
 	if (button(p, btn, battlePaused ? Icon::Speed : Icon::Cycle, battlePaused ? "RESUME  Space" : "PAUSE  Space", !bt.over(), battlePaused) && onPause)
 		onPause();
+}
+
+void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
+{
+	const RestoreNotice& n = m_w.restore;
+	selected = m_w.me().subnet;	// the side panel follows the rig to where it came back
+	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.6f));
+	m_panels.push_back(area);	// the map behind takes no clicks
+	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
+	const int lines = int(n.cargoLost > 0) + int(n.xpLost > 0) + int(n.creditsAfter != n.creditsBefore);
+	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (236.f + (n.corrupted > 0 ? 20.f : 0.f) + 24.f * float(std::max(1, lines))));
+	const fx::Box b{ c.x - 300.f, c.y - half, c.x + 300.f, c.y + half };
+	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
+	panel(p, b, "Rig crashed");
+	const fx::Box in = b.inset(18.f);
+	float y = b.y0 + 38.f;
+
+	// the alarm flickers like a bad sector for a moment, then holds
+	const float age = m_restoreAge;
+	const bool flick = age < 0.6f && int(age * 20.f) % 3 == 0;
+	p.text(row(in, y, 28.f), "Data integrity compromised", ui::withAlpha(ui::bad, flick ? 0.35f : 1.f));
+	y += 34.f;
+	// "restoring", with a bar, then what came back
+	constexpr float kRestoreTime = 1.4f;
+	const float done = std::clamp(age / kRestoreTime, 0.f, 1.f);
+	const std::string where = n.server >= 0 ? m_w.servers[size_t(n.server)].name + ", " + m_w.subnets[size_t(m_w.servers[size_t(n.server)].subnet)].name
+											: m_w.subnets[size_t(m_w.me().subnet)].name;
+	if (done < 1.f) {
+		p.text(row(in, y, 18.f), n.fallback ? "No clean snapshot. Rebooting..." : "Restoring from the last snapshot...", ui::cyan, fx::Align::Left, true);
+		bar(p, { in.x0, y + 22.f, in.x1, y + 26.f }, done, ui::cyan);
+	} else {
+		p.text(row(in, y, 18.f), n.fallback ? "No clean snapshot left: emergency reboot" : "Restored from the last good snapshot", ui::cyan,
+			fx::Align::Left, true);
+		bar(p, { in.x0, y + 22.f, in.x1, y + 26.f }, 1.f, ui::withAlpha(ui::cyan, 0.4f));
+	}
+	y += 36.f;
+	std::string by = n.by;
+	if (!by.empty()) by[0] = char(std::toupper(static_cast<unsigned char>(by[0])));
+	const std::string story = by + " crashed your rig. " +
+		(n.fallback ? "You reboot at " + where + ", with the rig as it was."
+					: "You are back at " + where + ", as you left it: rig, credits and code fragments.");
+	y = paragraph(p, in, y, story, ui::text, true, 16.f) + 4.f;
+	if (n.corrupted > 0) {
+		const std::string c1 = n.corrupted == 1 ? "1 snapshot was corrupted: Purger code got into its subnet."
+												: std::to_string(n.corrupted) + " snapshots were corrupted: Purger code got into their subnets.";
+		p.text(row(in, y, 16.f), c1, ui::warn, fx::Align::Left, true);
+		y += 20.f;
+	}
+	y = section(p, in, y + 4.f, "Lost") + 2.f;
+	auto lost = [&](Icon icon, const std::string& text) {
+		drawIcon(p, icon, { in.x0 + 9.f, y + 9.f }, 16.f, ui::withAlpha(ui::bad, 0.85f));
+		p.text({ in.x0 + 26.f, y, in.x1, y + 18.f }, text, ui::text, fx::Align::Left, true);
+		y += 24.f;
+	};
+	if (n.cargoLost > 0) lost(Icon::Hold, "The hold: " + std::to_string(n.cargoLost) + (n.cargoLost == 1 ? " unit" : " units"));
+	if (n.xpLost > 0) lost(Icon::Level, std::to_string(n.xpLost) + " experience toward level " + std::to_string(n.nextLevel));
+	if (n.creditsAfter < n.creditsBefore) lost(Icon::Credits, thousands(n.creditsBefore - n.creditsAfter) + " credits earned since the snapshot");
+	else if (n.creditsAfter > n.creditsBefore)
+		lost(Icon::Credits, "Nothing in credits: back to " + thousands(n.creditsAfter) + " (you had " + thousands(n.creditsBefore) + ")");
+	if (lines == 0) lost(Icon::Info, n.fallback ? "Nothing else: the rig came back as it was" : "Nothing else: the snapshot was fresh");
+	const fx::Box btn{ c.x - 120.f, b.y1 - 52.f, c.x + 120.f, b.y1 - 18.f };
+	if (button(p, btn, "RESUME  [Enter]", done >= 1.f, true)) closeRestore();
 }
 
 } // namespace cr
