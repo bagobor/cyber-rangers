@@ -13,7 +13,7 @@ bool Effects::load(const std::string& dir, fx::AssetCache& assets, std::string& 
 	m_assets = &assets;
 	for (const char* name : { "purge_burst", "rig_crash", "liberation", "hit_spark", "muzzle_flash", "shield_flare", "hull_hit", "frag_burst",
 			 "logic_blast", "corrupt_hit", "snapback", "breach_hit", "logic_hit", "lance_hit", "hex_hit", "firewall_break",
-			 "firewall_strip", "system_short" }) {
+			 "firewall_strip", "system_short", "shield_spot" }) {
 		auto e = std::make_unique<fx::Effect>();
 		if (!fx::loadEffect(dir + "/" + name + ".fxeffect", *e, error)) {
 			error = std::string(name) + ".fxeffect: " + error;

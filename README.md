@@ -337,10 +337,12 @@ script never touches your own:
 - **Quests** live in `data/quests` as `.quest` text files; `src/sim/quest.h` describes the
   format. The tests check every file.
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
-  or with `fxtool set`. `tools/effects/battle_effects.py` builds the fourteen battle effects
+  or with `fxtool set`. `tools/effects/battle_effects.py` builds the fifteen battle effects
   (muzzle flash, frag and logic blasts, snapback, a hull hit for each weapon, the firewall's
-  flare, break and strip, and the short of a worn system) with fxtool, and
+  flare, impact spot, break and strip, and the short of a worn system) with fxtool, and
   `tools/effects/make_textures.py` the pixel, scanline and hex-cell textures the hits use;
+  the firewall's honeycomb shell `data/effects/shield_shell.glb` comes from
+  `assets/models.blend` like the other models;
   change those scripts and rerun them rather than the files they write.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
   body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-one

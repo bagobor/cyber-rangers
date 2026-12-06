@@ -834,11 +834,17 @@ own terms, and stay quiet enough that a full round still reads.
   (`logic_hit`), a purge spike's red pixels jitter (`corrupt_hit`), a purge lance burns a
   longer run of orange scanlines (`lance_hit`), a hex spike closes green hex cells on the hit
   (`hex_hit`).
-- The firewall is a honeycomb of hex cells: a few light up when it soaks a hit
-  (`shield_flare`), they break loose and scatter when it gives way (`firewall_break`), and
-  they turn green and sink inward where hex code eats them (`firewall_strip`). A worn weapon
-  or module flickers white for a moment (`system_short`). Splash hits play at three quarters
-  size.
+- The firewall is a honeycomb energy shield (`data/effects/shield_shell.glb`, source
+  `shield_shell` in `assets/models.blend`): 162 hex and pentagon cells round the unit, bright
+  edges and a dim fill, drawn additive and unlit, brightest on top and fading toward the
+  underside so the far side does not double the pattern (the renderers draw both faces). It
+  shows only while it soaks a hit, and then barely: it shimmers in and out over 0.45 s, a
+  bigger soak a little brighter (`shield_flare`), with a few cells glowing where the shot met
+  it (`shield_spot`). When the firewall gives way the shell flashes, swells and its cells
+  scatter (`firewall_break`); where hex code eats it the shell shows green and cells sink
+  inward (`firewall_strip`). The shell keeps the unit's size on splash hits. A worn weapon
+  or module flickers white for a moment (`system_short`). Splash hull hits play at three
+  quarters size.
 - The textures (`data/effects/textures/fx_bits.png`, `fx_scan.png`, `fx_hex.png`) come from
   `tools/effects/make_textures.py`; the effects from `tools/effects/battle_effects.py`.
   `hit NAME X Y` (debug) plays one in the arena; run with `--frames N` so waits count fixed

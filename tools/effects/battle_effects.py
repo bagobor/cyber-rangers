@@ -7,7 +7,7 @@ OUT = sys.argv[1]
 def curve(*keys):
     return {"keys": [[t, v, "linear"] for t, v in keys]}
 
-def run(*args):
+def run(*args, check=True):
     r = subprocess.run([F, *args], capture_output=True, text=True)
     if r.returncode != 0:
         print(r.stdout, r.stderr); sys.exit(1)
@@ -15,7 +15,7 @@ def run(*args):
         probs = json.loads(r.stdout).get('problems', [])
     except Exception:
         probs = []
-    if any(pr.get('severity') == 'error' for pr in probs):
+    if check and any(pr.get('severity') == 'error' for pr in probs):
         print(r.stdout); sys.exit(1)
 
 def effect(name, title, duration, tracks):
@@ -24,6 +24,15 @@ def effect(name, title, duration, tracks):
     run('new', path, title)
     run('set', path, 'effect', 'effect.duration', json.dumps(duration), 'effect.loop', 'false')
     for tname, props in tracks:
+        if 'mesh.model' in props:	# a model played as it is, faded by the track's tint
+            run('add', path, 'mesh', tname, check=False)	# no model yet: fxtool says so
+            base = {'track.start': 0.0, 'track.end': duration, 'track.blend': 'additive', 'mesh.unlit': True}
+            base.update(props)
+            args = []
+            for k, v in base.items():
+                args += [k, json.dumps(v)]
+            run('set', path, tname, *args)
+            continue
         run('add', path, 'particles', tname)
         base = {'track.start': 0.0, 'track.end': duration, 'track.blend': 'additive', 'track.tint': [1, 1, 1, 1],
                 'emitter.rate': 0.0, 'emitter.burstTime': 0.0, 'emitter.worldSpace': True, 'emitter.shape': 'point',
@@ -170,16 +179,31 @@ effect('lance_hit', 'Lance hit', 0.6, [blink(ORANGE, 0.4, 0.14, 0.75), bits(ORAN
 effect('hex_hit', 'Hex hit', 0.6, [blink(GREEN), bits(GREEN, 5),
                                    cells(GREEN, 3, 'inward', (0.4, 0.6), (0.3, 0.4), 0.2, 0.8, **{'emitter.radius': 0.25})])
 
-# the firewall soaks a hit: a few cells of its honeycomb light up
-effect('shield_flare', 'Firewall flare', 0.5, [cells(SHELL, 9)])
+# The firewall is a honeycomb shell round the unit (data/effects/shield_shell.glb,
+# from assets/models.blend): bright cell edges, a dim fill, drawn additive and
+# unlit. It shows only while it takes a hit, and then barely.
+def shell(rgb, peak, until, swell=(0.97, 1.03)):
+    r, g, b = rgb
+    return ('shell', {'mesh.model': 'shield_shell.glb', 'track.end': until,
+                      'track.tint': curve((0, W(r, g, b, 0)), (0.04, W(r, g, b, peak)), (until, W(r, g, b, 0))),
+                      'track.scale': curve((0, [swell[0]] * 3), (until, [swell[1]] * 3))})
 
-# the last of a firewall gives way: its cells break loose and scatter
+# the firewall soaks a hit: the honeycomb shimmers into view and out again
+effect('shield_flare', 'Firewall flare', 0.45, [shell(SHELL, 0.3, 0.45)])
+
+# where the hit met the shell: a few cells there glow a little brighter
+effect('shield_spot', 'Firewall spot', 0.35, [
+    cells(SHELL, 4, 'outward', (0.0, 0.05), (0.2, 0.32), 0.12, 0.55, **{'emitter.radius': 0.08, 'emitter.emitFromSurface': False}),
+    blink(SHELL, 0.25, 0.12, 0.25)])
+
+# the last of a firewall gives way: the shell flashes, swells and its cells scatter
 effect('firewall_break', 'Firewall break', 0.7, [
-    cells(SHELL, 18, 'outward', (0.6, 1.2), (0.4, 0.6), 0.16, 0.85, **{'emitter.drag': 1.5}),
-    blink(SHELL, 0.9, 0.15, 0.3)])
+    shell(SHELL, 0.55, 0.25, (1.0, 1.12)),
+    cells(SHELL, 18, 'outward', (0.6, 1.2), (0.4, 0.6), 0.14, 0.7, **{'emitter.drag': 1.5, 'emitter.radius': 0.55})])
 
-# hex code eats a firewall: cells turn green and sink inward
-effect('firewall_strip', 'Firewall strip', 0.6, [cells(GREEN, 8, 'inward', (0.15, 0.3), (0.3, 0.45), 0.15, 0.75, to=SHELL)])
+# hex code eats a firewall: the shell shows green, cells sink inward
+effect('firewall_strip', 'Firewall strip', 0.6, [shell(GREEN, 0.22, 0.5),
+    cells(GREEN, 6, 'inward', (0.15, 0.3), (0.3, 0.45), 0.13, 0.6, to=SHELL, **{'emitter.radius': 0.55})])
 
 # a hit shorts a weapon or module: a white flicker, a dead pixel or two
 effect('system_short', 'System short', 0.5, [scan(SHORT, 1, 0.22, 0.12, 0.1, 0.3, 0.7), bits(SHORT, 3, (0.0, 0.2), (0.2, 0.3), 0.05)])

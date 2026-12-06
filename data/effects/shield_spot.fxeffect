@@ -1,0 +1,293 @@
+{
+  "background": [
+    0.07000000029802322,
+    0.07500000298023224,
+    0.09000000357627869
+  ],
+  "duration": 0.3499999940395355,
+  "format": "fxforge.effect",
+  "loop": false,
+  "name": "Firewall spot",
+  "nextId": 3,
+  "tracks": [
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "burstCount": 4,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.029999999329447746,
+          "colorOverLife": {
+            "keys": [
+              [
+                0.0,
+                [
+                  0.4000000059604645,
+                  0.8500000238418579,
+                  1.0,
+                  0.550000011920929
+                ],
+                "linear"
+              ],
+              [
+                1.0,
+                [
+                  0.20000000298023224,
+                  0.42500001192092896,
+                  0.5,
+                  0.0
+                ],
+                "linear"
+              ]
+            ],
+            "value": [
+              0.4000000059604645,
+              0.8500000238418579,
+              1.0,
+              0.550000011920929
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "outward",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 1.0,
+          "gravity": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMax": 0.3199999928474426,
+          "lifeMin": 0.20000000298023224,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.07999999821186066,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "sphere",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0.0,
+                0.11999999731779099,
+                "linear"
+              ],
+              [
+                1.0,
+                0.08399999886751175,
+                "linear"
+              ]
+            ],
+            "value": 0.11999999731779099
+          },
+          "sizeRandom": 0.15000000596046448,
+          "softEdge": 0.10000000149011612,
+          "speedMax": 0.05000000074505806,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_hex.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.07999999821186066,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "end": 0.3499999940395355,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 1,
+      "name": "cells",
+      "solo": false,
+      "start": 0.0,
+      "tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.029999999329447746,
+          "colorOverLife": {
+            "keys": [
+              [
+                0.0,
+                [
+                  0.4000000059604645,
+                  0.8500000238418579,
+                  1.0,
+                  0.25
+                ],
+                "linear"
+              ],
+              [
+                1.0,
+                [
+                  0.20000000298023224,
+                  0.42500001192092896,
+                  0.5,
+                  0.0
+                ],
+                "linear"
+              ]
+            ],
+            "value": [
+              0.4000000059604645,
+              0.8500000238418579,
+              1.0,
+              0.25
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 1.0,
+          "gravity": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMax": 0.11999999731779099,
+          "lifeMin": 0.11999999731779099,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.20000000298023224,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0.0,
+                0.25,
+                "linear"
+              ],
+              [
+                1.0,
+                0.15000000596046448,
+                "linear"
+              ]
+            ],
+            "value": 0.25
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.10000000149011612,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "stretch": 0.0,
+          "texture": "glow",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.07999999821186066,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "end": 0.3499999940395355,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 2,
+      "name": "blink",
+      "solo": false,
+      "start": 0.0,
+      "tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    }
+  ],
+  "version": 1
+}

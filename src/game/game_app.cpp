@@ -575,11 +575,21 @@ void GameApp::executeRound()
 		const Combatant& c = b.units[size_t(imp.to)];
 		const float land = BattleView::shotLand(s, size_t(imp.shot)) + (imp.splash ? 0.05f : 0.f);
 		const glm::vec3 at = BattleView::toWorld(c.pos);
-		const float size = (c.boss ? 2.2f : 1.f) * (imp.splash ? 0.75f : 1.f);
-		if (imp.soaked > 0)
-			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f), size * (0.75f + 0.5f * std::min(1.f, float(imp.soaked) / 20.f)));
-		if (imp.stripped > 0) m_effects.spawn("firewall_strip", at, land + 0.05f, glm::vec4(1.f), size);
-		if (imp.broke) m_effects.spawn("firewall_break", at, land + 0.03f, glm::vec4(1.f), size);
+		const float body = c.boss ? 2.2f : 1.f;	// the firewall shell fits the unit
+		const float size = body * (imp.splash ? 0.75f : 1.f);
+		if (imp.soaked > 0) {
+			// the honeycomb shows faintly, a bigger soak a little brighter, and a
+			// few cells mark where the shot met it
+			const float soak = 0.6f + 0.4f * std::min(1.f, float(imp.soaked) / 20.f);
+			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f, 1.f, 1.f, soak), body);
+			const glm::vec2 d = s.fromPos - c.pos;
+			if (glm::length(d) > 1e-3f) {
+				const glm::vec2 n = glm::normalize(d);
+				m_effects.spawn("shield_spot", at + glm::vec3(n.x, 0.f, n.y) * (0.55f * body), land, glm::vec4(1.f, 1.f, 1.f, soak), body);
+			}
+		}
+		if (imp.stripped > 0) m_effects.spawn("firewall_strip", at, land + 0.05f, glm::vec4(1.f), body);
+		if (imp.broke) m_effects.spawn("firewall_break", at, land + 0.03f, glm::vec4(1.f), body);
 		if (imp.hull > 0) m_effects.spawn(hullHitEffect(s.weapon), at, land, glm::vec4(1.f), size);
 		if (imp.wore) m_effects.spawn("system_short", at, land + 0.12f, glm::vec4(1.f), size);
 		if (imp.snapback) m_effects.spawn("snapback", at, land + 0.15f, glm::vec4(1.f), size);
