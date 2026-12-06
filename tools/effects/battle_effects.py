@@ -179,31 +179,49 @@ effect('lance_hit', 'Lance hit', 0.6, [blink(ORANGE, 0.4, 0.14, 0.75), bits(ORAN
 effect('hex_hit', 'Hex hit', 0.6, [blink(GREEN), bits(GREEN, 5),
                                    cells(GREEN, 3, 'inward', (0.4, 0.6), (0.3, 0.4), 0.2, 0.8, **{'emitter.radius': 0.25})])
 
-# The firewall is a honeycomb shell round the unit (data/effects/shield_shell.glb,
-# from assets/models.blend): bright cell edges, a dim fill, drawn additive and
-# unlit. It shows only while it takes a hit, and then barely.
-def shell(rgb, peak, until, swell=(0.97, 1.03)):
+# The firewall is a honeycomb shell round the unit, seen only where a shot meets
+# it. data/effects/shield_ripple_0..4.glb (from assets/models.blend) are its
+# cells in rings round the point of impact, the cell hit and then each ring of
+# cells further out. That point faces +X and sits 40 degrees up the shell, so
+# the overhead camera looks into the ripple rather than along it. The game
+# turns an effect's +X towards the shooter. Each ring lights a moment
+# after the one inside it and bulges out as the light passes, so a ripple runs
+# out from the hit, dimmer as it goes, and the shell is gone again.
+RINGS = 5
+HIT = [0.421, 0.354, 0.0]	# where the shot meets the shell, in the effect's frame
+
+def ripple(rgb, peak=0.75, step=0.045, hold=0.09, bulge=1.07, decay=0.55):
     r, g, b = rgb
-    return ('shell', {'mesh.model': 'shield_shell.glb', 'track.end': until,
-                      'track.tint': curve((0, W(r, g, b, 0)), (0.04, W(r, g, b, peak)), (until, W(r, g, b, 0))),
-                      'track.scale': curve((0, [swell[0]] * 3), (until, [swell[1]] * 3))})
+    tracks = []
+    for k in range(RINGS):
+        t = 0.02 + step * k
+        a = peak * decay ** k	# each ring out from the hit fainter: the cells far off barely show
+        tracks.append(('ring%d' % k, {
+            'mesh.model': 'shield_ripple_%d.glb' % k, 'track.end': t + hold + 0.02,
+            'track.tint': curve((0, W(r, g, b, 0)), (max(0.0, t - 0.03), W(r, g, b, 0)), (t, W(r, g, b, a)),
+                                (t + hold, W(r, g, b, 0))),
+            'track.scale': curve((0, [1.0] * 3), (max(0.0, t - 0.03), [1.0] * 3), (t, [bulge] * 3),
+                                 (t + 0.09, [1 - (bulge - 1) * 0.4] * 3), (t + 0.16, [1.0] * 3))}))
+    return tracks
 
-# the firewall soaks a hit: the honeycomb shimmers into view and out again
-effect('shield_flare', 'Firewall flare', 0.45, [shell(SHELL, 0.3, 0.45)])
+def at_hit(track):
+    name, props = track
+    props = dict(props)
+    props['track.position'] = curve((0, HIT))
+    return (name, props)
 
-# where the hit met the shell: a few cells there glow a little brighter
-effect('shield_spot', 'Firewall spot', 0.35, [
-    cells(SHELL, 4, 'outward', (0.0, 0.05), (0.2, 0.32), 0.12, 0.55, **{'emitter.radius': 0.08, 'emitter.emitFromSurface': False}),
-    blink(SHELL, 0.25, 0.12, 0.25)])
+# the firewall soaks a hit: its honeycomb shows where the shot met it and ripples out
+effect('shield_flare', 'Firewall flare', 0.45, ripple(SHELL) + [at_hit(blink(SHELL, 0.25, 0.12, 0.5))])
 
-# the last of a firewall gives way: the shell flashes, swells and its cells scatter
-effect('firewall_break', 'Firewall break', 0.7, [
-    shell(SHELL, 0.55, 0.25, (1.0, 1.12)),
-    cells(SHELL, 18, 'outward', (0.6, 1.2), (0.4, 0.6), 0.14, 0.7, **{'emitter.drag': 1.5, 'emitter.radius': 0.55})])
+# the last of a firewall gives way: a stronger ripple, and cells break loose round the hit
+effect('firewall_break', 'Firewall break', 0.7, ripple(SHELL, 1.0, 0.04, 0.11, 1.1, 0.65) + [
+    at_hit(cells(SHELL, 14, 'outward', (0.6, 1.2), (0.4, 0.6), 0.13, 0.7,
+                 **{'emitter.drag': 1.5, 'emitter.radius': 0.22, 'emitter.emitFromSurface': False}))])
 
-# hex code eats a firewall: the shell shows green, cells sink inward
-effect('firewall_strip', 'Firewall strip', 0.6, [shell(GREEN, 0.22, 0.5),
-    cells(GREEN, 6, 'inward', (0.15, 0.3), (0.3, 0.45), 0.13, 0.6, to=SHELL, **{'emitter.radius': 0.55})])
+# hex code eats a firewall: a slow green ripple, cells sinking where it bit
+effect('firewall_strip', 'Firewall strip', 0.6, ripple(GREEN, 0.55, 0.07, 0.12, 1.04, 0.5) + [
+    at_hit(cells(GREEN, 5, 'inward', (0.1, 0.25), (0.3, 0.45), 0.12, 0.6, to=SHELL,
+                 **{'emitter.radius': 0.2, 'emitter.emitFromSurface': False}))])
 
 # a hit shorts a weapon or module: a white flicker, a dead pixel or two
 effect('system_short', 'System short', 0.5, [scan(SHORT, 1, 0.22, 0.12, 0.1, 0.3, 0.7), bits(SHORT, 3, (0.0, 0.2), (0.2, 0.3), 0.05)])

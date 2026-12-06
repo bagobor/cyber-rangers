@@ -91,7 +91,8 @@ Saves stay in the browser.
 - Effects from fxforge where shots land, swarms die, rigs crash and subnets come back. In a
   battle each weapon flies its own way: the icebreaker strikes as a flickering beam, frag
   packets lob in threes, logic-bombs curve in on a long trail and Purger spikes crackle across.
-  A firewall that soaks a hit flares around the unit, and hull damage throws sparks and debris.
+  A firewall that soaks a hit shows a honeycomb that ripples out from where the shot met it,
+  and hull damage spills pixels, glyphs and scanlines in the weapon's colour.
 
 ![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
 
@@ -337,11 +338,11 @@ script never touches your own:
 - **Quests** live in `data/quests` as `.quest` text files; `src/sim/quest.h` describes the
   format. The tests check every file.
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
-  or with `fxtool set`. `tools/effects/battle_effects.py` builds the fifteen battle effects
+  or with `fxtool set`. `tools/effects/battle_effects.py` builds the fourteen battle effects
   (muzzle flash, frag and logic blasts, snapback, a hull hit for each weapon, the firewall's
-  flare, impact spot, break and strip, and the short of a worn system) with fxtool, and
+  ripple, break and strip, and the short of a worn system) with fxtool, and
   `tools/effects/make_textures.py` the pixel, scanline and hex-cell textures the hits use;
-  the firewall's honeycomb shell `data/effects/shield_shell.glb` comes from
+  the firewall's honeycomb rings `data/effects/shield_ripple_0.glb` to `_4.glb` come from
   `assets/models.blend` like the other models;
   change those scripts and rerun them rather than the files they write.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the

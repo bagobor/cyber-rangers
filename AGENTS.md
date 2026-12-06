@@ -117,7 +117,7 @@
   `tools/effects/battle_effects.py`; edit it and rerun it. `battleRound()` records what each hit
   did in `Battle::impacts` (firewall soak, hull, kill, snapback); `GameApp::executeRound()`
   times the effects from it with `BattleView::shotLand()`, and `BattleView::shots()` draws the
-  projectiles. Effects look small in `fxtool sheet`; judge them in a battle picture. `hit NAME X Y` plays one
+  projectiles. Effects look small in `fxtool sheet`; judge them in a battle picture. `hit NAME X Y [DEG]` plays one
   in the arena; pass `--frames N` so `wait` counts fixed 60 Hz frames, or the shots land late.
   fxforge particles collide with the floor and fall by default: set `emitter.collide` false and
   zero `emitter.gravity` for sparks that should hang in the air. Camera-facing sprites take a

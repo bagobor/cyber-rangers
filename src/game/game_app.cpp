@@ -577,19 +577,16 @@ void GameApp::executeRound()
 		const glm::vec3 at = BattleView::toWorld(c.pos);
 		const float body = c.boss ? 2.2f : 1.f;	// the firewall shell fits the unit
 		const float size = body * (imp.splash ? 0.75f : 1.f);
+		// the firewall's honeycomb shows only where the shot met it, rippling
+		// out from there: the effects' +X turns towards the shooter
+		const glm::vec2 from = s.fromPos - c.pos;
+		const float yaw = Effects::facing(glm::vec3(from.x, 0.f, from.y));
 		if (imp.soaked > 0) {
-			// the honeycomb shows faintly, a bigger soak a little brighter, and a
-			// few cells mark where the shot met it
-			const float soak = 0.6f + 0.4f * std::min(1.f, float(imp.soaked) / 20.f);
-			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f, 1.f, 1.f, soak), body);
-			const glm::vec2 d = s.fromPos - c.pos;
-			if (glm::length(d) > 1e-3f) {
-				const glm::vec2 n = glm::normalize(d);
-				m_effects.spawn("shield_spot", at + glm::vec3(n.x, 0.f, n.y) * (0.55f * body), land, glm::vec4(1.f, 1.f, 1.f, soak), body);
-			}
+			const float soak = 0.6f + 0.4f * std::min(1.f, float(imp.soaked) / 20.f);	// a bigger soak a little brighter
+			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f, 1.f, 1.f, soak), body, yaw);
 		}
-		if (imp.stripped > 0) m_effects.spawn("firewall_strip", at, land + 0.05f, glm::vec4(1.f), body);
-		if (imp.broke) m_effects.spawn("firewall_break", at, land + 0.03f, glm::vec4(1.f), body);
+		if (imp.stripped > 0) m_effects.spawn("firewall_strip", at, land + 0.05f, glm::vec4(1.f), body, yaw);
+		if (imp.broke) m_effects.spawn("firewall_break", at, land + 0.03f, glm::vec4(1.f), body, yaw);
 		if (imp.hull > 0) m_effects.spawn(hullHitEffect(s.weapon), at, land, glm::vec4(1.f), size);
 		if (imp.wore) m_effects.spawn("system_short", at, land + 0.12f, glm::vec4(1.f), size);
 		if (imp.snapback) m_effects.spawn("snapback", at, land + 0.15f, glm::vec4(1.f), size);
@@ -997,11 +994,13 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		glm::vec2 off{ 0.f };
 		in >> off.x >> off.y;
 		m_effects.spawn(name, m_map.subnetPos(m_world, s) + glm::vec3(off.x, 0.2f, off.y));
-	} else if (op == "hit") {	// hit NAME X Y: (debug) play an effect in the battle arena now, at battle units X Y
+	} else if (op == "hit") {	// hit NAME X Y [DEG]: (debug) play an effect in the battle arena now, at battle units X Y, turned DEG
 		std::string name;
 		glm::vec2 at;
 		if (!m_battle || !(in >> name >> at.x >> at.y)) return false;
-		m_effects.spawn(name, BattleView::toWorld(at));
+		float deg = 0.f;
+		in >> deg;
+		m_effects.spawn(name, BattleView::toWorld(at), 0.f, glm::vec4(1.f), 1.f, glm::radians(deg));
 	} else if (op == "look") {	// look SUBNET DISTANCE: camera on a subnet
 		int s = -1;
 		float d = 0.f;

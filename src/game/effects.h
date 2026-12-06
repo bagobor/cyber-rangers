@@ -22,8 +22,12 @@ public:
 	/// Loads every effect this game plays; false with `error` if one is missing.
 	bool load(const std::string& dir, fx::AssetCache& assets, std::string& error);
 	/// Plays effect `name` at `pos` after `delay` seconds, its colours times
-	/// `tint` and its size times `scale`.
-	void spawn(const std::string& name, glm::vec3 pos, float delay = 0.f, glm::vec4 tint = glm::vec4(1.f), float scale = 1.f);
+	/// `tint`, its size times `scale`, turned `yaw` radians about the up axis
+	/// (yaw 0 keeps the effect's +X; facing() turns it towards a point).
+	void spawn(const std::string& name, glm::vec3 pos, float delay = 0.f, glm::vec4 tint = glm::vec4(1.f), float scale = 1.f,
+		float yaw = 0.f);
+	/// The yaw that turns an effect's +X towards world direction `dir` (its y ignored).
+	static float facing(glm::vec3 dir);
 	void update(float dt);
 	void collect(fx::RenderList& list);
 	size_t active() const { return m_live.size(); }
@@ -36,6 +40,7 @@ private:
 		float delay = 0.f;
 		glm::vec4 tint{ 1.f };
 		float scale = 1.f;
+		float yaw = 0.f;
 	};
 	fx::AssetCache* m_assets = nullptr;
 	std::map<std::string, std::unique_ptr<fx::Effect>> m_effects;

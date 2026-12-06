@@ -5,6 +5,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace cr {
 
@@ -13,7 +14,7 @@ bool Effects::load(const std::string& dir, fx::AssetCache& assets, std::string& 
 	m_assets = &assets;
 	for (const char* name : { "purge_burst", "rig_crash", "liberation", "hit_spark", "muzzle_flash", "shield_flare", "hull_hit", "frag_burst",
 			 "logic_blast", "corrupt_hit", "snapback", "breach_hit", "logic_hit", "lance_hit", "hex_hit", "firewall_break",
-			 "firewall_strip", "system_short", "shield_spot" }) {
+			 "firewall_strip", "system_short" }) {
 		auto e = std::make_unique<fx::Effect>();
 		if (!fx::loadEffect(dir + "/" + name + ".fxeffect", *e, error)) {
 			error = std::string(name) + ".fxeffect: " + error;
@@ -24,7 +25,13 @@ bool Effects::load(const std::string& dir, fx::AssetCache& assets, std::string& 
 	return true;
 }
 
-void Effects::spawn(const std::string& name, glm::vec3 pos, float delay, glm::vec4 tint, float scale)
+float Effects::facing(glm::vec3 dir)
+{
+	// turning by `a` about +Y takes +X to (cos a, 0, -sin a)
+	return std::atan2(-dir.z, dir.x);
+}
+
+void Effects::spawn(const std::string& name, glm::vec3 pos, float delay, glm::vec4 tint, float scale, float yaw)
 {
 	const auto it = m_effects.find(name);
 	// a big battle round fires a few dozen shots, each with a flash and an impact
@@ -37,6 +44,7 @@ void Effects::spawn(const std::string& name, glm::vec3 pos, float delay, glm::ve
 	l.delay = delay;
 	l.tint = tint;
 	l.scale = scale;
+	l.yaw = yaw;
 	if (delay <= 0.f) l.player->play();
 	m_live.push_back(std::move(l));
 }
@@ -61,7 +69,9 @@ void Effects::collect(fx::RenderList& list)
 	for (Live& l : m_live) {
 		if (l.delay > 0.f) continue;
 		const size_t batches = list.batches.size(), meshes = list.meshes.size();
-		l.player->collect(list, glm::scale(glm::translate(glm::mat4(1.f), l.pos), glm::vec3(l.scale)));
+		glm::mat4 at = glm::translate(glm::mat4(1.f), l.pos);
+		if (l.yaw != 0.f) at = glm::rotate(at, l.yaw, glm::vec3(0.f, 1.f, 0.f));
+		l.player->collect(list, glm::scale(at, glm::vec3(l.scale)));
 		if (l.tint == glm::vec4(1.f) && l.scale == 1.f) continue;
 		for (size_t i = batches; i < list.batches.size(); ++i) {
 			fx::ParticleBatch& b = list.batches[i];
