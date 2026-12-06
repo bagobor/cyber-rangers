@@ -430,8 +430,9 @@ pips, the effect now and at the next point, and a + button. The NetFeed reports 
   plates with a cut top-left corner, a bright bracket on the cut and the title in a tab. Section
   labels are sentence case in a muted cyan with a hairline rule after them; colour marks meaning
   only: cyan for you and what you can act on, amber for money, red for the Purgers, green for
-  the Coalition. The top bar shows the brand mark, sentence-case labels and fill bars under
-  hull, hold and research. Map labels sit on dark chips and move apart when they overlap; the
+  the Coalition. The top bar shows sentence-case labels and fill bars under hull, hold and
+  research; it dropped the brand mark and the game's name, which only the title screen and
+  the window carry. Map labels sit on dark chips and move apart when they overlap; the
   Deep Subnet's label goes above its ring. The title screen carries the Rangers' hexagon mark.
 
 ## After milestone 8: wingmen

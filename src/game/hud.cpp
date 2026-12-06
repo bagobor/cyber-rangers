@@ -399,21 +399,8 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 	p.rect({ bar.x0, bar.y1 - 1.f, bar.x1, bar.y1 }, ui::plate);
 	const Agent& me = m_w.me();
 
-	// the mark: a subnet hex, and the name
-	{
-		const glm::vec2 c{ bar.x0 + 24.f, bar.y0 + 20.f };
-		std::vector<glm::vec2> hex;
-		for (int k = 0; k <= 6; ++k) {
-			const float a = 3.14159265f / 3.f * float(k) + 3.14159265f / 6.f;
-			hex.push_back(c + 10.f * glm::vec2(std::cos(a), std::sin(a)));
-		}
-		p.polyline(hex, ui::cyan, 2.f);
-		p.circle(c, 3.f, ui::cyan);
-	}
-	float x = bar.x0 + 42.f;
-	p.text({ x, bar.y0, x + 200.f, bar.y1 }, "Cyber Rangers", ui::cyan);
-	x += p.textWidth("Cyber Rangers") + 18.f;
-	p.rect({ bar.x0, bar.y1 - 2.f, x - 8.f, bar.y1 }, ui::cyan);	// the brand's underline
+	// the Ranger's numbers from the left edge; the game's name lives on the start screen
+	float x = bar.x0 + 16.f;
 
 	auto divider = [&] {
 		p.rect({ x - 10.f, bar.y0 + 9.f, x - 9.f, bar.y1 - 9.f }, ui::plate);
@@ -433,7 +420,6 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 		tip({ x - 6.f, bar.y0, tx + vw + 6.f, bar.y1 }, label);
 		x = tx + vw + 24.f;
 	};
-	divider();
 	item(Icon::Cycle, "Cycle", std::to_string(m_w.cycle), ui::text);
 	item(Icon::Credits, "Credits", thousands(me.credits), ui::warn);
 	const float hp = float(me.hull) / float(std::max(1, me.maxHull));
