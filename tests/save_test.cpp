@@ -267,6 +267,9 @@ TEST_CASE("a version 1 save still loads, without a route")
 	CHECK(back.charts.empty());
 	CHECK(back.chart(0) == Chart::Visited);
 	a.charts = back.charts;
+	// and lost packets drift as in a new network
+	CHECK_FALSE(back.fields.empty());
+	a.fields = back.fields;
 	CHECK(text(back) == text(a));
 }
 

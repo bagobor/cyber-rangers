@@ -27,6 +27,8 @@ enum class Icon : uint8_t {
 	Splash, Homing, Wear,
 	// the state of a subnet and the war
 	Clean, Infected, Quarantined, Liberated, Kill, Route, Jump, Rift, Warden, Info, Undock,
+	// lost packets
+	Packets,
 	Count
 };
 
@@ -40,6 +42,9 @@ void ring(fx::Painter& p, glm::vec2 c, float r, const glm::vec4& color, float wi
 void drawGood(fx::Painter& p, Good g, glm::vec2 c, float size, bool dim = false);
 /// The colour a good is drawn in.
 glm::vec4 goodColor(Good g);
+/// Raw salvage from lost packets, drawn like a good.
+void drawSalvage(fx::Painter& p, Salvage s, glm::vec2 c, float size, bool dim = false);
+glm::vec4 salvageColor(Salvage s);
 
 /// An icon, then `text` beside it, in small type on a row `h` high from (x, y). Returns the x after it.
 float chip(fx::Painter& p, float x, float y, float h, Icon icon, const std::string& text, const glm::vec4& iconColor,

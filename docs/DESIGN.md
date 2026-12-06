@@ -539,6 +539,46 @@ known from cycle 0, and battles a series of Execute clicks.
   Enter (STEP) plays one round while paused, which is the old turn-based play. The autopilot
   is now a switch: on, the AI plots the rig every round; a click in the arena takes it back.
 
+## After milestone 8: lost packets
+
+The user asked for "floating data blocks" a rig can mine for raw materials to research or
+sell. The code is `src/sim/salvage.*` (tests in `tests/salvage_test.cpp`) and
+`src/game/hud_salvage.cpp`.
+
+- **Salvage** (`Agent::salvage`, in the hold, wiped by a crash):
+
+  | Kind | Base | Hub | Exchange | R&D | Clinic | Darknet |
+  |---|---|---|---|---|---|---|
+  | Header scrap | 8 | 100% | | | | 110% |
+  | Orphan keys | 34 | 80% | 140% | | | 110% |
+  | Firmware shards | 20 | 100% | | 130% | | 110% |
+  | Ghost frames | 70 | 70% | | 150% | 120% | 130% |
+
+  Ranger Nodes buy none. Market-Ops raises the price like any sale. Selling counts as trade
+  profit and gives Trade experience. An R&D Sandbox also analyses 10 firmware shards or 3
+  ghost frames into a research point and pays 40 credits for it.
+- **Fields** (`World::fields`, at most one a subnet): 30% of the subnets outside the Deep
+  Subnet start with a lasting field of 20 to 60 units, and a new pilot finds one at home or one
+  jump out. The mix follows the distance to the Deep Subnet: the far rim holds mostly scrap,
+  the front more shards and ghost frames. A deleted swarm leaves 1 to 3 scrap, 2 to 4 shards
+  and 1 or 2 ghost frames; a wiped black-hat 2 to 5 scrap, 1 to 3 keys and maybe a shard;
+  Warden Prime a large cache. Debris lasts 40 cycles and flickers on the map for its last 5.
+  A 12% chance a cycle brings a fresh drift of 12 to 30 units to a random subnet. All of it
+  runs on random numbers of its own, so the war plays out the same as before.
+- **Recovery** (`toggleRecover()`, `Agent::recovering`): the rig must sit undocked in the
+  subnet with room in the hold. Each cycle it pulls 4 units, plus 2 to 5 with a Data Siphon
+  (Mk I to Mk III), kind by kind in proportion to what is left, and 1 Trade experience a unit.
+  It stops on a jump, a dock, a battle, a full hold or an empty field.
+- **What it is worth**: at the best buyer a far-rim unit averages about 22 credits and a
+  front-line unit about 50, so a plain rig earns 90 to 200 credits a cycle while it recovers,
+  next to 150 credits for a deleted swarm. A 40-unit field lasts 10 cycles.
+- **The map**: each field is a cloud of up to 12 wire-frame cubes (one per 6 units) tumbling
+  beside its subnet, coloured by kind; a recovering rig pulls one in on a beam. Subnet labels
+  and hover cards show the count; the subnet panel shows the mix and RECOVER; every server that
+  buys salvage, or any server while the hold has some, opens a Salvage tab.
+- **Save version 6** adds `Agent::salvage` and `recovering` and `World::fields`. Older saves
+  load with the fields a new network would hold.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

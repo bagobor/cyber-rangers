@@ -16,7 +16,8 @@
 // Versions: 1 the first; 2 adds Agent::route; 3 adds wingmen (Agent::leader,
 // wage and unpaid, Server::recruits); 4 adds the exchanges (Agent::deposit,
 // debt, debtDue, tokens and tokenCost, World::tokenPrice and tokenHistory);
-// 5 adds the player's charts (World::charts).
+// 5 adds the player's charts (World::charts); 6 adds lost packets
+// (Agent::salvage and recovering, World::fields).
 
 #include "sim/world.h"
 
@@ -25,7 +26,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 5;
+constexpr int kSaveVersion = 6;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

@@ -341,6 +341,13 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 		L(-2, 0, 6.5f, 0);
 		PL({ { 3.5f, -3 }, { 6.5f, 0 }, { 3.5f, 3 } });
 		break;
+	case Icon::Packets:	// three data cubes adrift
+		for (glm::vec2 q : { glm::vec2(-3.5f, -3.f), glm::vec2(3.5f, -4.5f), glm::vec2(0.5f, 3.5f) }) {
+			PL({ { q.x - 2.6f, q.y - 2.6f }, { q.x + 2.6f, q.y - 2.6f }, { q.x + 2.6f, q.y + 2.6f }, { q.x - 2.6f, q.y + 2.6f },
+				{ q.x - 2.6f, q.y - 2.6f } });
+			D(q.x, q.y, 0.9f);
+		}
+		break;
 	case Icon::Count:
 		break;
 	}
@@ -457,6 +464,71 @@ void drawGood(fx::Painter& p, Good g, glm::vec2 c, float size, bool dim)
 				p.line(e, e + f * (2.4f * u), col, w);
 			}
 		}
+		break;
+	}
+}
+
+glm::vec4 salvageColor(Salvage s)
+{
+	switch (s) {
+	case Salvage::HeaderScrap: return { 0.55f, 0.72f, 0.74f, 1.f };
+	case Salvage::OrphanKeys: return { 1.f, 0.82f, 0.3f, 1.f };
+	case Salvage::FirmwareShards: return { 0.4f, 1.f, 0.55f, 1.f };
+	case Salvage::GhostFrames: return { 0.8f, 0.52f, 1.f, 1.f };
+	}
+	return { 1.f, 1.f, 1.f, 1.f };
+}
+
+void drawSalvage(fx::Painter& p, Salvage s, glm::vec2 c, float size, bool dim)
+{
+	glm::vec4 col = salvageColor(s);
+	if (dim) col = glm::mix(col, glm::vec4(0.4f, 0.48f, 0.55f, 1.f), 0.6f);
+	const float h = size * 0.5f;
+	// salvage sits on a chamfered tile, so it never reads as a market good
+	const float k = size * 0.22f;
+	const glm::vec4 fill(glm::vec3(col) * 0.14f, 0.95f);
+	p.rect({ c.x - h + k, c.y - h, c.x + h, c.y + h - k }, fill);
+	p.rect({ c.x - h, c.y - h + k, c.x + h - k, c.y + h }, fill);
+	p.triangle({ c.x - h, c.y - h + k }, { c.x - h + k, c.y - h }, { c.x - h + k, c.y - h + k }, fill);
+	p.triangle({ c.x + h, c.y + h - k }, { c.x + h - k, c.y + h }, { c.x + h - k, c.y + h - k }, fill);
+	const glm::vec4 edge(glm::vec3(col) * 0.7f, 0.9f);
+	p.polyline({ { c.x - h + k, c.y - h }, { c.x + h, c.y - h }, { c.x + h, c.y + h - k }, { c.x + h - k, c.y + h }, { c.x - h, c.y + h },
+		{ c.x - h, c.y - h + k }, { c.x - h + k, c.y - h } }, edge, 1.f);
+
+	const float u = size * 0.66f / 16.f;
+	const float w = std::max(1.2f, size / 14.f);
+	auto P = [&](float x, float y) { return c + u * glm::vec2(x, y); };
+	auto L = [&](float x0, float y0, float x1, float y1) { p.line(P(x0, y0), P(x1, y1), col, w); };
+	auto PL = [&](std::initializer_list<glm::vec2> pts) {
+		std::vector<glm::vec2> v;
+		for (glm::vec2 q : pts) v.push_back(P(q.x, q.y));
+		p.polyline(v, col, w);
+	};
+	auto D = [&](float x, float y, float r) { p.circle(P(x, y), r * u, col); };
+	switch (s) {
+	case Salvage::HeaderScrap:	// a header torn off its packet
+		PL({ { -7, 1.5f }, { -7, -6 }, { 7, -6 }, { 7, 2 }, { 4.5f, 0 }, { 2, 3 }, { -1, 0.5f }, { -4, 3.5f }, { -7, 1.5f } });
+		L(-4.5f, -3.f, 4.5f, -3.f);
+		L(-4.5f, 5.5f, -1.f, 5.5f);
+		L(1.5f, 6.5f, 4.5f, 6.5f);
+		break;
+	case Salvage::OrphanKeys:	// a key
+		p.polyline(arc(P(-3.5f, 0), 3.5f * u, 0.f, 2.f * kPi, 16), col, w);
+		L(0, 0, 7.5f, 0);
+		L(5, 0, 5, 3);
+		L(7.5f, 0, 7.5f, 3.5f);
+		break;
+	case Salvage::FirmwareShards:	// a chip broken in two
+		PL({ { -6, -6 }, { 0, -6 }, { -1.5f, -2 }, { 1, 1 }, { -1, 6 }, { -6, 6 }, { -6, -6 } });
+		PL({ { 2.5f, -6.5f }, { 7, -6.5f }, { 7, 5.5f }, { 1.5f, 5.5f }, { 3.5f, 1 }, { 1, -2.5f }, { 2.5f, -6.5f } });
+		for (float y : { -3.f, 0.5f, 3.5f }) L(-8, y, -6, y);
+		break;
+	case Salvage::GhostFrames:	// a fading head in a frame
+		p.polyline(arc(P(0, -1.5f), 4.f * u, kPi, 2.f * kPi, 12), col, w);
+		PL({ { -4, -1.5f }, { -4, 6 }, { -2, 4.5f }, { 0, 6 }, { 2, 4.5f }, { 4, 6 }, { 4, -1.5f } });
+		D(-1.6f, -1.2f, 0.9f);
+		D(1.6f, -1.2f, 0.9f);
+		for (float x : { -7.5f, 7.5f }) p.line(P(x, -7), P(x, 7), glm::vec4(glm::vec3(col), 0.4f), 1.f);
 		break;
 	}
 }

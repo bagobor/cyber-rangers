@@ -26,6 +26,10 @@ Saves stay in the browser.
   point. Routes follow charted subnets only. A faint radar sweep, a beam and a tag mark your rig, and an arrow on
   the map's edge points to it when it is out of view.
 - Trading: 8 data goods, prices that follow stock, contraband at darknet relays.
+- Lost packets: data cubes drift round some subnets, and deleted swarms and black-hats leave
+  debris. Undock there and press RECOVER to pull a few a cycle into the hold as raw salvage:
+  header scrap, orphan keys, firmware shards and ghost frames. Each kind of server pays for
+  different salvage, and R&D Sandboxes analyse shards and ghost frames into research.
 - Jumps along links, one cycle per turn, and routes to any subnet: the rig flies the shortest
   open path jump by jump and stops when hostiles show up on a stop. AI Rangers trade and hunt;
   swarms infect and quarantine subnets; fleets and Rangers liberate them. The NetFeed reports it.
@@ -211,8 +215,9 @@ The picture at the top undocks, then points at Jetorb-7 to show its card and rou
 jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
 `autopilot`, and for the endgame `deliver`, `load`, `overclock`, `trace`, `handshake`, `reroute`,
 `terminate` and `newgame`, for skills `skills` and `learn`, for wingmen `hire` and
-`dismiss`, and for the exchanges `deposit`, `withdraw`, `borrow`, `repay`, `buytoken` and
-`selltoken`).
+`dismiss`, for the exchanges `deposit`, `withdraw`, `borrow`, `repay`, `buytoken` and
+`selltoken`, and for lost packets `undock`, `recover`, `sellsalvage`, `analyse` and the debug
+step `packets SUBNET N`).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash

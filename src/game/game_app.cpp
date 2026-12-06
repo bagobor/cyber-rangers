@@ -5,6 +5,7 @@
 #include "sim/skills.h"
 #include "sim/finance.h"
 #include "sim/wing.h"
+#include "sim/salvage.h"
 
 #include <core/video.h>
 
@@ -1163,6 +1164,31 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		while (k < kXpSources && from != xpSourceName(XpSource(k)) && !(from == "war" && k == int(XpSource::War))) ++k;
 		if (k == kXpSources) return false;
 		detail::gainXp(m_world, m_world.me(), XpSource(k), n);
+	} else if (op == "undock") {	// undock: leave the server the rig is docked at
+		if (m_world.me().docked < 0) return false;
+		orderUndock(m_world, m_world.player);
+	} else if (op == "recover") {	// recover: start or stop recovering lost packets here
+		if (!toggleRecover(m_world, m_world.player)) return false;
+	} else if (op == "sellsalvage") {	// sellsalvage scrap|keys|shards|ghost N|all: at the docked server
+		std::string what, qty;
+		if (!(in >> what >> qty)) return false;
+		const char* names[kSalvage] = { "scrap", "keys", "shards", "ghost" };
+		int k = 0;
+		while (k < kSalvage && what != names[k]) ++k;
+		if (k == kSalvage) return false;
+		const int n = qty == "all" ? m_world.me().salvage[size_t(k)] : std::atoi(qty.c_str());
+		if (!sellSalvage(m_world, m_world.player, Salvage(k), n)) return false;
+	} else if (op == "analyse") {	// analyse: salvage into research, at an R&D Sandbox
+		if (!analyseSalvage(m_world, m_world.player)) return false;
+	} else if (op == "packets") {	// packets SUBNET N: (debug) a lasting field of N units, a mix of every kind
+		int subnet = -1, n = 0;
+		if (!(in >> subnet >> n) || subnet < 0 || subnet >= int(m_world.subnets.size()) || n <= 0) return false;
+		PacketField* f = fieldIn(m_world, subnet);
+		if (!f) {
+			m_world.fields.push_back({ subnet, {}, -1 });
+			f = &m_world.fields.back();
+		}
+		for (int k = 0; k < n; ++k) ++f->units[size_t(k % kSalvage)];
 	} else if (op == "credits") {	// credits N: (debug) set the player's credits
 		if (!(in >> m_world.me().credits)) return false;
 	} else if (op == "select") {

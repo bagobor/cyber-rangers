@@ -5,6 +5,7 @@
 // patterns so a loaded game is bit-for-bit the saved one.
 
 #include "sim/save.h"
+#include "sim/salvage.h"
 #include "sim/fitting.h"
 #include "sim/skills.h"
 #include "sim/wing.h"
@@ -186,6 +187,13 @@ template <class A> void io(A& a, QuestOffer& x)
 	a.line();
 }
 
+template <class A> void io(A& a, PacketField& x)
+{
+	v(a, x.subnet);
+	v(a, x.units);
+	v(a, x.cycles);
+}
+
 template <class A> void io(A& a, Rift& x)
 {
 	v(a, x.subnet);
@@ -250,6 +258,10 @@ template <class A> void io(A& a, Agent& x)
 		v(a, x.debtDue);
 		v(a, x.tokens);
 		v(a, x.tokenCost);
+	}
+	if (a.version >= 6) {
+		v(a, x.salvage);
+		v(a, x.recovering);
 	}
 	a.line();
 }
@@ -362,6 +374,10 @@ template <class A> void io(A& a, World& w)
 		v(a, w.charts);
 		a.line();
 	}
+	if (a.version >= 6) {
+		v(a, w.fields);
+		a.line();
+	}
 }
 
 template <class A> void io(A& a, SaveInfo& x)
@@ -424,6 +440,8 @@ bool sane(const World& w, std::string* why)
 			if (!enumOk(r, kRelics)) return false;
 		for (int s : a.skills)
 			if (s < 0 || s > kMaxSkill) return false;
+		for (int s : a.salvage)
+			if (s < 0 || s > kMaxCount) return false;
 		return true;
 	};
 	for (const Server& s : w.servers) {
@@ -454,6 +472,11 @@ bool sane(const World& w, std::string* why)
 	if (!w.charts.empty() && w.charts.size() != w.subnets.size()) return fail(why, "bad charts");
 	for (Chart c : w.charts)
 		if (!enumOk(c, 3)) return fail(why, "bad chart");
+	for (const PacketField& f : w.fields) {
+		if (!in(f.subnet, subnets, false) || f.cycles < -1) return fail(why, "bad packet field");
+		for (int u : f.units)
+			if (u < 0 || u > kMaxCount) return fail(why, "bad packet field");
+	}
 	return true;
 }
 
@@ -523,6 +546,8 @@ bool readSave(std::istream& in, World& w, std::string* why)
 		for (int i = 0; i < int(loaded.servers.size()); ++i) detail::stockRecruits(loaded, i);
 	// and from before the exchanges: opening prices
 	if (info.version < 4) detail::initFinance(loaded);
+	// and lost packets drift where a new network would hold them
+	if (info.version < 6) detail::seedPackets(loaded);
 	w = std::move(loaded);
 	return true;
 }

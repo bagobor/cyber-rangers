@@ -1,6 +1,7 @@
 // The rules: names, prices, orders, and one turn of the whole network.
 
 #include "sim/world.h"
+#include "sim/salvage.h"
 #include "sim/skills.h"
 #include "sim/contracts.h"
 #include "sim/endgame.h"
@@ -125,6 +126,7 @@ int Agent::cargoUsed() const
 {
 	int n = sealed;
 	for (int c : cargo) n += c;
+	for (int c : salvage) n += c;
 	return n;
 }
 
@@ -212,6 +214,7 @@ bool orderJump(World& w, int id, int subnet, std::string* why)
 	a.destination = subnet;
 	a.travelTotal = a.travelLeft = jumpTurns(w, a.subnet, subnet, &a);
 	a.route.clear();	// a jump by hand ends a plotted route
+	a.recovering = false;
 	if (a.kind == AgentKind::Player) detail::syncWing(w);
 	return true;
 }
@@ -320,6 +323,7 @@ bool orderDock(World& w, int id, int server, std::string* why)
 	if (w.subnets[size_t(s.subnet)].quarantined) return fail(why, "subnet quarantined: servers offline");
 	a.docked = server;
 	a.route.clear();
+	a.recovering = false;
 	detail::docked(w, a);
 	detail::collectDebt(w, a);
 	if (a.kind == AgentKind::Player) detail::syncWing(w);
@@ -578,6 +582,8 @@ void detail::retreat(World& w, Agent& a, const std::string& by)
 	const int lost = a.credits / 5;
 	a.credits -= lost;
 	a.cargo = {};
+	a.salvage = {};
+	a.recovering = false;
 	detail::lostCargo(w, a);
 	a.costBasis = {};
 	a.hull = a.maxHull / 2;
@@ -612,6 +618,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		const bool swarm = t.kind == AgentKind::Purger;
 		const int bounty = swarm ? 150 : 200;
 		t.alive = false;
+		detail::dropDebris(w, subnet, t);
 		w.events.push_back({ swarm ? SimEvent::Type::SwarmDeleted : SimEvent::Type::RigCrashed, subnet, t.id });
 		if (swarm) ++w.swarmsDeleted;
 		++killer->kills;
@@ -624,6 +631,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 	}
 	if (t.kind == AgentKind::Purger) {
 		t.alive = false;
+		detail::dropDebris(w, subnet, t);
 		w.events.push_back({ SimEvent::Type::SwarmDeleted, subnet, t.id });
 		if (t.id == w.wardenPrime) {
 			detail::primeDeleted(w, killer);
@@ -644,6 +652,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 				(killer && killer->kind != AgentKind::Pirate ? ". Bounty: 150 credits." : "."));
 	} else if (t.kind == AgentKind::Pirate) {
 		t.alive = false;
+		detail::dropDebris(w, subnet, t);
 		w.events.push_back({ SimEvent::Type::RigCrashed, subnet, t.id });
 		if (t.id == w.vexCorrin) {
 			detail::vexDeleted(w, killer);
@@ -1031,6 +1040,7 @@ void endTurn(World& w)
 		}
 	detail::scanSmugglers(w);
 	detail::updateRifts(w);
+	detail::updatePackets(w);
 	detail::updateEndgame(w);
 	for (Agent& a : w.agents)
 		if (a.downTurns > 0) --a.downTurns;

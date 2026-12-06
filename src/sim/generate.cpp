@@ -1,6 +1,7 @@
 // Network generation: subnets, links, faction territory, servers and their
 // markets, and the agents a campaign starts with.
 
+#include "sim/salvage.h"
 #include "sim/world.h"
 #include "sim/endgame.h"
 #include "sim/contracts.h"
@@ -394,6 +395,7 @@ World generate(uint64_t seed, const GenOptions& o)
 			if (!w.subnets[size_t(l)].deep) near.push_back(l);
 		if (!near.empty()) openRift(w, near[size_t(boards.below(int(near.size())))], 1, 10);
 	}
+	detail::seedPackets(w);
 
 	w.say(NewsKind::War, "Purger swarms pour out of the Deep Subnet. The Federated Mesh calls for Rangers.");
 	w.say(NewsKind::Player, "Your rig boots at " + w.subnets[size_t(w.me().subnet)].name + ". 1500 credits, one empty hold.");

@@ -1,4 +1,6 @@
 #include "game/map_view.h"
+#include "game/hud_icons.h"
+#include "sim/salvage.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -564,6 +566,56 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 			const float size = 0.42f - 0.08f * float(k) + 0.03f * pulse;
 			put(list, riftId(rift.subnet, k), m_meshes.ring, glm::scale(m, glm::vec3(size)), glm::vec4(0.75f, 0.3f, 1.f, 1.f),
 				2.2f + 1.2f * pulse);
+		}
+	}
+
+	// lost packets: a cloud of data cubes adrift beside a subnet, one per six
+	// units, coloured by what they hold; a rig recovering them pulls one in
+	// on a beam
+	for (const PacketField& f : w.fields) {
+		if (!w.charted(f.subnet)) continue;
+		const int total = f.total();
+		if (total <= 0) continue;
+		const int n = std::clamp((total + 5) / 6, 1, 12);
+		const float side = 2.f * kPi * hash01(f.subnet, 34);
+		const glm::vec3 centre = subnetPos(w, f.subnet) + glm::vec3(std::cos(side) * 1.3f, 0.32f, std::sin(side) * 1.3f);
+		const bool pulling = me.recovering && !me.travelling() && me.subnet == f.subnet;
+		// debris about to disperse flickers
+		const float fade = f.cycles >= 0 && f.cycles <= 5 ? 0.55f + 0.45f * std::sin(m_time * 9.f) : 1.f;
+		for (int k = 0; k < n; ++k) {
+			// the kind: the block's share of the field, kind by kind
+			const int at = (2 * k + 1) * total / (2 * n);
+			int kind = 0;
+			for (int sum = f.units[0]; kind < kSalvage - 1 && at >= sum; sum += f.units[size_t(++kind)]) {}
+			const int seed = f.subnet * 16 + k;
+			const float h1 = hash01(seed, 30), h2 = hash01(seed, 31), h3 = hash01(seed, 32);
+			// each block circles the cloud's centre on its own tilted orbit
+			const float ang = 2.f * kPi * (float(k) + 0.5f * h1) / float(n) + m_time * (0.12f + 0.1f * h2) * (k % 2 ? 1.f : -1.f);
+			const float r = 0.12f + 0.26f * std::sqrt(h2);
+			glm::vec3 pos = centre + glm::vec3(std::cos(ang) * r, (h3 - 0.5f) * 0.3f + 0.04f * std::sin(m_time * (0.9f + h1) + 6.f * h2),
+				std::sin(ang) * r);
+			const glm::vec4 col = salvageColor(Salvage(kind));
+			if (pulling && k == 0) {
+				// the block on the beam drifts in towards the rig and starts over
+				const glm::vec3 rig = agentPos(w, me.id);
+				const float t = std::fmod(m_time * 0.45f, 1.f);
+				pos = glm::mix(pos, rig, t * t * 0.85f);
+				// a fan of lines a little apart, so the beam reads from far out
+				const glm::vec4 beam = glm::mix(col, glm::vec4(1.f), 0.35f);
+				const glm::vec3 d = pos - rig;
+				glm::vec3 across = glm::cross(d, glm::vec3(0.f, 1.f, 0.f));
+				across = glm::length(across) > 1e-4f ? glm::normalize(across) : glm::vec3(1.f, 0.f, 0.f);
+				for (int j = -2; j <= 2; ++j) {
+					const glm::vec3 o = across * (0.012f * float(j)) + glm::vec3(0.f, 0.01f * float(j % 2), 0.f);
+					const float a = j == 0 ? 1.f : 0.55f;
+					lines.push_back({ rig + o * 0.4f, glm::vec4(glm::vec3(beam), 0.95f * a) });
+					lines.push_back({ pos + o, glm::vec4(glm::vec3(beam), (0.35f + 0.3f * pulse) * a) });
+				}
+			}
+			glm::mat4 m = glm::translate(glm::mat4(1.f), pos);
+			m = glm::rotate(m, m_time * (0.5f + 0.8f * h2) + 6.f * h1, glm::normalize(glm::vec3(h1 - 0.5f, 1.f, h3 - 0.5f)));
+			m = glm::scale(m, glm::vec3(1.5f + 0.7f * h3));
+			put(list, packetId(f.subnet, k), m_meshes.datablock, m, col, (2.2f + 0.6f * pulse) * fade);
 		}
 	}
 

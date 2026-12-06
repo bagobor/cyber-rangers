@@ -267,6 +267,26 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 		riftWarden = { b.model("rift_warden", glm::vec4(0.1f, 0.03f, 0.04f, 1.f)), t.model("rift_warden_trim", glm::vec4(1.f)) };
 	}
 	{
+		// a data cube: a dark core inside a glowing wire frame
+		Builder b, t;
+		constexpr float h = 0.045f, e = 0.008f;
+		b.box(glm::vec3(-h * 0.8f), glm::vec3(h * 0.8f));
+		for (int axis = 0; axis < 3; ++axis)
+			for (int k = 0; k < 4; ++k) {
+				glm::vec3 lo(0.f), hi(0.f);
+				const float u = (k & 1) ? h : -h, v = (k & 2) ? h : -h;
+				const int a1 = (axis + 1) % 3, a2 = (axis + 2) % 3;
+				lo[axis] = -h - e;
+				hi[axis] = h + e;
+				lo[a1] = u - e;
+				hi[a1] = u + e;
+				lo[a2] = v - e;
+				hi[a2] = v + e;
+				t.box(lo, hi);
+			}
+		datablock = { b.model("datablock", glm::vec4(0.06f, 0.07f, 0.09f, 1.f)), t.model("datablock_trim", glm::vec4(1.f)) };
+	}
+	{
 		Builder t;
 		t.ring(32, 0.78f, 0.84f, 0.f, 0.02f);
 		ring = { nullptr, t.model("ring", glm::vec4(1.f)) };
@@ -305,6 +325,7 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 	replace(rig, "rig");
 	replace(pirate, "pirate");
 	replace(swarm, "swarm");
+	replace(datablock, "datablock");
 	replace(riftDrone, "rift_drone");
 	replace(riftTurret, "rift_turret");
 	replace(riftSentinel, "rift_sentinel");

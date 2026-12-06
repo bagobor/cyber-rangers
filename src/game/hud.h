@@ -222,6 +222,7 @@ private:
 	/// hud_exchange.cpp: the Crypto-Exchange's deposit and loan, and its tokens.
 	void bankTab(fx::Painter& p, const fx::Box& in, float y);
 	void tokensTab(fx::Painter& p, const fx::Box& in, float y);
+	void salvageTab(fx::Painter& p, const fx::Box& in, float y);
 	/// After the handshake: reroute or terminate. Modal.
 	void decisionPanel(fx::Painter& p, const fx::Box& area);
 	/// The war is over: the epilogue and the final score. Modal.
@@ -232,6 +233,8 @@ private:
 	void drawStick(fx::Painter& p);
 	/// The rift in the selected subnet, in the subnet panel; returns the y below it.
 	float riftBox(fx::Painter& p, const fx::Box& in, float y);
+	/// The lost-packet field in the selected subnet, with RECOVER (hud_salvage.cpp).
+	float packetsBox(fx::Painter& p, const fx::Box& in, float y);
 
 	World& m_w;
 	MapView& m_map;

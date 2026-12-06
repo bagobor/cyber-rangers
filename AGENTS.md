@@ -31,6 +31,11 @@
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.
   After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
+- Lost packets live in `src/sim/salvage.cpp` (`tests/salvage_test.cpp`): the fields, recovery
+  in `endTurn`, debris from `detail::deleted()`, selling and R&D analysis. Every random choice
+  there comes from its own stream (seed, cycle, place); never draw from `World::rng` in it, so
+  seeds play as they did before salvage. `undock; recover` and `packets SUBNET N` show it
+  headless.
 - Skills and experience live in `src/sim/skills.cpp` (`tests/skills_test.cpp`). Grant
   experience through `detail::gainXp()` so the specialization and the level news stay right;
   apply a skill through its factor function (`wearFactor()`, `rewardFactor()`, ...), never by

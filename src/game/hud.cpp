@@ -7,6 +7,7 @@
 #include "sim/wing.h"
 #include "sim/skills.h"
 #include "sim/rift.h"
+#include "sim/salvage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -316,6 +317,8 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 			l.lines.push_back({ "Vex Corrin", ui::warn });
 		const int rift = riftIn(m_w, i);
 		if (rift >= 0) l.lines.push_back({ std::string("rift ") + tierName(m_w.rifts[size_t(rift)].tier), glm::vec4(0.8f, 0.45f, 1.f, 1.f) });
+		if (const PacketField* f = fieldIn(m_w, i); f && f->total() > 0)
+			l.lines.push_back({ "packets " + std::to_string(f->total()), glm::vec4(0.45f, 0.88f, 0.92f, 1.f) });
 		float w = 0.f;
 		for (const auto& [t, c] : l.lines) w = std::max(w, p.textWidth(t, true));
 		w += 10.f;
@@ -499,6 +502,9 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 		else if (s.infection > 0.f) lines.push_back({ "Infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%", ui::warn });
 		else lines.push_back({ "Clean", ui::good });
 		if (m_w.chart(i) == Chart::Seen) lines.push_back({ "Uncharted: fly here to map its servers", ui::dim });
+		if (const PacketField* f = fieldIn(m_w, i); f && f->total() > 0)
+			lines.push_back({ "Lost packets: " + std::to_string(f->total()) + " adrift" + (f->cycles >= 0 ? ", dispersing" : ""),
+				glm::vec4(0.45f, 0.88f, 0.92f, 1.f) });
 	}
 	const int swarms = m_w.countIn(i, AgentKind::Purger), rangers = m_w.countIn(i, AgentKind::Ranger) - (me.subnet == i && !me.travelling());
 	const int pirates = m_w.countIn(i, AgentKind::Pirate);
@@ -626,6 +632,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 	}
 
 	y = riftBox(p, in, y);
+	y = packetsBox(p, in, y);
 
 	// servers: known once the rig has been here
 	if (!s.deep && m_w.chart(selected) != Chart::Visited) {
@@ -713,7 +720,7 @@ bool Hud::openTab(const std::string& name)
 		((name == "shop" || name == "jobs") && (k == ServerKind::Hub || k == ServerKind::Darknet)) ||
 		(name == "clinic" && k == ServerKind::Clinic) || (name == "rnd" && k == ServerKind::RnD) ||
 		(name == "trace" && k == ServerKind::Darknet && m_w.research.stage >= 3) || (name == "wing" && k == ServerKind::RangerNode) ||
-		((name == "bank" || name == "tokens") && k == ServerKind::Exchange);
+		((name == "bank" || name == "tokens") && k == ServerKind::Exchange) || name == "salvage";
 	if (!ok) return false;
 	m_tab = name;
 	m_tabServer = me.docked;
@@ -739,6 +746,8 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	}
 	if (s.kind == ServerKind::Hub || s.kind == ServerKind::Darknet) tabs.push_back({ "jobs", "Jobs" });
 	if (s.kind == ServerKind::Darknet && m_w.research.stage >= 3) tabs.push_back({ "trace", "Trace" });
+	if (salvageBought(s) || std::any_of(me.salvage.begin(), me.salvage.end(), [](int n) { return n > 0; }))
+		tabs.push_back({ "salvage", "Salvage" });
 	tabs.push_back({ "rig", tabs.size() >= 4 ? "Rig" : "Your rig" });
 	if (m_tabServer != me.docked || std::none_of(tabs.begin(), tabs.end(), [&](const auto& t) { return t.first == m_tab; })) {
 		m_tab = tabs.front().first;
@@ -760,6 +769,7 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 		if (id == "tokens") return Icon::Tokens;
 		if (id == "jobs") return Icon::Jobs;
 		if (id == "trace") return Icon::Trace;
+		if (id == "salvage") return Icon::Packets;
 		return Icon::Rig;
 	};
 	for (const auto& [id, label] : tabs) {
@@ -794,6 +804,7 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	else if (m_tab == "wing") wingTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "bank") bankTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "tokens") tokensTab(p, body, body.y0 - m_scroll);
+	else if (m_tab == "salvage") salvageTab(p, body, body.y0 - m_scroll);
 	else rigTab(p, body, body.y0 - m_scroll);
 	p.popClip();
 }

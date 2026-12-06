@@ -150,6 +150,19 @@ struct QuestOffer {
 	int reward = 0;
 };
 
+/// Raw salvage recovered from lost packets (salvage.h).
+enum class Salvage : uint8_t { HeaderScrap, OrphanKeys, FirmwareShards, GhostFrames };
+constexpr int kSalvage = 4;
+using SalvageArray = std::array<int, kSalvage>;
+
+/// Lost packets adrift in a subnet, waiting to be recovered (salvage.h).
+struct PacketField {
+	int subnet = -1;
+	SalvageArray units{};	///< what is left of each salvage
+	int cycles = -1;		///< cycles until it disperses; -1 = it lasts
+	int total() const { return units[0] + units[1] + units[2] + units[3]; }
+};
+
 /// A Zero-Day Rift open in a subnet (rift.h).
 struct Rift {
 	int subnet = -1;
@@ -268,6 +281,10 @@ struct Agent {
 	std::array<int, kTokens> tokens{};		///< tokens held, kept at the exchanges
 	std::array<int, kTokens> tokenCost{};	///< what they cost, to show the profit
 
+	// lost packets (salvage.h)
+	SalvageArray salvage{};		///< raw salvage in the hold (takes hold space)
+	bool recovering = false;	///< pulling packets in from the subnet's field
+
 	bool travelling() const { return destination >= 0; }
 	int cargoUsed() const;
 	bool hostileToCoalition() const { return kind == AgentKind::Purger || kind == AgentKind::Pirate; }
@@ -375,6 +392,8 @@ struct World {
 	std::vector<std::array<float, kTokens>> tokenHistory;
 	/// The player's charts, one per subnet. Empty = all charted (saves before version 5).
 	std::vector<Chart> charts;
+	/// Lost-packet fields, at most one per subnet (salvage.h).
+	std::vector<PacketField> fields;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
