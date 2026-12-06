@@ -57,6 +57,11 @@
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.
   After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
+- Battle steering: `steer()` (battle.h) is the only place a move turns; the view's paths call
+  `steerFrom()` with the same numbers, so the drawn course is the flown one. Digging in lives in
+  `src/sim/strain.cpp` (`detail::digIn()`, `raisePurger()`); a swarm's mark is its weapon's
+  tier. After touching either, rerun the fight probe numbers and `network_size` in
+  docs/DESIGN.md ("readable battles, smooth flight and dug-in swarms").
 - Patch prices scale with the rig: `repairScale()` = `rigValue()` / `kStartRigValue`
   (src/sim/fitting.h). `patchCost()`, `patch()` and `repairDocked()` all use it; change the base
   rates in src/sim/rules.cpp, not the scale.

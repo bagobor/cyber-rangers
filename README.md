@@ -55,7 +55,11 @@ Saves stay in the browser.
 - Battles: when hostiles engage you in a subnet, the fight plays in rounds on a clock, one
   after another. It opens paused: order a move, lock a target, switch mounts, then resume.
   Pause at any moment to change orders, or step one round at a time. Three attack suites with
-  their own ranges, a firewall, and mounts that wear out and cost credits to patch.
+  their own ranges, a firewall, and mounts that wear out and cost credits to patch. The arena
+  shows whom each hostile is after, your weapon ranges and what they reach, and your ships'
+  courses; ships steer in curves and turn at a limited rate, swarms tighter than rigs.
+  Swarms left alone in a subnet dig in: a mark stronger every 10 cycles, to Mk IV, and more
+  of them.
 - Rig fitting: six chassis, an energy core whose mark the chassis caps (it powers the firewall
   and every shot), attack suites and core modules in three marks, Zero-Day Relics.
   Hub shops sell their faction's tech, darknet relays run a black market, and Cyber-Clinics

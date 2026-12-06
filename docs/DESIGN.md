@@ -1313,6 +1313,77 @@ BOOST button, then the five scrubbing tiers, then the blueprints with their cycl
 **Save version 17** writes the scrubbing tier and the lab's project, progress and boosts. Older
 saves load with an idle lab and no scrubbing.
 
+## After milestone 8: readable battles, smooth flight and dug-in swarms
+
+**What the battle shows.** Each hostile draws a line of ticks flowing to whom it is after
+(`aiTarget()`, or its lock), with an arrowhead at the target: red for Purgers, orange for
+black-hats, brighter when the target is you. A dashed ring on your rig reddens with the number
+of hostiles after it. Your weapon ranges ring the rig at all times; while a move is plotted the
+rings at the rig turn dashed and solid ones wait where the move ends. A hostile inside a range
+gets a small ring in that weapon's colour, one per weapon that reaches it. Your course draws as
+a dotted curve, a dot at the end of each round, to the end of a standing move order; your
+wingmen's and botnet drones' next moves draw beside it.
+
+**Steering.** A unit keeps a heading (`Combatant::heading`). A full-speed move turns it at
+most `turn` radians (`steer()`): 1.4 for rigs and daemons (`kMaxTurn`), 2.4 for swarms and
+mites (`kSwarmTurn`). Shorter, slower moves turn tighter, and a unit barely moving turns on the
+spot. A swing never carries a unit out through the ring unless it was headed past it. The view
+flies each round's move along a cubic curve that leaves along last round's course
+(`Combatant::lastMove`) and arrives along this one, turns each model at most 5 radians a second
+toward where it flies or aims, and banks it into the turn.
+
+Swarms got the looser limit because the rig's limit alone tilted fights toward the player
+(fight probe, 200 seeds, autopilot both sides; old → rig limit for all → swarms looser):
+
+| Fight | Won |
+|---|---|
+| starting rig vs 3 swarms, cycle 20 | 94% → 99.5% → 96% |
+| Bulwark Mk II vs 6 swarms, cycle 100 | 47% → 69.5% → 49.5% |
+| Arbiter Mk III vs 8 swarms, cycle 200 | 97% → 95.5% → 97% |
+
+**Digging in** (`src/sim/strain.cpp`). A subnet whose swarms have no player, AI Ranger, wingman
+or security daemon with them counts the cycles (`Subnet::heldFor`). Every `kDigEvery` (10)
+cycles its swarms go up a mark (`Subnet::dug`, to Mk IV at most): each mark adds 15% hull
+(`kMarkHull`), 10% off-screen attack (`kMarkAttack`), 5 firewall (`kMarkFirewall`) and a weapon
+tier, so 30% more damage in battle. Every `kGrowEvery` (10) cycles one more swarm compiles
+there at the subnet's mark, up to 3 plus one a mark, within a quarter over the network's swarm
+cap. New swarms that spawn in fallen ground join at its mark. A defender stops the clock; the
+marks stay on the swarms that earned them, and a subnet with no swarms left forgets them. A
+swarm's bounty grows by half for each mark above Mk I (`purgerBounty()`).
+
+The map label reads "3 swarms, Mk III"; the subnet panel says how deep the swarms dug in and
+when the next mark comes; battle names carry the mark ("Swarm #4 Mk III"); the NetFeed reports
+each new mark in a charted subnet.
+
+Marks against rigs of the matching mark (fight probe as above):
+
+| Fight | Mk I | Mk II | Mk III | Mk IV |
+|---|---|---|---|---|
+| Bulwark Mk II vs 4 swarms, cycle 100 | 100% | 76.5% | 13% | |
+| Arbiter Mk III vs 6 swarms, cycle 200 | 100% | 98% | 81% | 44.5% |
+| Leviathan Mk IV vs 8 swarms, cycle 250 | 99% | | 93% | 73% |
+
+A first try at 30% hull, 20% attack and 8 firewall a mark left the Bulwark 62.5% against Mk II
+and the Leviathan 35.5% against Mk IV.
+
+The war without the player (`tools/balance/network_size.cpp`, 20 seeds), before → after:
+
+| Network | Fallen by 150 | 200 | 250 | Mesh fell |
+|---|---|---|---|---|
+| default (18) | 51% → 56% | 64% → 71% | 70% → 76% | 10/20 at 245 → 18/20 at 219 |
+| Small (22) | 45% → 44% | 60% → 61% | 69% → 71% | 10/20 at 268 → 10/20 at 255 |
+| Standard (32) | 35% → 37% | 47% → 49% | 56% → 60% | 0/20 → 0/20 |
+| Large (46) | 29% → 32% | 38% → 42% | 46% → 51% | 0/20 → 0/20 |
+
+Digging in every 8 cycles and growing every 5 took the Small network to 14 falls of 20; 12 and
+10 cycles still left Small at 12. The 18-subnet test network, which no campaign uses, carries
+the rise.
+
+`dig SUBNET MARKS` (-1: the rig's subnet) digs the swarms in headless.
+
+**Save version 18** writes `heldFor` and `dug` for each subnet. Older saves load with nothing
+dug in; a swarm's mark is its weapon's tier, which saves already kept.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

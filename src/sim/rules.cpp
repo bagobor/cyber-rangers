@@ -789,7 +789,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 			return;
 		}
 		const bool swarm = t.kind == AgentKind::Purger;
-		const int bounty = swarm ? strainSpec(t.strain).bounty : 200;
+		const int bounty = swarm ? purgerBounty(t) : 200;
 		t.alive = false;
 		detail::dropDebris(w, subnet, t);
 		w.events.push_back({ swarm ? SimEvent::Type::SwarmDeleted : SimEvent::Type::RigCrashed, subnet, t.id });
@@ -816,7 +816,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		if (killer && killer->kind == AgentKind::Ranger) detail::addResearch(w, 1);
 		if (killer && killer->kind != AgentKind::Pirate) {
 			++killer->kills;
-			killer->credits += strainSpec(t.strain).bounty;
+			killer->credits += purgerBounty(t);
 			detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
 			if (killer->kind == AgentKind::Player) detail::shiftStanding(w, sn.owner, kStandKill);
 		}
@@ -923,6 +923,15 @@ void fight(World& w, int subnet)
 
 } // namespace
 
+int detail::purgerCount(const World& w) { return cr::purgerCount(w); }
+
+int detail::swarmCap(const World& w)
+{
+	// a bigger network holds more swarms: the cap's numbers are for 18 subnets
+	const float room = w.options.pressure * std::max(1.f, float(w.subnets.size()) / 18.f);
+	return std::min(int(24.f * room), int(float(5 + w.cycle / 8) * room));
+}
+
 void detail::spreadAndHeal(World& w)
 {
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
@@ -999,10 +1008,8 @@ void reinforce(World& w)
 void spawn(World& w)
 {
 	// new swarms in fallen subnets and the Deep Subnet
-	// a bigger network holds more swarms: the cap's numbers are for 18 subnets
 	const float pressure = w.options.pressure;
-	const float room = pressure * std::max(1.f, float(w.subnets.size()) / 18.f);
-	const int cap = std::min(int(24.f * room), int(float(5 + w.cycle / 8) * room));
+	const int cap = detail::swarmCap(w);
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
 		const Subnet& s = w.subnets[size_t(i)];
 		if (!s.quarantined || purgerCount(w) >= cap) continue;
@@ -1014,6 +1021,7 @@ void spawn(World& w)
 		a.id = int(w.agents.size());
 		a.subnet = i;
 		detail::makePurger(w, a, pickStrain(w.rng, w.cycle));
+		detail::raisePurger(a, 1 + s.dug);	// joins at the mark the swarms there dug in
 		w.agents.push_back(a);
 	}
 	// black-hats come back
@@ -1222,6 +1230,7 @@ void endTurn(World& w)
 	advanceLab(w);
 	reinforce(w);
 	spawn(w);
+	detail::digIn(w);
 	detail::runOffensives(w);
 	economy(w);
 	detail::develop(w);

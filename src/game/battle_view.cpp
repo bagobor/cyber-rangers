@@ -102,6 +102,8 @@ void BattleView::frame(const Battle& b, const fx::Box& vp, const fx::Box& free)
 void BattleView::reset()
 {
 	m_aliveBefore.clear();
+	m_yaw.clear();
+	m_bank.clear();
 	m_anim = kMove + kFire;
 }
 
@@ -118,11 +120,59 @@ void BattleView::update(float dt)
 	m_anim = std::min(kMove + kFire, m_anim + dt);
 }
 
+glm::vec2 BattleView::pathAt(const Combatant& c, float t)
+{
+	const glm::vec2 d = c.pos - c.from;
+	const float len = glm::length(d);
+	if (len < 1e-4f) return c.pos;
+	t = std::clamp(t, 0.f, 1.f);
+	// cubic Hermite: out along last round's course, in along this one's
+	const glm::vec2 m0 = glm::length(c.lastMove) > 0.05f ? glm::normalize(c.lastMove) * len : d;
+	const glm::vec2 m1 = d;
+	const float t2 = t * t, t3 = t2 * t;
+	return (2.f * t3 - 3.f * t2 + 1.f) * c.from + (t3 - 2.f * t2 + t) * m0 + (-2.f * t3 + 3.f * t2) * c.pos + (t3 - t2) * m1;
+}
+
 glm::vec2 BattleView::unitPos(const Battle& b, int u) const
 {
 	const Combatant& c = b.units[size_t(u)];
 	if (!animating()) return c.pos;
-	return glm::mix(c.from, c.pos, smooth(m_anim / kMove));
+	return pathAt(c, smooth(m_anim / kMove));
+}
+
+void BattleView::steerYaws(const Battle& b, float dt)
+{
+	const size_t n = b.units.size();
+	if (m_yaw.size() != n) {
+		const size_t old = m_yaw.size();
+		m_yaw.resize(n);
+		m_bank.resize(n, 0.f);
+		for (size_t u = old; u < n; ++u) m_yaw[u] = std::atan2(-b.units[u].heading.y, b.units[u].heading.x);
+	}
+	if (dt <= 0.f) return;
+	for (int u = 0; u < int(n); ++u) {
+		const Combatant& c = b.units[size_t(u)];
+		// along the path while it moves, else toward whom it aims, else as it was
+		glm::vec2 dir{ 0.f };
+		const float t = smooth(m_anim / kMove);
+		if (animating() && m_anim < kMove && glm::distance(c.from, c.pos) > 0.05f)
+			dir = pathAt(c, std::min(1.f, t + 0.04f)) - pathAt(c, std::max(0.f, t - 0.04f));
+		else if (c.target >= 0 && size_t(c.target) < n && b.units[size_t(c.target)].active())
+			dir = b.units[size_t(c.target)].pos - c.pos;
+		float& yaw = m_yaw[size_t(u)];
+		float turn = 0.f;
+		if (glm::length(dir) > 1e-3f) {
+			float delta = std::atan2(-dir.y, dir.x) - yaw;
+			while (delta > kPi) delta -= 2.f * kPi;
+			while (delta < -kPi) delta += 2.f * kPi;
+			const float step = std::clamp(delta, -5.f * dt, 5.f * dt);	// at most 5 rad a second
+			yaw += step;
+			turn = step / dt;
+		}
+		// lean into the turn, and level out after it
+		float& bank = m_bank[size_t(u)];
+		bank += (std::clamp(turn * 0.12f, -0.45f, 0.45f) - bank) * std::min(1.f, dt * 6.f);
+	}
 }
 
 bool BattleView::visible(const Battle& b, int u) const
@@ -390,7 +440,12 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 		glm::vec2 dir = c.pos - c.from;
 		if (glm::length(dir) < 1e-3f && c.target >= 0) dir = b.units[size_t(c.target)].pos - c.pos;
 		if (glm::length(dir) < 1e-3f) dir = c.side == BattleSide::Coalition ? glm::vec2(1.f, 0.f) : glm::vec2(-1.f, 0.f);
-		const float yaw = std::atan2(-dir.y, dir.x);
+		float yaw = std::atan2(-dir.y, dir.x);
+		float bank = 0.f;
+		if (size_t(u) < m_yaw.size()) {
+			yaw = m_yaw[size_t(u)];
+			bank = m_bank[size_t(u)];
+		}
 		glm::mat4 m = glm::translate(glm::mat4(1.f), toWorld(p2) + glm::vec3(0.f, std::sin(m_time * 2.f + float(u)) * 0.04f, 0.f));
 		glm::vec4 col = unitColor(c, sn.owner);
 		// a hull hit flares its neon white-hot for a moment
@@ -438,13 +493,13 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 			}
 			break;
 		case AgentKind::Pirate:
-			put(list, unitId(u), m_meshes.pirate, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.boss ? 3.4f : 2.4f)), col,
+			put(list, unitId(u), m_meshes.pirate, glm::scale(glm::rotate(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), bank, glm::vec3(1, 0, 0)), glm::vec3(c.boss ? 3.4f : 2.4f)), col,
 				c.boss ? 3.2f : 2.5f);
 			break;
 		case AgentKind::Player: {
 			float glow = 3.f + pulse;
 			const glm::vec4 trim = hurt ? col : corruptfx::trim(col, c.corruption, m_time, glow);
-			const glm::mat4 rig = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.8f));
+			const glm::mat4 rig = glm::scale(glm::rotate(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), bank, glm::vec3(1, 0, 0)), glm::vec3(2.8f));
 			put(list, unitId(u), m_meshes.rigShape(c.chassis), rig, trim, glow);
 			glm::vec3 off;
 			if (corruptfx::ghost(c.corruption, m_time, 2.8f, off))
@@ -453,11 +508,11 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 			break;
 		}
 		case AgentKind::Ranger:
-			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.agent < 0 ? 1.8f : 2.3f)),
+			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), bank, glm::vec3(1, 0, 0)), glm::vec3(c.agent < 0 ? 1.8f : 2.3f)),
 				col, 2.f);
 			break;
 		case AgentKind::Wingman:
-			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.5f)), col, 2.5f);
+			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), bank, glm::vec3(1, 0, 0)), glm::vec3(2.5f)), col, 2.5f);
 			break;
 		}
 	}
@@ -465,62 +520,185 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 	// shots, once the moves are done
 	if (animating() && m_anim >= kMove) shots(b, list, lines);
 
-	// the player's orders: the standing move (dashed, to where it goes) at
-	// any time; this round's stretch and the speed ring while the clock waits
 	if (b.over()) return;
+	threats(b, lines);
 	const Combatant& me = b.units[size_t(b.player)];
 	if (!me.active()) return;
+	ranges(b, lines);
+	trajectories(b, lines);
 	const glm::vec4 cyan{ 0.3f, 1.f, 1.f, 1.f };
-	if (me.hasGoal) {
-		const glm::vec3 a = toWorld(unitPos(b, b.player), 0.03f), z = toWorld(me.goal, 0.03f);
-		const int dashes = std::max(2, int(glm::distance(a, z) / 0.12f)) | 1;
-		for (int i = 0; i < dashes; i += 2)
-			segment(lines, glm::mix(a, z, float(i) / float(dashes)), glm::mix(a, z, float(i + 1) / float(dashes)),
-				cyan * glm::vec4(1, 1, 1, 0.5f), cyan * glm::vec4(1, 1, 1, 0.5f));
-		circle(lines, z, 0.16f + 0.04f * pulse, cyan, 20);
-		cross(lines, z, 0.1f, cyan);
-	}
-	if (animating()) {
-		// the lock, from where the rig is now
-		if (me.target >= 0 && b.units[size_t(me.target)].active()) {
-			const glm::vec4 red{ 1.f, 0.35f, 0.3f, 0.6f };
-			const glm::vec3 a = toWorld(unitPos(b, b.player)), z = toWorld(unitPos(b, me.target));
-			for (int i = 0; i < 14; i += 2) segment(lines, glm::mix(a, z, float(i) / 14.f), glm::mix(a, z, float(i + 1) / 14.f), red, red);
+	if (!animating()) {
+		// while the clock waits: the speed ring, and where this round's move really ends
+		const glm::vec3 at = toWorld(me.pos, 0.02f);
+		circle(lines, at, me.speed * kScale, cyan * glm::vec4(1, 1, 1, 0.3f), 48, true);
+		const glm::vec2 end = steer(b, b.player, me.plot);
+		if (glm::distance(me.pos, end) > 0.05f) cross(lines, toWorld(end, 0.02f), 0.14f, cyan);
+		if (glm::length(me.plot) > b.radius) circle(lines, toWorld(end, 0.02f), 0.3f + 0.1f * pulse, glm::vec4(1.f, 0.3f, 0.3f, 1.f), 24);
+		if (hovering) {
+			// a click here: the stretch this round would fly, turn limit and all
+			const glm::vec2 h = steer(b, b.player, hover);
+			segment(lines, at, toWorld(h, 0.02f), cyan * glm::vec4(1, 1, 1, 0.1f), cyan * glm::vec4(1, 1, 1, 0.35f));
+			circle(lines, toWorld(h, 0.02f), 0.12f, cyan * glm::vec4(1, 1, 1, 0.5f), 16);
 		}
-		return;
-	}
-	const glm::vec3 at = toWorld(me.pos, 0.02f), to = toWorld(me.plot, 0.02f);
-	circle(lines, at, me.speed * kScale, cyan * glm::vec4(1, 1, 1, 0.45f), 48, true);
-	if (glm::distance(me.pos, me.plot) > 0.05f) {
-		segment(lines, at, to, cyan * glm::vec4(1, 1, 1, 0.4f), cyan);
-		segment(lines, toWorld(me.pos), toWorld(me.plot), cyan * glm::vec4(1, 1, 1, 0.15f), cyan * glm::vec4(1, 1, 1, 0.6f));
-	}
-	cross(lines, to, 0.14f, cyan);
-	if (glm::length(me.plot) > b.radius) circle(lines, to, 0.3f + 0.1f * pulse, glm::vec4(1.f, 0.3f, 0.3f, 1.f), 24);
-	// weapon ranges from where the move ends
-	for (const Mount& m : me.mounts) {
-		if (!m.armed || m.broken()) continue;
-		const glm::vec4 c = weaponColor(m.weapon);
-		circle(lines, glm::vec3(to.x, 0.f, to.z), weaponSpec(m.weapon).range * kScale, c * glm::vec4(1, 1, 1, 0.35f), 72);
-	}
-	if (hovering) {
-		Battle probe;	// clampMove only reads the unit
-		probe.units = { me };
-		const glm::vec2 h = clampMove(probe, 0, hover);
-		segment(lines, at, toWorld(h, 0.02f), cyan * glm::vec4(1, 1, 1, 0.1f), cyan * glm::vec4(1, 1, 1, 0.35f));
-		circle(lines, toWorld(h, 0.02f), 0.12f, cyan * glm::vec4(1, 1, 1, 0.5f), 16);
 	}
 	// the lock
 	if (me.target >= 0 && b.units[size_t(me.target)].active()) {
-		const glm::vec2 tp = b.units[size_t(me.target)].pos;
-		const glm::vec4 red{ 1.f, 0.35f, 0.3f, 1.f };
-		const glm::vec3 a = toWorld(me.plot), z = toWorld(tp);
+		const glm::vec4 red{ 1.f, 0.35f, 0.3f, animating() ? 0.6f : 1.f };
+		const glm::vec3 a = toWorld(unitPos(b, b.player)), z = toWorld(unitPos(b, me.target));
 		const int dashes = 14;
 		for (int i = 0; i < dashes; i += 2)
 			segment(lines, glm::mix(a, z, float(i) / float(dashes)), glm::mix(a, z, float(i + 1) / float(dashes)), red, red);
-		const glm::mat4 ring = glm::scale(glm::rotate(glm::translate(glm::mat4(1.f), toWorld(tp, 0.05f)), m_time, glm::vec3(0, 1, 0)),
-			glm::vec3(1.2f));
+		const glm::mat4 ring = glm::scale(
+			glm::rotate(glm::translate(glm::mat4(1.f), toWorld(unitPos(b, me.target), 0.05f)), m_time, glm::vec3(0, 1, 0)), glm::vec3(1.2f));
 		put(list, kTargetRingId, m_meshes.ring, ring, red, 1.5f + pulse);
+	}
+}
+
+void BattleView::threats(const Battle& b, std::vector<fx::LineVertex>& lines) const
+{
+	// every hostile's target: ticks flowing from it to whom it is after
+	int onMe = 0;
+	const float phase = std::fmod(m_time * 2.2f, 1.f);
+	for (int u = 0; u < int(b.units.size()); ++u) {
+		const Combatant& c = b.units[size_t(u)];
+		if (!c.active() || c.side == BattleSide::Coalition || !visible(b, u)) continue;
+		int t = c.target;
+		if (t < 0 || !b.units[size_t(t)].active() || !b.hostile(u, t)) t = aiTarget(b, u);
+		if (t < 0) continue;
+		const bool mine = t == b.player;
+		onMe += mine;
+		const glm::vec4 col = c.side == BattleSide::Purger ? glm::vec4(1.f, 0.22f, 0.4f, 1.f) : glm::vec4(1.f, 0.6f, 0.15f, 1.f);
+		const float alpha = mine ? 0.85f : 0.4f;
+		const glm::vec2 a = unitPos(b, u), z = unitPos(b, t);
+		const float len = glm::distance(a, z);
+		if (len < 1.2f) continue;
+		const glm::vec2 dir = (z - a) / len;
+		const glm::vec2 a2 = a + dir * 0.5f, z2 = z - dir * 0.6f;
+		const float run = glm::distance(a2, z2);
+		constexpr float kDash = 0.7f;
+		for (float k = phase - 1.f; k * kDash < run; k += 1.f) {
+			const float s0 = std::max(0.f, k * kDash), s1 = std::min(run, (k + 0.5f) * kDash);
+			if (s1 <= s0) continue;
+			// brighter toward the target
+			const glm::vec4 c0 = col * glm::vec4(1, 1, 1, alpha * (0.35f + 0.65f * s0 / run));
+			const glm::vec4 c1 = col * glm::vec4(1, 1, 1, alpha * (0.35f + 0.65f * s1 / run));
+			segment(lines, toWorld(a2 + dir * s0, 0.06f), toWorld(a2 + dir * s1, 0.06f), c0, c1);
+		}
+		// the arrowhead at the target
+		const glm::vec2 side{ -dir.y, dir.x };
+		const glm::vec4 head = col * glm::vec4(1, 1, 1, alpha);
+		segment(lines, toWorld(z2, 0.06f), toWorld(z2 - dir * 0.35f + side * 0.2f, 0.06f), head, head);
+		segment(lines, toWorld(z2, 0.06f), toWorld(z2 - dir * 0.35f - side * 0.2f, 0.06f), head, head);
+	}
+	// a ring on the rig, redder the more of them are after it
+	if (onMe > 0 && b.units[size_t(b.player)].active()) {
+		const float heat = std::min(1.f, 0.25f + 0.15f * float(onMe));
+		circle(lines, toWorld(unitPos(b, b.player), 0.06f), 0.85f + 0.05f * std::sin(m_time * 6.f),
+			glm::vec4(1.f, 0.25f, 0.3f, heat), 32, true);
+	}
+}
+
+void BattleView::ranges(const Battle& b, std::vector<fx::LineVertex>& lines) const
+{
+	const Combatant& me = b.units[size_t(b.player)];
+	const glm::vec2 now = unitPos(b, b.player);
+	const glm::vec2 end = animating() ? now : steer(b, b.player, me.plot);
+	const bool planned = !animating() && glm::distance(end, me.pos) > 0.05f;
+	int ring = 0;
+	for (const Mount& m : me.mounts) {
+		if (!m.armed || m.broken()) continue;
+		const glm::vec4 col = weaponColor(m.weapon);
+		const float range = weaponSpec(m.weapon).range;
+		// from where the rig is now; dashed when a move will take it elsewhere
+		circle(lines, toWorld(now, 0.f), range * kScale, col * glm::vec4(1, 1, 1, planned ? 0.14f : 0.3f), 72, planned);
+		if (planned) circle(lines, toWorld(end, 0.f), range * kScale, col * glm::vec4(1, 1, 1, 0.35f), 72);
+		// a tick ring on each hostile this mount reaches from there
+		const glm::vec2 from = planned ? end : now;
+		for (int j = 0; j < int(b.units.size()); ++j) {
+			if (!b.units[size_t(j)].active() || !b.hostile(b.player, j)) continue;
+			const glm::vec2 at = unitPos(b, j);
+			if (glm::distance(from, at) > range) continue;
+			circle(lines, toWorld(at, 0.04f), 0.42f + 0.09f * float(ring), col * glm::vec4(1, 1, 1, 0.75f), 24);
+		}
+		++ring;
+	}
+}
+
+void BattleView::trajectories(const Battle& b, std::vector<fx::LineVertex>& lines) const
+{
+	// a path through the round ends `pts`, curved the way the ships fly it
+	auto path = [&](const std::vector<glm::vec2>& pts, glm::vec2 startDir, glm::vec4 col) {
+		glm::vec2 prev = startDir;
+		for (size_t k = 0; k + 1 < pts.size(); ++k) {
+			Combatant leg;
+			leg.from = pts[k];
+			leg.pos = pts[k + 1];
+			leg.lastMove = prev;
+			const float fade = 1.f - 0.7f * float(k) / float(std::max<size_t>(1, pts.size() - 1));
+			const glm::vec4 c = col * glm::vec4(1, 1, 1, fade);
+			glm::vec2 last = pts[k];
+			for (int i = 1; i <= 12; ++i) {
+				const glm::vec2 p = pathAt(leg, float(i) / 12.f);
+				if (i % 2) segment(lines, toWorld(last, 0.03f), toWorld(p, 0.03f), c, c);
+				last = p;
+			}
+			circle(lines, toWorld(pts[k + 1], 0.03f), 0.08f, c, 10);
+			prev = pts[k + 1] - pts[k];
+		}
+	};
+	const glm::vec4 cyan{ 0.3f, 1.f, 1.f, 0.75f };
+	const Combatant& me = b.units[size_t(b.player)];
+	// the rest of this round's move, while it plays
+	if (animating() && m_anim < kMove && glm::distance(me.from, me.pos) > 0.05f) {
+		glm::vec2 last = unitPos(b, b.player);
+		const float t0 = smooth(m_anim / kMove);
+		for (int i = 1; i <= 8; ++i) {
+			const glm::vec2 p = pathAt(me, t0 + (1.f - t0) * float(i) / 8.f);
+			segment(lines, toWorld(last, 0.03f), toWorld(p, 0.03f), cyan * glm::vec4(1, 1, 1, 0.5f), cyan * glm::vec4(1, 1, 1, 0.5f));
+			last = p;
+		}
+	}
+	// the rig's course: round by round to its standing order, or this round's plot
+	const bool plotted = !animating() && glm::distance(me.plot, me.pos) > 0.05f;
+	if (me.hasGoal || plotted) {
+		const glm::vec2 goal = me.hasGoal ? me.goal : me.plot;
+		std::vector<glm::vec2> pts{ me.pos };
+		glm::vec2 pos = me.pos, h = me.heading;
+		for (int k = 0; k < 8; ++k) {
+			const glm::vec2 next = steerFrom(pos, h, me.speed, b.radius, goal, me.turn);
+			if (glm::distance(next, pos) < 0.05f) break;
+			pts.push_back(next);
+			h = glm::normalize(next - pos);
+			pos = next;
+			if (!me.hasGoal || glm::distance(pos, goal) < 0.8f) break;
+		}
+		const glm::vec2 came = me.pos - me.from;
+		path(pts, glm::length(came) > 0.05f ? came : me.heading, cyan);
+		if (me.hasGoal) {
+			const glm::vec3 z = toWorld(me.goal, 0.03f);
+			circle(lines, z, 0.16f + 0.04f * std::sin(m_time * 4.f), cyan, 20);
+			cross(lines, z, 0.1f, cyan);
+		}
+	}
+	// the wing and the botnet: where each flies next round
+	if (animating()) return;
+	Battle probe;
+	probe.units = b.units;
+	probe.player = b.player;
+	probe.radius = b.radius;
+	probe.raid = b.raid;
+	Combatant& pm = probe.units[size_t(b.player)];
+	if (pm.hasGoal) pm.plot = clampMove(probe, b.player, pm.goal);
+	for (int u = 0; u < int(probe.units.size()); ++u) {
+		Combatant& c = probe.units[size_t(u)];
+		if (u == b.player || !c.active() || c.side != BattleSide::Coalition || (c.kind != AgentKind::Wingman && !c.botnet)) continue;
+		aiPlot(probe, u);
+		if (c.botnet) c.plot = clampMove(probe, u, pm.plot + c.escort);
+		const glm::vec2 end = steer(probe, u, c.plot);
+		if (glm::distance(end, c.pos) < 0.05f) continue;
+		const glm::vec2 came = c.pos - c.from;
+		path({ c.pos, end }, glm::length(came) > 0.05f ? came : c.heading,
+			c.botnet ? glm::vec4(0.5f, 0.9f, 1.f, 0.35f) : glm::vec4(0.4f, 1.f, 0.7f, 0.6f));
 	}
 }
 

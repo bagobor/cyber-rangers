@@ -51,6 +51,9 @@ public:
 	void reset();
 	bool animating() const { return m_anim < kMove + kFire; }
 	void update(float dt);
+	/// Turns each unit's drawn heading toward where it flies or aims, at a capped
+	/// rate, and banks it into the turn. Call once a frame, after update().
+	void steerYaws(const Battle& b, float dt);
 	float time() const { return m_time; }
 
 	/// A unit's place now, mid-animation included.
@@ -69,6 +72,14 @@ public:
 	int pick(const Battle& b, glm::vec2 mouse, const fx::Box& vp) const;
 
 private:
+	/// Where unit `u` is at `t` (0..1) of this round's move: a curve that leaves
+	/// along last round's course and arrives along this one, so paths never kink.
+	static glm::vec2 pathAt(const Combatant& c, float t);
+	/// The overlays: whom each hostile is after, the rig's weapon ranges and what
+	/// they reach, and where the player's ships are headed.
+	void threats(const Battle& b, std::vector<fx::LineVertex>& lines) const;
+	void ranges(const Battle& b, std::vector<fx::LineVertex>& lines) const;
+	void trajectories(const Battle& b, std::vector<fx::LineVertex>& lines) const;
 	/// The shots in flight at this moment of the round.
 	void shots(const Battle& b, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
 	/// 0..1: how hard unit `u` flashes from a hull hit just now.
@@ -86,6 +97,7 @@ private:
 
 	const Meshes& m_meshes;
 	std::vector<bool> m_aliveBefore;
+	std::vector<float> m_yaw, m_bank;	///< each unit's drawn heading and roll (steerYaws)
 	float m_anim = kMove + kFire;
 	float m_time = 0.f;
 };

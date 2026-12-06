@@ -234,6 +234,8 @@ struct Subnet {
 	bool deep = false;		///< the Deep Subnet the Purgers come from
 	int fleet = 0;			///< Coalition security strength stationed here
 	int patched = 0;		///< cycles left in which infection cannot rise here (after a liberation)
+	int heldFor = 0;		///< cycles its Purgers have held it with no Coalition rig or daemon there (strain.h)
+	int dug = 0;			///< marks its swarms have dug in, 0..kDigMax (strain.h)
 };
 
 /// A Purger offensive (offensive.h): swarms mass in a fallen subnet, then strike a clean neighbour.

@@ -362,7 +362,11 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 		if (s.deep) {
 			if (m_w.wardenPrime >= 0 && m_w.agents[size_t(m_w.wardenPrime)].alive) l.lines.push_back({ "Warden Prime", ui::bad });
 		} else if (swarms > 0) {
-			l.lines.push_back({ std::to_string(swarms) + (swarms > 1 ? " swarms" : " swarm"), ui::bad });
+			int mark = 1;
+			for (int id : m_w.agentsIn(i))
+				if (m_w.agents[size_t(id)].kind == AgentKind::Purger) mark = std::max(mark, purgerMark(m_w.agents[size_t(id)]));
+			l.lines.push_back({ std::to_string(swarms) + (swarms > 1 ? " swarms" : " swarm") + (mark > 1 ? std::string(", ") + tierName(mark) : ""),
+				ui::bad });
 			if (const std::string mix = strainMix(m_w, i); !mix.empty()) l.lines.push_back({ mix, ui::withAlpha(ui::bad, 0.8f) });
 		} else if (s.quarantined) {
 			l.lines.push_back({ "quarantined", ui::warn });
@@ -669,6 +673,18 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 		if (s.infection > 0.f)
 			p.roundRect({ bar.x0, bar.y0, bar.x0 + bar.w() * s.infection, bar.y1 }, c, 3.f);
 		y += 28.f;
+		// swarms left alone dig in (strain.h)
+		if (m_w.countIn(selected, AgentKind::Purger) > 0) {
+			const int next = digInIn(m_w, selected);
+			std::string line = s.dug > 0 ? std::string("Dug in: ") + tierName(1 + s.dug) : std::string("Not dug in");
+			if (next > 0) line += ", next mark in " + count(next, "cycle", "cycles");
+			else if (s.dug < kDigMax && detail::defended(m_w, selected)) line += ", held back while defenders are here";
+			const fx::Box r = row(in, y, 18.f);
+			p.text(r, line, s.dug > 0 ? ui::bad : ui::dim, fx::Align::Left, true);
+			tip(r, "Swarms left alone dig in: every " + std::to_string(kDigEvery) + " cycles with no Ranger, wingman or security daemon here, every "
+					   "swarm goes up a mark (to Mk IV), and more compile here. The marks stay on the swarms that earned them.");
+			y += 22.f;
+		}
 	}
 	// who is here, as counts; the scanner below names them
 	{

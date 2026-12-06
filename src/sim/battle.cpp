@@ -34,7 +34,10 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.agent = a.id;
 	c.kind = a.kind;
 	c.side = side;
-	if (a.kind == AgentKind::Purger) c.strain = a.strain;
+	if (a.kind == AgentKind::Purger) {
+		c.strain = a.strain;
+		if (purgerMark(a) > 1) c.name += std::string(" ") + tierName(purgerMark(a));	// dug in (strain.h)
+	}
 	c.chassis = a.chassis;
 	c.hull = a.hull;
 	c.maxHull = a.maxHull;
@@ -174,6 +177,8 @@ Battle startBattle(World& w, int subnet)
 	for (Combatant& c : b.units) {
 		c.boss = c.agent >= 0 && (c.agent == w.wardenPrime || c.agent == w.vexCorrin);
 		c.from = c.plot = c.pos;
+		c.heading = glm::vec2(c.side == BattleSide::Coalition ? 1.f : -1.f, 0.f);
+		c.turn = c.side == BattleSide::Purger ? kSwarmTurn : kMaxTurn;
 		c.cooldown.assign(c.mounts.size(), 0);
 	}
 
@@ -197,6 +202,40 @@ glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to)
 	const float len = glm::length(d);
 	if (len <= c.speed || len < 1e-5f) return to;
 	return c.pos + d * (c.speed / len);
+}
+
+glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius, glm::vec2 to, float turn)
+{
+	glm::vec2 d = to - pos;
+	float len = glm::length(d);
+	if (len < 1e-4f || speed <= 0.f) return pos;
+	if (len > speed) {
+		d *= speed / len;
+		len = speed;
+	}
+	const glm::vec2 want = d / len;
+	const float hl = glm::length(heading);
+	const glm::vec2 h = hl > 1e-4f ? heading / hl : want;
+	// a full-speed move turns `turn` at most; a slow one turns tighter
+	const float slow = 1.f - std::min(1.f, len / speed);
+	const float limit = turn + (3.1416f - turn) * slow * slow;
+	const float cross = h.x * want.y - h.y * want.x;
+	const float angle = std::atan2(cross, glm::dot(h, want));
+	glm::vec2 dir = want;
+	if (std::abs(angle) > limit) {
+		const float a = angle > 0.f ? limit : -limit;
+		dir = glm::vec2(h.x * std::cos(a) - h.y * std::sin(a), h.x * std::sin(a) + h.y * std::cos(a));
+	}
+	glm::vec2 end = pos + dir * len;
+	// a swing wide never takes the unit out through the ring by itself
+	if (glm::length(end) > radius * 0.97f && glm::length(to) <= radius) end *= radius * 0.97f / glm::length(end);
+	return end;
+}
+
+glm::vec2 steer(const Battle& b, int unit, glm::vec2 to)
+{
+	const Combatant& c = b.units[size_t(unit)];
+	return steerFrom(c.pos, c.heading, c.speed, b.radius, to, c.turn);
 }
 
 void plotMove(Battle& b, int unit, glm::vec2 to) { b.units[size_t(unit)].plot = clampMove(b, unit, to); }
@@ -230,9 +269,9 @@ void toggleMount(Battle& b, int unit, int mount)
 	c.mounts[size_t(mount)].armed = !c.mounts[size_t(mount)].armed;
 }
 
-void aiPlot(Battle& b, int u)
+int aiTarget(const Battle& b, int u)
 {
-	Combatant& c = b.units[size_t(u)];
+	const Combatant& c = b.units[size_t(u)];
 	int best = -1;
 	float bestScore = 1e9f;
 	for (int j = 0; j < int(b.units.size()); ++j) {
@@ -243,6 +282,17 @@ void aiPlot(Battle& b, int u)
 		const float score = c.side == BattleSide::Pirate ? float(o.hull + o.firewall) + d * 3.f : d;
 		if (score < bestScore) { bestScore = score; best = j; }
 	}
+	if (c.kind == AgentKind::Wingman || c.botnet) {
+		const Combatant& lead = b.units[size_t(b.player)];
+		if (lead.target >= 0 && b.units[size_t(lead.target)].active() && b.hostile(u, lead.target)) best = lead.target;
+	}
+	return best;
+}
+
+void aiPlot(Battle& b, int u)
+{
+	Combatant& c = b.units[size_t(u)];
+	int best = aiTarget(b, u);
 	// a wingman fires at its leader's target and keeps the range its temper likes
 	// strains keep their own range: lancers stand off, husks and leeches close in
 	float reach = 0.75f;
@@ -254,7 +304,6 @@ void aiPlot(Battle& b, int u)
 		default: reach = 0.5f; break;
 		}
 	if (c.kind == AgentKind::Wingman) {
-		const Combatant& lead = b.units[size_t(b.player)];
 		if (c.temper == Temper::Cautious && c.hull * 4 < c.maxHull) {
 			// hurt: out through the ring, away from the fight
 			const glm::vec2 out = glm::length(c.pos) > 1e-3f ? glm::normalize(c.pos) : glm::vec2(-1.f, 0.f);
@@ -262,7 +311,6 @@ void aiPlot(Battle& b, int u)
 			c.plot = clampMove(b, u, out * b.radius * 1.4f);
 			return;
 		}
-		if (lead.target >= 0 && b.units[size_t(lead.target)].active() && b.hostile(u, lead.target)) best = lead.target;
 		reach = c.temper == Temper::Cautious ? 0.95f : c.temper == Temper::Reckless ? 0.45f : 0.75f;
 	}
 	c.target = best;
@@ -351,6 +399,8 @@ void compileMites(Battle& b)
 		m.cooldown.assign(1, 1);	// it fires from the round after
 		const float a = b.rng.range(0.f, 6.2832f);
 		m.pos = m.from = m.plot = brood.pos + glm::vec2(std::cos(a), std::sin(a)) * 0.9f;
+		m.heading = glm::vec2(std::cos(a), std::sin(a));
+		m.turn = kSwarmTurn;
 		b.log.push_back("R" + std::to_string(b.round) + ": " + brood.name + " compiles a mite.");
 		b.units.push_back(m);	// `brood` dangles from here on
 	}
@@ -381,9 +431,11 @@ void battleRound(Battle& b)
 	// everyone moves at once
 	for (int u = 0; u < int(b.units.size()); ++u) {
 		Combatant& c = b.units[size_t(u)];
+		c.lastMove = c.pos - c.from;
 		c.from = c.pos;
 		if (!c.active()) continue;
-		c.pos = clampMove(b, u, c.plot);
+		c.pos = steer(b, u, c.plot);
+		if (glm::distance(c.pos, c.from) > 0.05f) c.heading = glm::normalize(c.pos - c.from);
 		c.plot = c.pos;
 	}
 	// no two units share a spot: push close pairs apart

@@ -34,6 +34,12 @@ namespace cr {
 
 enum class BattleSide : uint8_t { Coalition, Purger, Pirate };
 
+/// A full-speed move turns a rig's heading at most this far (radians); a
+/// shorter, slower move turns tighter, and a unit barely moving turns on the spot.
+constexpr float kMaxTurn = 1.4f;
+/// Purger swarms are agile: a full-speed move turns them this far.
+constexpr float kSwarmTurn = 2.4f;
+
 struct Combatant {
 	std::string name;
 	int agent = -1;				///< -1: a Coalition security daemon, or a Brood's mite
@@ -46,6 +52,9 @@ struct Combatant {
 	glm::vec2 from{ 0.f };		///< where the last round started (for animation)
 	glm::vec2 plot{ 0.f };		///< where this round's move goes
 	glm::vec2 goal{ 0.f };		///< a standing move order (orderMove), followed round by round
+	glm::vec2 heading{ 1.f, 0.f };	///< the way it faces and flies: a move turns it at most `turn` (steer())
+	float turn = kMaxTurn;		///< the most a full-speed move turns it, radians: swarms turn tighter than rigs
+	glm::vec2 lastMove{ 0.f };	///< the move before this round's (pos - from of the round before), for smooth paths
 	bool hasGoal = false;
 	int target = -1;			///< locked unit, or -1 for the nearest
 	int hull = 0, maxHull = 0;
@@ -131,6 +140,14 @@ Battle startBattle(World& w, int subnet);
 
 /// Where a move toward `to` ends: no further than the unit's speed.
 glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to);
+/// Where a move toward `to` really ends this round: as far as clampMove allows,
+/// along a heading turned at most the move's turn limit from `heading`; never
+/// out through the ring unless `to` lies past it. The view draws paths with it.
+glm::vec2 steer(const Battle& b, int unit, glm::vec2 to);
+/// steer() for a unit at `pos` facing `heading`, with `speed` (for predicting paths).
+glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius, glm::vec2 to, float turn = kMaxTurn);
+/// Whom the AI would go after now: what aiPlot() locks. -1 when no hostile is left.
+int aiTarget(const Battle& b, int unit);
 void plotMove(Battle& b, int unit, glm::vec2 to);
 /// A standing move order: the unit heads for `to` round after round, up to
 /// its speed each round, until it gets there. The real-time battle's clicks.

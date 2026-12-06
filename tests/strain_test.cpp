@@ -232,3 +232,76 @@ TEST_CASE("strains save; a version-10 save loads its swarms as plain swarms")
 		CHECK(back.agents[size_t(swarm->id)].strain == Strain::Swarm);
 	}
 }
+
+TEST_CASE("a swarm raised a mark gains hull, attack, firewall and a weapon tier, and pays more")
+{
+	World w = arena(Strain::Swarm, 50);
+	Agent& a = *std::find_if(w.agents.begin(), w.agents.end(), [&](const Agent& x) { return x.alive && x.kind == AgentKind::Purger; });
+	const Agent before = a;
+	CHECK(purgerMark(a) == 1);
+	CHECK(purgerBounty(a) == strainSpec(a.strain).bounty);
+	detail::raisePurger(a, 3);
+	CHECK(purgerMark(a) == 3);
+	CHECK(a.maxHull == doctest::Approx(float(before.maxHull) * kMarkHull * kMarkHull).epsilon(0.02));
+	CHECK(a.hull == a.maxHull);
+	CHECK(a.attack > before.attack);
+	CHECK(a.maxFirewall == before.maxFirewall + 2 * kMarkFirewall);
+	CHECK(purgerBounty(a) == strainSpec(a.strain).bounty * 2);
+	detail::raisePurger(a, 2);	// never down
+	CHECK(purgerMark(a) == 3);
+	detail::raisePurger(a, 9);	// Mk IV at most
+	CHECK(purgerMark(a) == 1 + kDigMax);
+}
+
+TEST_CASE("swarms left alone dig in a mark at a time and grow in number; a defender stops the clock")
+{
+	World w = arena(Strain::Swarm, 50);
+	Agent& me = w.me();
+	const int home = me.subnet;
+	// the rig leaves: the subnet is the swarm's alone
+	int away = -1;
+	for (int l : w.subnets[size_t(home)].links)
+		if (!w.subnets[size_t(l)].deep) away = l;
+	REQUIRE(away >= 0);
+	me.subnet = away;
+	const Subnet& s = w.subnets[size_t(home)];
+	CHECK(digInIn(w, home) == kDigEvery);
+	for (int c = 0; c < kDigEvery; ++c) detail::digIn(w);
+	CHECK(s.dug == 1);
+	for (int id : w.agentsIn(home))
+		if (w.agents[size_t(id)].kind == AgentKind::Purger) CHECK(purgerMark(w.agents[size_t(id)]) == 2);
+	// one more swarm compiled there every kGrowEvery cycles, at the subnet's mark
+	CHECK(w.countIn(home, AgentKind::Purger) == 1 + kDigEvery / kGrowEvery);
+	// a defender holds it back
+	me.subnet = home;
+	const int held = s.heldFor;
+	for (int c = 0; c < 3 * kDigEvery; ++c) detail::digIn(w);
+	CHECK(s.dug == 1);
+	CHECK(s.heldFor == 0);
+	CHECK(held > 0);
+	CHECK(digInIn(w, home) == -1);
+	// left alone again, it reaches Mk IV and stops there, up to its cap of swarms
+	me.subnet = away;
+	for (int c = 0; c < 10 * kDigEvery; ++c) detail::digIn(w);
+	CHECK(s.dug == kDigMax);
+	CHECK(w.countIn(home, AgentKind::Purger) <= kGrowCap + kGrowPerMark * kDigMax);
+	CHECK(digInIn(w, home) == -1);
+	// cleared out, the ground forgets
+	for (int id : w.agentsIn(home))
+		if (w.agents[size_t(id)].kind == AgentKind::Purger) w.agents[size_t(id)].alive = false;
+	detail::digIn(w);
+	CHECK(s.dug == 0);
+	CHECK(s.heldFor == 0);
+}
+
+TEST_CASE("a dug-in mark carries into battle: the name, the weapon tier, the hull")
+{
+	World w = arena(Strain::Swarm, 50);
+	Agent& a = *std::find_if(w.agents.begin(), w.agents.end(), [&](const Agent& x) { return x.alive && x.kind == AgentKind::Purger; });
+	detail::raisePurger(a, 2);
+	const Battle b = startBattle(w, w.me().subnet);
+	const Combatant& c = *std::find_if(b.units.begin(), b.units.end(), [](const Combatant& u) { return u.side == BattleSide::Purger; });
+	CHECK(c.name.find("Mk II") != std::string::npos);
+	CHECK(c.mounts.front().tier == 2);
+	CHECK(c.maxHull == a.maxHull);
+}

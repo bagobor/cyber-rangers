@@ -425,3 +425,47 @@ TEST_CASE("a standing move order carries the rig round after round until it arri
 	battleRound(b);
 	CHECK(glm::distance(here, me.pos) < 1.6f);
 }
+
+TEST_CASE("a full-speed move turns at most the unit's turn limit; a short one turns on the spot")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[size_t(b.player)];
+	me.pos = glm::vec2(0.f);
+	me.heading = glm::vec2(1.f, 0.f);
+	// straight back, far: the move swings round kMaxTurn and no further
+	const glm::vec2 end = steer(b, b.player, glm::vec2(-50.f, 0.f));
+	CHECK(glm::length(end) == doctest::Approx(me.speed));
+	const float turned = std::acos(glm::dot(glm::normalize(end), me.heading));
+	CHECK(turned == doctest::Approx(kMaxTurn).epsilon(0.01));
+	// a short hop back over the shoulder: slow enough to turn that far
+	const glm::vec2 hop = steer(b, b.player, glm::vec2(-0.1f, 0.1f));
+	CHECK(glm::distance(hop, glm::vec2(-0.1f, 0.1f)) < 1e-3f);
+	// swarms turn tighter than rigs
+	const int swarm = 1;
+	REQUIRE(b.units[swarm].side == BattleSide::Purger);
+	CHECK(b.units[swarm].turn > me.turn);
+	// a swing near the ring never carries a rig out by itself
+	me.pos = glm::vec2(0.f, b.radius - 0.5f);
+	me.heading = glm::vec2(0.f, 1.f);
+	const glm::vec2 back = steer(b, b.player, glm::vec2(0.f, b.radius - 6.f));	// inside, straight behind
+	CHECK(glm::length(back) <= b.radius);
+	CHECK(glm::length(back) > b.radius - 1.f);
+}
+
+TEST_CASE("a round's moves set each unit's heading, and the view's path leaves along the last one")
+{
+	World w = arena(2);
+	Battle b = startBattle(w, w.me().subnet);
+	orderMove(b, b.player, glm::vec2(0.f, 6.f));
+	battleRound(b);
+	const Combatant& me = b.units[size_t(b.player)];
+	REQUIRE(glm::distance(me.pos, me.from) > 0.05f);
+	CHECK(glm::dot(me.heading, glm::normalize(me.pos - me.from)) == doctest::Approx(1.f).epsilon(0.001));
+	const glm::vec2 first = me.pos - me.from;
+	battleRound(b);
+	CHECK(glm::distance(b.units[size_t(b.player)].lastMove, first) < 1e-4f);
+	// every hostile has someone to go after
+	for (int u = 0; u < int(b.units.size()); ++u)
+		if (b.units[size_t(u)].side == BattleSide::Purger && b.units[size_t(u)].active()) CHECK(aiTarget(b, u) >= 0);
+}

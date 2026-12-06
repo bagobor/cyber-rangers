@@ -31,6 +31,10 @@ void scanSmugglers(World& w);
 /// An AI Ranger docked at a hub may take a job; true when it set a course.
 bool aiContract(World& w, Agent& a);
 
+/// Purger swarms alive, and how many the network holds before spawning stops (rules.cpp).
+int purgerCount(const World& w);
+int swarmCap(const World& w);
+
 /// A turn of the front: Purgers spread infection, defenders scrub it out (rules.cpp).
 void spreadAndHeal(World& w);
 

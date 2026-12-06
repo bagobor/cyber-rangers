@@ -6,6 +6,7 @@
 
 #include "sim/standing.h"
 #include "sim/save.h"
+#include "sim/strain.h"
 #include "sim/salvage.h"
 #include "sim/tech.h"
 #include "sim/fitting.h"
@@ -352,6 +353,10 @@ template <class A> void io(A& a, Subnet& x)
 	v(a, x.deep);
 	v(a, x.fleet);
 	if (a.version >= 9) v(a, x.patched);
+	if (a.version >= 18) {
+		v(a, x.heldFor);
+		v(a, x.dug);
+	}
 	a.line();
 }
 
@@ -565,7 +570,7 @@ bool sane(const World& w, std::string* why)
 	for (Chart c : w.charts)
 		if (!enumOk(c, 3)) return fail(why, "bad chart");
 	for (const Subnet& s : w.subnets)
-		if (s.patched < 0) return fail(why, "bad subnet");
+		if (s.patched < 0 || s.heldFor < 0 || s.dug < 0 || s.dug > kDigMax) return fail(why, "bad subnet");
 	for (const Offensive& o : w.offensives) {
 		if (!in(o.from, subnets, false) || !in(o.target, subnets, false) || o.size < 0) return fail(why, "bad offensive");
 		for (int id : o.host)

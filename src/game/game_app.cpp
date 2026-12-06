@@ -1211,6 +1211,16 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (!(in >> pct)) return false;
 		m_world.me().corruption = std::clamp(float(pct) / 100.f, 0.f, 1.f);
 		refit(m_world.me());
+	} else if (op == "dig") {	// dig SUBNET MARKS: (debug) the swarms in a subnet (-1: the player's) dig in MARKS marks
+		int sn = -1, marks = 0;
+		if (!(in >> sn >> marks)) return false;
+		if (sn == -1) sn = m_world.me().subnet;
+		if (sn < 0 || sn >= int(m_world.subnets.size())) return false;
+		Subnet& s = m_world.subnets[size_t(sn)];
+		s.dug = std::clamp(marks, 0, kDigMax);
+		s.heldFor = s.dug * kDigEvery;
+		for (int id : m_world.agentsIn(sn))
+			if (m_world.agents[size_t(id)].kind == AgentKind::Purger) detail::raisePurger(m_world.agents[size_t(id)], 1 + s.dug);
 	} else if (op == "infect") {	// infect SUBNET PCT: (debug) sets a subnet's infection; -1 is the player's
 		int sn = -1, pct = 0;
 		if (!(in >> sn >> pct)) return false;
@@ -1480,6 +1490,7 @@ void GameApp::frame(float dt, bool capture)
 	const float battleDt = !m_battle ? dt : held ? 0.f : dt * float(m_battleSpeed);
 	m_map.update(dt);
 	m_bview.update(battleDt);
+	if (m_battle) m_bview.steerYaws(*m_battle, battleDt);
 	if (m_stepping && !m_bview.animating()) m_stepping = false;
 	m_rview.update(dt);
 	m_hud.tick(dt);

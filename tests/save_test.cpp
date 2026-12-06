@@ -1,6 +1,7 @@
 #include "sim/save.h"
 #include "sim/battle.h"
 #include "sim/skills.h"
+#include "sim/rift.h"
 
 #include <doctest/doctest.h>
 
@@ -288,12 +289,15 @@ TEST_CASE("a version 1 save still loads, without a route")
 	CHECK(back.offensives.empty());
 	a.offensives.clear();
 	a.nextOffensive = back.nextOffensive;
-	for (Subnet& s : a.subnets) s.patched = 0;
+	for (Subnet& s : a.subnets) s.patched = s.heldFor = s.dug = 0;	// and nothing dug in
 	// and nobody has built anything yet
 	for (size_t i = 0; i < a.agents.size(); ++i) {
 		CHECK(back.agents[i].projectsBuilt == 0);
 		a.agents[i].projectsBuilt = 0;
 	}
+	// and every rift loads as a standard one (kinds came with version 16)
+	for (const Rift& r : back.rifts) CHECK(r.kind == RiftKind::Standard);
+	for (Rift& r : a.rifts) r.kind = RiftKind::Standard;
 	CHECK(text(back) == text(a));
 }
 
@@ -324,4 +328,14 @@ TEST_CASE("the lab's project, its progress and boosts, and the scrubbing tier ar
 	CHECK(back.labProject == 6);
 	CHECK(back.labDone == doctest::Approx(1.3f));
 	CHECK(back.labBoosts == 3);
+}
+
+TEST_CASE("how long the swarms have held a subnet and how deep they dug in are saved")
+{
+	World w = generate(1);
+	w.subnets[2].heldFor = 13;
+	w.subnets[2].dug = 2;
+	const World back = reload(w);
+	CHECK(back.subnets[2].heldFor == 13);
+	CHECK(back.subnets[2].dug == 2);
 }
