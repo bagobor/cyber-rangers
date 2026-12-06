@@ -821,22 +821,28 @@ Play feedback: each chassis should look like itself.
 
 ## After milestone 8: damage effects
 
-Play feedback: each kind of damage should look different where it lands.
+Play feedback: each kind of damage should look different where it lands, in the network's
+own terms, and stay quiet enough that a full round still reads.
 
 - `battleRound()` records more on each `Impact`: `broke` (the hit took the last of the
   firewall), `stripped` (firewall a hex spike ate behind the hit) and `wore` (the hit wore a
   weapon or module).
-- A hull hit plays its weapon's effect, 1.3 times the size of the rest: an icebreaker cuts
-  cyan slashes and code shards (`breach_hit`), a frag packet burns and smokes (`hull_hit`), a
-  logic bomb crackles violet arcs (`logic_hit`), a purge spike scatters red glitch shards
-  (`corrupt_hit`), a purge lance bores a white-hot core with an orange heat ring and molten
-  drops (`lance_hit`), a hex spike closes a green hexagon of glyphs on the hit (`hex_hit`).
-- The firewall flares when it soaks a hit (`shield_flare`), shatters into shards when it gives
-  way (`firewall_break`), and crawls green where hex code eats it (`firewall_strip`). A worn
-  weapon or module crackles with white sparks (`system_short`). Splash hits play at three
-  quarters size.
-- `tools/effects/battle_effects.py` builds all of them. `hit NAME X Y` (debug) plays one in the
-  arena; run with `--frames N` so waits count fixed 60 Hz frames.
+- A hit costs a rig data: a faint blink, a few pixels and 0/1 glyphs that drift off and fade,
+  and scanline dashes that glitch for a frame or two. No fire, smoke or debris. The weapon
+  sets the colour and one trait: an icebreaker leaks cyan pixels (`breach_hit`), a frag
+  packet throws amber ones wider (`hull_hit`), a logic bomb blinks violet glyphs out twice
+  (`logic_hit`), a purge spike's red pixels jitter (`corrupt_hit`), a purge lance burns a
+  longer run of orange scanlines (`lance_hit`), a hex spike closes green hex cells on the hit
+  (`hex_hit`).
+- The firewall is a honeycomb of hex cells: a few light up when it soaks a hit
+  (`shield_flare`), they break loose and scatter when it gives way (`firewall_break`), and
+  they turn green and sink inward where hex code eats them (`firewall_strip`). A worn weapon
+  or module flickers white for a moment (`system_short`). Splash hits play at three quarters
+  size.
+- The textures (`data/effects/textures/fx_bits.png`, `fx_scan.png`, `fx_hex.png`) come from
+  `tools/effects/make_textures.py`; the effects from `tools/effects/battle_effects.py`.
+  `hit NAME X Y` (debug) plays one in the arena; run with `--frames N` so waits count fixed
+  60 Hz frames.
 - Step while paused now plays the round out; before, the clock stayed held, the round froze
   half-drawn and further steps were refused.
 

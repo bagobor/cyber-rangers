@@ -120,5 +120,8 @@
   projectiles. Effects look small in `fxtool sheet`; judge them in a battle picture. `hit NAME X Y` plays one
   in the arena; pass `--frames N` so `wait` counts fixed 60 Hz frames, or the shots land late.
   fxforge particles collide with the floor and fall by default: set `emitter.collide` false and
-  zero `emitter.gravity` for sparks that should hang in the air.
+  zero `emitter.gravity` for sparks that should hang in the air. Camera-facing sprites take a
+  random spin; use `emitter.orient` `vertical` for a texture that must stay level (scanlines).
+  Damage effects speak the network's language (pixels, glyphs, scanlines, hex cells), never
+  fire or smoke, and stay small.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

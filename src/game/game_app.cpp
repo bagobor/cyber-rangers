@@ -224,6 +224,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	layout();
 
 	m_meshes.load(m_assets, std::string(CR_DATA_DIR) + "/models");
+	m_assets.addSearchPath(std::string(CR_DATA_DIR) + "/effects");	// particle textures: textures/fx_*.png
 	if (!m_effects.load(std::string(CR_DATA_DIR) + "/effects", m_assets, error)) return false;
 
 	// the campaign
@@ -579,7 +580,7 @@ void GameApp::executeRound()
 			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f), size * (0.75f + 0.5f * std::min(1.f, float(imp.soaked) / 20.f)));
 		if (imp.stripped > 0) m_effects.spawn("firewall_strip", at, land + 0.05f, glm::vec4(1.f), size);
 		if (imp.broke) m_effects.spawn("firewall_break", at, land + 0.03f, glm::vec4(1.f), size);
-		if (imp.hull > 0) m_effects.spawn(hullHitEffect(s.weapon), at, land, glm::vec4(1.f), size * 1.3f);
+		if (imp.hull > 0) m_effects.spawn(hullHitEffect(s.weapon), at, land, glm::vec4(1.f), size);
 		if (imp.wore) m_effects.spawn("system_short", at, land + 0.12f, glm::vec4(1.f), size);
 		if (imp.snapback) m_effects.spawn("snapback", at, land + 0.15f, glm::vec4(1.f), size);
 		if (imp.killed) m_effects.spawn(c.kind == AgentKind::Purger ? "purge_burst" : "rig_crash", at, land + 0.05f, glm::vec4(1.f), size);

@@ -4,11 +4,11 @@
     0.07500000298023224,
     0.09000000357627869
   ],
-  "duration": 0.800000011920929,
+  "duration": 0.6000000238418579,
   "format": "fxforge.effect",
   "loop": false,
   "name": "Firewall strip",
-  "nextId": 3,
+  "nextId": 2,
   "tracks": [
     {
       "blend": "additive",
@@ -20,49 +20,39 @@
             1.0,
             1.0
           ],
-          "burstCount": 60,
+          "burstCount": 8,
           "burstInterval": 0.0,
           "burstTime": 0.0,
-          "collide": true,
+          "collide": false,
           "collisionRadius": 0.029999999329447746,
           "colorOverLife": {
             "keys": [
               [
                 0.0,
                 [
-                  0.699999988079071,
-                  1.899999976158142,
-                  0.5,
-                  1.0
-                ],
-                "linear"
-              ],
-              [
-                0.5,
-                [
-                  0.30000001192092896,
-                  1.5,
+                  0.550000011920929,
                   1.0,
-                  0.8999999761581421
+                  0.30000001192092896,
+                  0.75
                 ],
                 "linear"
               ],
               [
                 1.0,
                 [
-                  0.10000000149011612,
-                  0.6000000238418579,
-                  0.6000000238418579,
+                  0.4000000059604645,
+                  0.8500000238418579,
+                  1.0,
                   0.0
                 ],
                 "linear"
               ]
             ],
             "value": [
-              0.699999988079071,
-              1.899999976158142,
-              0.5,
-              1.0
+              0.550000011920929,
+              1.0,
+              0.30000001192092896,
+              0.75
             ]
           },
           "coneAngle": 25.0,
@@ -76,17 +66,17 @@
           "forceScale": 1.0,
           "gravity": [
             0.0,
-            -2.0,
+            0.0,
             0.0
           ],
           "inheritVelocity": 0.0,
           "length": 1.0,
-          "lifeMax": 0.699999988079071,
-          "lifeMin": 0.4000000059604645,
+          "lifeMax": 0.44999998807907104,
+          "lifeMin": 0.30000001192092896,
           "maxParticles": 4000,
           "mesh": "",
           "orient": "camera",
-          "radius": 0.6200000047683716,
+          "radius": 0.5,
           "rate": 0.0,
           "rateScale": 1.0,
           "seed": 1,
@@ -97,166 +87,27 @@
             "keys": [
               [
                 0.0,
-                0.1599999964237213,
+                0.15000000596046448,
                 "linear"
               ],
               [
                 1.0,
-                0.03999999910593033,
+                0.10499999672174454,
                 "linear"
               ]
             ],
-            "value": 0.1599999964237213
+            "value": 0.15000000596046448
           },
-          "sizeRandom": 0.20000000298023224,
+          "sizeRandom": 0.15000000596046448,
           "softEdge": 0.10000000149011612,
-          "speedMax": 0.3499999940395355,
+          "speedMax": 0.30000001192092896,
           "speedMin": 0.15000000596046448,
           "speedOverLife": 1.0,
-          "spinMax": 90.0,
-          "spinMin": -90.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
           "spinOverLife": 1.0,
           "stretch": 0.0,
-          "texture": "glow",
-          "tilesX": 1,
-          "tilesY": 1,
-          "tubeRadius": 0.07999999821186066,
-          "turbulence": 1.5,
-          "worldSpace": true
-        }
-      },
-      "enabled": true,
-      "end": 0.800000011920929,
-      "fadeIn": 0.0,
-      "fadeOut": 0.0,
-      "id": 1,
-      "name": "crawl",
-      "solo": false,
-      "start": 0.0,
-      "tint": [
-        1.0,
-        1.0,
-        1.0,
-        1.0
-      ],
-      "transform": {
-        "position": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "rotation": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "type": "particles",
-      "weight": 1.0
-    },
-    {
-      "blend": "additive",
-      "data": {
-        "emitter": {
-          "arc": 360.0,
-          "boxSize": [
-            1.0,
-            1.0,
-            1.0
-          ],
-          "burstCount": 1,
-          "burstInterval": 0.0,
-          "burstTime": 0.0,
-          "collide": true,
-          "collisionRadius": 0.029999999329447746,
-          "colorOverLife": {
-            "keys": [
-              [
-                0.0,
-                [
-                  0.5,
-                  1.600000023841858,
-                  0.4000000059604645,
-                  0.8999999761581421
-                ],
-                "linear"
-              ],
-              [
-                1.0,
-                [
-                  0.10000000149011612,
-                  0.6000000238418579,
-                  0.20000000298023224,
-                  0.0
-                ],
-                "linear"
-              ]
-            ],
-            "value": [
-              0.5,
-              1.600000023841858,
-              0.4000000059604645,
-              0.8999999761581421
-            ]
-          },
-          "coneAngle": 25.0,
-          "direction": "shape",
-          "drag": 0.0,
-          "emissive": 0.0,
-          "emitFromSurface": false,
-          "erosionOverLife": 0.0,
-          "flipFps": 12.0,
-          "flipMode": "life",
-          "forceScale": 1.0,
-          "gravity": [
-            0.0,
-            -2.0,
-            0.0
-          ],
-          "inheritVelocity": 0.0,
-          "length": 1.0,
-          "lifeMax": 0.4000000059604645,
-          "lifeMin": 0.4000000059604645,
-          "maxParticles": 4000,
-          "mesh": "",
-          "orient": "camera",
-          "radius": 0.20000000298023224,
-          "rate": 0.0,
-          "rateScale": 1.0,
-          "seed": 1,
-          "shading": "unlit",
-          "shape": "point",
-          "shapeMesh": "",
-          "sizeOverLife": {
-            "keys": [
-              [
-                0.0,
-                1.2999999523162842,
-                "linear"
-              ],
-              [
-                1.0,
-                1.100000023841858,
-                "linear"
-              ]
-            ],
-            "value": 1.2999999523162842
-          },
-          "sizeRandom": 0.0,
-          "softEdge": 0.10000000149011612,
-          "speedMax": 0.0,
-          "speedMin": 0.0,
-          "speedOverLife": 1.0,
-          "spinMax": 90.0,
-          "spinMin": -90.0,
-          "spinOverLife": 1.0,
-          "stretch": 0.0,
-          "texture": "ring",
+          "texture": "textures/fx_hex.png",
           "tilesX": 1,
           "tilesY": 1,
           "tubeRadius": 0.07999999821186066,
@@ -265,11 +116,11 @@
         }
       },
       "enabled": true,
-      "end": 0.800000011920929,
+      "end": 0.6000000238418579,
       "fadeIn": 0.0,
       "fadeOut": 0.0,
-      "id": 2,
-      "name": "shell",
+      "id": 1,
+      "name": "cells",
       "solo": false,
       "start": 0.0,
       "tint": [

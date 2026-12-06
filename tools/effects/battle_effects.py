@@ -50,41 +50,6 @@ effect('muzzle_flash', 'Muzzle flash', 0.3, [
                 'emitter.colorOverLife': curve((0, W(1.4, 1.4, 1.4, 1)), (1, W(1, 1, 1, 0)))}),
 ])
 
-# the firewall takes the hit: a shell of light around the unit
-effect('shield_flare', 'Firewall flare', 0.6, [
-    ('shell', {'emitter.burstCount': 80, 'emitter.shape': 'sphere', 'emitter.radius': 0.6, 'emitter.emitFromSurface': True,
-               'emitter.direction': 'outward', 'emitter.lifeMin': 0.25, 'emitter.lifeMax': 0.45, 'emitter.speedMin': 0.1,
-               'emitter.speedMax': 0.35, 'emitter.texture': 'glow', 'emitter.sizeOverLife': curve((0, 0.16), (1, 0.04)),
-               'emitter.colorOverLife': curve((0, W(0.5, 1.3, 1.5, 0.9)), (1, W(0.1, 0.5, 1, 0)))}),
-    ('ring', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.35, 'emitter.lifeMax': 0.35, 'emitter.texture': 'ring',
-              'emitter.sizeOverLife': curve((0, 0.8), (1, 1.6)), 'emitter.sizeRandom': 0.0,
-              'emitter.colorOverLife': curve((0, W(0.6, 1.4, 1.6, 1)), (1, W(0.1, 0.6, 1, 0)))}),
-    ('spot', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.2, 'emitter.lifeMax': 0.2, 'emitter.texture': 'glow',
-              'emitter.sizeOverLife': curve((0, 0.6), (1, 0.3)), 'emitter.sizeRandom': 0.0,
-              'emitter.colorOverLife': curve((0, W(0.7, 1.5, 1.7, 1)), (1, W(0.2, 0.7, 1, 0)))}),
-])
-
-# the hull takes it: a hot flash, sparks that fall, debris and a puff of smoke
-effect('hull_hit', 'Hull hit', 1.0, [
-    ('flash', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.15, 'emitter.lifeMax': 0.15, 'emitter.texture': 'glow',
-               'emitter.sizeOverLife': curve((0, 0.5), (1, 0.8)), 'emitter.sizeRandom': 0.0,
-               'emitter.colorOverLife': curve((0, W(1.8, 1.4, 0.9, 1)), (1, W(1, 0.4, 0.1, 0)))}),
-    ('sparks', {'emitter.burstCount': 32, 'emitter.shape': 'sphere', 'emitter.radius': 0.05, 'emitter.lifeMin': 0.2,
-                'emitter.lifeMax': 0.55, 'emitter.speedMin': 1.5, 'emitter.speedMax': 4.0, 'emitter.gravity': [0, -4, 0],
-                'emitter.drag': 1.0, 'emitter.texture': 'spark', 'emitter.orient': 'velocity', 'emitter.stretch': 0.05,
-                'emitter.sizeOverLife': curve((0, 0.07), (1, 0.0)),
-                'emitter.colorOverLife': curve((0, W(1.6, 1.4, 1, 1)), (0.5, W(1.4, 0.6, 0.15, 1)), (1, W(0.6, 0.1, 0, 0)))}),
-    ('debris', {'track.blend': 'alpha', 'emitter.burstCount': 8, 'emitter.shape': 'sphere', 'emitter.radius': 0.05,
-                'emitter.lifeMin': 0.5, 'emitter.lifeMax': 0.9, 'emitter.speedMin': 0.8, 'emitter.speedMax': 2.0,
-                'emitter.gravity': [0, -3, 0], 'emitter.spinMin': -400.0, 'emitter.spinMax': 400.0, 'emitter.texture': 'shard',
-                'emitter.sizeOverLife': curve((0, 0.09), (1, 0.05)),
-                'emitter.colorOverLife': curve((0, W(0.45, 0.42, 0.4, 1)), (1, W(0.2, 0.18, 0.16, 0)))}),
-    ('smoke', {'track.blend': 'alpha', 'emitter.burstCount': 5, 'emitter.shape': 'sphere', 'emitter.radius': 0.08,
-               'emitter.lifeMin': 0.6, 'emitter.lifeMax': 0.95, 'emitter.speedMin': 0.1, 'emitter.speedMax': 0.35,
-               'emitter.gravity': [0, 0.4, 0], 'emitter.texture': 'billow', 'emitter.sizeOverLife': curve((0, 0.2), (1, 0.55)),
-               'emitter.colorOverLife': curve((0, W(0.25, 0.22, 0.2, 0.55)), (1, W(0.1, 0.1, 0.1, 0)))}),
-])
-
 # a fragmentation packet bursts: a flat ring of fire and shrapnel
 effect('frag_burst', 'Frag burst', 0.8, [
     ('flash', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.18, 'emitter.lifeMax': 0.18, 'emitter.texture': 'glow',
@@ -120,23 +85,6 @@ effect('logic_blast', 'Logic blast', 1.2, [
                'emitter.colorOverLife': curve((0, W(1.0, 0.6, 1.4, 1)), (1, W(0.3, 0.1, 0.8, 0)))}),
 ])
 
-# a Purger spike lands: red glitch shards that tumble and flicker
-effect('corrupt_hit', 'Corruption hit', 0.8, [
-    ('flash', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.12, 'emitter.lifeMax': 0.12, 'emitter.texture': 'glow',
-               'emitter.sizeOverLife': curve((0, 0.55), (1, 0.7)), 'emitter.sizeRandom': 0.0,
-               'emitter.colorOverLife': curve((0, W(1.8, 0.6, 0.6, 1)), (1, W(1, 0, 0.2, 0)))}),
-    ('shards', {'emitter.burstCount': 18, 'emitter.shape': 'sphere', 'emitter.radius': 0.1, 'emitter.lifeMin': 0.3,
-                'emitter.lifeMax': 0.65, 'emitter.speedMin': 0.5, 'emitter.speedMax': 1.8, 'emitter.turbulence': 3.0,
-                'emitter.spinMin': -600.0, 'emitter.spinMax': 600.0, 'emitter.texture': 'shard',
-                'emitter.sizeOverLife': curve((0, 0.11), (1, 0.03)),
-                'emitter.colorOverLife': curve((0, W(1.6, 0.4, 0.45, 1)), (1, W(0.6, 0, 0.2, 0)))}),
-    ('sparks', {'emitter.burstCount': 20, 'emitter.shape': 'sphere', 'emitter.radius': 0.05, 'emitter.lifeMin': 0.15,
-                'emitter.lifeMax': 0.35, 'emitter.speedMin': 1.0, 'emitter.speedMax': 3.0, 'emitter.drag': 1.0,
-                'emitter.texture': 'spark', 'emitter.orient': 'velocity', 'emitter.stretch': 0.05,
-                'emitter.sizeOverLife': curve((0, 0.06), (1, 0.0)),
-                'emitter.colorOverLife': curve((0, W(1.6, 0.5, 0.5, 1)), (1, W(0.8, 0, 0.1, 0)))}),
-])
-
 # the Firewall Snapback relic refills a firewall: light rises and closes in
 effect('snapback', 'Firewall snapback', 0.9, [
     ('rise', {'emitter.burstCount': 60, 'emitter.shape': 'ring', 'emitter.radius': 0.6, 'emitter.direction': 'up',
@@ -148,123 +96,90 @@ effect('snapback', 'Firewall snapback', 0.9, [
                'emitter.colorOverLife': curve((0, W(0.4, 1, 1, 0)), (0.3, W(0.6, 1.4, 1.6, 1)), (1, W(0.2, 0.8, 1, 0)))}),
 ])
 
-# --- what each kind of damage looks like where it lands ---------------------
-# Each hull hit has a bright core in its weapon's colour and one shape of its
-# own, so a glance tells what hit: cyan slashes, violet arcs, an orange heat
-# ring, a green hexagon. The game plays these a little larger than the rest.
+# --- damage where it lands ---------------------------------------------------
+# A hit costs a rig data, not metal: a faint blink, a few pixels and 0/1 glyphs
+# that drift off and fade, scanline dashes that glitch for a frame or two. Each
+# weapon keeps its colour and one trait of its own; the firewall is a honeycomb
+# of hex cells. Kept small and short so a full round stays readable. The
+# textures come from tools/effects/make_textures.py.
 
-# an icebreaker cuts the hull: a cyan core, slashes and code shards, leaking bits
-effect('breach_hit', 'Breach hit', 0.8, [
-    ('flash', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.22, 'emitter.lifeMax': 0.22, 'emitter.texture': 'glow',
-               'emitter.sizeOverLife': curve((0, 0.9), (1, 0.6)), 'emitter.sizeRandom': 0.0,
-               'emitter.colorOverLife': curve((0, W(1.5, 1.9, 2.0, 1)), (1, W(0.2, 0.8, 1, 0)))}),
-    ('slashes', {'emitter.burstCount': 6, 'emitter.shape': 'sphere', 'emitter.radius': 0.04, 'emitter.lifeMin': 0.12,
-                 'emitter.lifeMax': 0.2, 'emitter.speedMin': 5.0, 'emitter.speedMax': 7.0, 'emitter.drag': 4.0,
-                 'emitter.texture': 'spark', 'emitter.orient': 'velocity', 'emitter.stretch': 0.12, 'emitter.sizeRandom': 0.0,
-                 'emitter.sizeOverLife': curve((0, 0.1), (1, 0.04)),
-                 'emitter.colorOverLife': curve((0, W(1.6, 2.0, 2.0, 1)), (1, W(0.2, 0.9, 1, 0)))}),
-    ('shards', {'emitter.burstCount': 16, 'emitter.shape': 'sphere', 'emitter.radius': 0.08, 'emitter.lifeMin': 0.35,
-                'emitter.lifeMax': 0.65, 'emitter.speedMin': 1.2, 'emitter.speedMax': 2.8, 'emitter.drag': 2.0,
-                'emitter.spinMin': -500.0, 'emitter.spinMax': 500.0, 'emitter.texture': 'shard',
-                'emitter.sizeOverLife': curve((0, 0.15), (1, 0.05)),
-                'emitter.colorOverLife': curve((0, W(1.2, 1.8, 1.9, 1)), (1, W(0.1, 0.6, 1, 0)))}),
-    ('bits', {'emitter.burstCount': 18, 'emitter.shape': 'sphere', 'emitter.radius': 0.2, 'emitter.lifeMin': 0.45,
-              'emitter.lifeMax': 0.8, 'emitter.speedMin': 0.2, 'emitter.speedMax': 0.6, 'emitter.gravity': [0, 0.8, 0],
-              'emitter.texture': 'dot', 'emitter.sizeOverLife': curve((0, 0.08), (1, 0.03)),
-              'emitter.colorOverLife': curve((0, W(0.6, 1.6, 1.8, 1)), (0.5, W(0.2, 1.2, 1.4, 1)), (1, W(0, 0.5, 1, 0)))}),
-])
+BITS, SCAN, HEX = 'textures/fx_bits.png', 'textures/fx_scan.png', 'textures/fx_hex.png'
+DIGITAL = {'emitter.collide': False, 'emitter.gravity': [0, 0, 0], 'emitter.spinMin': 0.0, 'emitter.spinMax': 0.0}
 
-# a logic-bomb fragment shorts the hull: violet arcs that crackle three times
-effect('logic_hit', 'Logic hit', 0.9, [
-    ('core', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.35, 'emitter.lifeMax': 0.35, 'emitter.texture': 'glow',
-              'emitter.sizeOverLife': curve((0, 1.0), (1, 0.5)), 'emitter.sizeRandom': 0.0,
-              'emitter.colorOverLife': curve((0, W(1.6, 1.1, 2.0, 1)), (1, W(0.4, 0.1, 0.9, 0)))}),
-    ('arcs', {'emitter.burstCount': 14, 'emitter.burstInterval': 0.14, 'emitter.shape': 'sphere', 'emitter.radius': 0.35,
-              'emitter.emitFromSurface': True, 'emitter.lifeMin': 0.07, 'emitter.lifeMax': 0.15, 'emitter.speedMin': 2.5,
-              'emitter.speedMax': 4.5, 'emitter.turbulence': 8.0, 'emitter.texture': 'spark', 'emitter.orient': 'velocity',
-              'emitter.stretch': 0.1, 'track.end': 0.45, 'emitter.sizeOverLife': curve((0, 0.1), (1, 0.05)),
-              'emitter.colorOverLife': curve((0, W(1.8, 1.5, 2.0, 1)), (1, W(0.6, 0.2, 1, 0)))}),
-    ('glitch', {'emitter.burstCount': 12, 'emitter.shape': 'sphere', 'emitter.radius': 0.25, 'emitter.lifeMin': 0.4,
-                'emitter.lifeMax': 0.75, 'emitter.speedMin': 0.3, 'emitter.speedMax': 0.8, 'emitter.turbulence': 2.5,
-                'emitter.texture': 'shard', 'emitter.orient': 'horizontal', 'emitter.spinMin': -200.0, 'emitter.spinMax': 200.0,
-                'emitter.sizeOverLife': curve((0, 0.14), (1, 0.04)),
-                'emitter.colorOverLife': curve((0, W(1.3, 0.8, 1.8, 1)), (1, W(0.4, 0.1, 0.8, 0)))}),
-])
+def fade(rgb, a0=0.9, mid=None):
+    r, g, b = rgb
+    keys = [(0, W(r, g, b, a0))]
+    if mid: keys.append((mid, W(r, g, b, a0 * 0.8)))
+    keys.append((1, W(r * 0.5, g * 0.5, b * 0.5, 0)))
+    return curve(*keys)
 
-# a purge lance bores through: a white-hot core, molten drops and a heat ring
-effect('lance_hit', 'Lance hit', 1.0, [
-    ('core', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.3, 'emitter.lifeMax': 0.3, 'emitter.texture': 'glow',
-              'emitter.sizeOverLife': curve((0, 1.0), (1, 0.5)), 'emitter.sizeRandom': 0.0,
-              'emitter.colorOverLife': curve((0, W(2.0, 1.6, 1.1, 1)), (1, W(1, 0.3, 0.05, 0)))}),
-    ('heat', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.45, 'emitter.lifeMax': 0.45, 'emitter.texture': 'ring',
-              'emitter.orient': 'horizontal', 'emitter.sizeOverLife': curve((0, 0.4), (1, 1.6)), 'emitter.sizeRandom': 0.0,
-              'emitter.colorOverLife': curve((0, W(1.8, 0.9, 0.3, 1)), (1, W(0.8, 0.2, 0, 0)))}),
-    ('drops', {'emitter.burstCount': 24, 'emitter.shape': 'sphere', 'emitter.radius': 0.06, 'emitter.lifeMin': 0.4,
-               'emitter.lifeMax': 0.85, 'emitter.speedMin': 0.8, 'emitter.speedMax': 2.6, 'emitter.gravity': [0, -6, 0],
-               'emitter.drag': 0.6, 'emitter.texture': 'spark', 'emitter.orient': 'velocity', 'emitter.stretch': 0.04,
-               'emitter.sizeOverLife': curve((0, 0.09), (1, 0.04)),
-               'emitter.colorOverLife': curve((0, W(1.9, 1.3, 0.6, 1)), (0.6, W(1.4, 0.45, 0.08, 1)), (1, W(0.5, 0.08, 0, 0)))}),
-    ('smoke', {'track.blend': 'alpha', 'emitter.burstCount': 4, 'emitter.shape': 'sphere', 'emitter.radius': 0.08,
-               'emitter.lifeMin': 0.6, 'emitter.lifeMax': 0.95, 'emitter.speedMin': 0.1, 'emitter.speedMax': 0.3,
-               'emitter.gravity': [0, 0.5, 0], 'emitter.texture': 'billow', 'emitter.sizeOverLife': curve((0, 0.2), (1, 0.55)),
-               'emitter.colorOverLife': curve((0, W(0.3, 0.2, 0.15, 0.5)), (1, W(0.1, 0.08, 0.08, 0)))}),
-])
+def blink(rgb, size=0.3, life=0.1, a=0.6):
+    return ('blink', {'emitter.burstCount': 1, 'emitter.lifeMin': life, 'emitter.lifeMax': life, 'emitter.texture': 'glow',
+                      'emitter.sizeOverLife': curve((0, size), (1, size * 0.6)), 'emitter.sizeRandom': 0.0,
+                      'emitter.colorOverLife': fade(rgb, a), **DIGITAL})
 
-# a hex spike lands: a green hexagon of glyphs closes on the hit, code eats inward
-effect('hex_hit', 'Hex hit', 0.9, [
-    ('flash', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.25, 'emitter.lifeMax': 0.25, 'emitter.texture': 'glow',
-               'emitter.sizeOverLife': curve((0, 0.9), (1, 0.5)), 'emitter.sizeRandom': 0.0,
-               'emitter.colorOverLife': curve((0, W(1.3, 2.0, 0.8, 1)), (1, W(0.2, 1, 0.1, 0)))}),
-    ('hexagon', {'emitter.burstCount': 6, 'emitter.shape': 'ring', 'emitter.radius': 0.7, 'emitter.direction': 'inward',
-                 'emitter.lifeMin': 0.55, 'emitter.lifeMax': 0.55, 'emitter.speedMin': 1.0, 'emitter.speedMax': 1.0,
-                 'emitter.texture': 'star', 'emitter.sizeRandom': 0.0, 'emitter.sizeOverLife': curve((0, 0.3), (1, 0.1)),
-                 'emitter.colorOverLife': curve((0, W(1.0, 2.0, 0.6, 1)), (1, W(0.2, 1, 0.1, 0)))}),
-    ('ring', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.5, 'emitter.lifeMax': 0.5, 'emitter.texture': 'ring',
-              'emitter.orient': 'horizontal', 'emitter.sizeOverLife': curve((0, 1.5), (1, 0.4)), 'emitter.sizeRandom': 0.0,
-              'emitter.colorOverLife': curve((0, W(0.6, 1.6, 0.4, 1)), (1, W(0.1, 0.8, 0.1, 0)))}),
-    ('rot', {'emitter.burstCount': 26, 'emitter.shape': 'sphere', 'emitter.radius': 0.5, 'emitter.emitFromSurface': True,
-             'emitter.direction': 'inward', 'emitter.lifeMin': 0.35, 'emitter.lifeMax': 0.6, 'emitter.speedMin': 0.5,
-             'emitter.speedMax': 1.0, 'emitter.turbulence': 3.0, 'emitter.texture': 'shard', 'emitter.spinMin': -500.0,
-             'emitter.spinMax': 500.0, 'emitter.sizeOverLife': curve((0, 0.12), (1, 0.03)),
-             'emitter.colorOverLife': curve((0, W(0.8, 1.8, 0.5, 1)), (1, W(0.1, 0.6, 0.1, 0)))}),
-])
+def bits(rgb, count=7, speed=(0.3, 0.9), life=(0.3, 0.55), size=0.07, radius=0.12, name='bits', **more):
+    p = {'emitter.burstCount': count, 'emitter.shape': 'sphere', 'emitter.radius': radius, 'emitter.lifeMin': life[0],
+         'emitter.lifeMax': life[1], 'emitter.speedMin': speed[0], 'emitter.speedMax': speed[1], 'emitter.drag': 2.0,
+         'emitter.texture': BITS, 'emitter.tilesX': 2, 'emitter.tilesY': 2, 'emitter.flipMode': 'random',
+         'emitter.sizeRandom': 0.3, 'emitter.sizeOverLife': curve((0, size), (1, size * 0.6)),
+         'emitter.colorOverLife': fade(rgb, 0.9, 0.6), **DIGITAL}
+    p.update(more)
+    return (name, p)
 
-# the last of a firewall gives way: the shell shatters and its pieces scatter
-effect('firewall_break', 'Firewall break', 0.9, [
-    ('shatter', {'emitter.burstCount': 36, 'emitter.shape': 'sphere', 'emitter.radius': 0.6, 'emitter.emitFromSurface': True,
-                 'emitter.direction': 'outward', 'emitter.lifeMin': 0.45, 'emitter.lifeMax': 0.8, 'emitter.speedMin': 1.2,
-                 'emitter.speedMax': 2.6, 'emitter.drag': 1.5, 'emitter.gravity': [0, -2, 0], 'emitter.texture': 'shard',
-                 'emitter.spinMin': -700.0, 'emitter.spinMax': 700.0, 'emitter.sizeOverLife': curve((0, 0.14), (1, 0.05)),
-                 'emitter.colorOverLife': curve((0, W(0.8, 1.6, 1.9, 1)), (0.5, W(0.3, 1.0, 1.4, 0.8)), (1, W(0.1, 0.4, 1, 0)))}),
-    ('burst', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.35, 'emitter.lifeMax': 0.35, 'emitter.texture': 'ring',
-               'emitter.sizeOverLife': curve((0, 1.2), (1, 2.6)), 'emitter.sizeRandom': 0.0,
-               'emitter.colorOverLife': curve((0, W(1.0, 1.8, 2.0, 1)), (1, W(0.1, 0.5, 1, 0)))}),
-    ('pop', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.15, 'emitter.lifeMax': 0.15, 'emitter.texture': 'glow',
-             'emitter.sizeOverLife': curve((0, 1.3), (1, 1.6)), 'emitter.sizeRandom': 0.0,
-             'emitter.colorOverLife': curve((0, W(0.8, 1.5, 1.8, 0.8)), (1, W(0.1, 0.5, 1, 0)))}),
-])
+def scan(rgb, count=2, size=0.32, radius=0.15, every=0.08, until=0.24, a=0.75):
+    return ('scan', {'emitter.burstCount': count, 'emitter.burstInterval': every, 'track.end': until,
+                     'emitter.shape': 'sphere', 'emitter.radius': radius, 'emitter.lifeMin': 0.06, 'emitter.lifeMax': 0.1,
+                     'emitter.texture': SCAN, 'emitter.tilesX': 2, 'emitter.tilesY': 2, 'emitter.flipMode': 'random',
+                     'emitter.orient': 'vertical',	# upright sprites take no random spin: the dashes stay level
+                     'emitter.sizeRandom': 0.25, 'emitter.sizeOverLife': curve((0, size), (1, size)),
+                     'emitter.colorOverLife': fade(rgb, a), **DIGITAL})
 
-# hex code eats a firewall from outside in: green motes crawl over the shell
-effect('firewall_strip', 'Firewall strip', 0.8, [
-    ('crawl', {'emitter.burstCount': 60, 'emitter.shape': 'sphere', 'emitter.radius': 0.62, 'emitter.emitFromSurface': True,
-               'emitter.direction': 'inward', 'emitter.lifeMin': 0.4, 'emitter.lifeMax': 0.7, 'emitter.speedMin': 0.15,
-               'emitter.speedMax': 0.35, 'emitter.turbulence': 1.5, 'emitter.texture': 'glow',
-               'emitter.sizeOverLife': curve((0, 0.16), (1, 0.04)),
-               'emitter.colorOverLife': curve((0, W(0.7, 1.9, 0.5, 1)), (0.5, W(0.3, 1.5, 1.0, 0.9)), (1, W(0.1, 0.6, 0.6, 0)))}),
-    ('shell', {'emitter.burstCount': 1, 'emitter.lifeMin': 0.4, 'emitter.lifeMax': 0.4, 'emitter.texture': 'ring',
-               'emitter.sizeOverLife': curve((0, 1.3), (1, 1.1)), 'emitter.sizeRandom': 0.0,
-               'emitter.colorOverLife': curve((0, W(0.5, 1.6, 0.4, 0.9)), (1, W(0.1, 0.6, 0.2, 0)))}),
-])
+def cells(rgb, count, direction='outward', speed=(0.05, 0.1), life=(0.25, 0.4), size=0.16, a=0.7, to=None, **more):
+    color = fade(rgb, a) if to is None else curve((0, W(*rgb, a)), (1, W(*to, 0)))
+    p = {'emitter.burstCount': count, 'emitter.shape': 'sphere', 'emitter.radius': 0.5, 'emitter.emitFromSurface': True,
+         'emitter.direction': direction, 'emitter.lifeMin': life[0], 'emitter.lifeMax': life[1],
+         'emitter.speedMin': speed[0], 'emitter.speedMax': speed[1], 'emitter.texture': HEX, 'emitter.sizeRandom': 0.15,
+         'emitter.sizeOverLife': curve((0, size), (1, size * 0.7)), 'emitter.colorOverLife': color, **DIGITAL}
+    p.update(more)
+    return ('cells', p)
 
-# a hit shorts a weapon or module: white-blue sparks crackle off the rig
-effect('system_short', 'System short', 0.7, [
-    ('crackle', {'emitter.collide': False, 'emitter.gravity': [0, 0, 0], 'emitter.burstCount': 12, 'emitter.burstInterval': 0.12, 'emitter.shape': 'sphere', 'emitter.radius': 0.3,
-                 'emitter.lifeMin': 0.1, 'emitter.lifeMax': 0.2, 'emitter.speedMin': 1.5, 'emitter.speedMax': 3.0,
-                 'emitter.turbulence': 6.0, 'emitter.texture': 'spark', 'emitter.orient': 'velocity', 'emitter.stretch': 0.15,
-                 'track.end': 0.5, 'emitter.sizeOverLife': curve((0, 0.3), (1, 0.12)),
-                 'emitter.colorOverLife': curve((0, W(2.0, 2.0, 2.0, 1)), (1, W(0.4, 0.7, 1.2, 0)))}),
-    ('pop', {'emitter.collide': False, 'emitter.gravity': [0, 0, 0], 'emitter.burstCount': 1, 'emitter.texture': 'star', 'emitter.burstInterval': 0.12, 'emitter.lifeMin': 0.1, 'emitter.lifeMax': 0.1,
-             'emitter.shape': 'sphere', 'emitter.radius': 0.25, 'track.end': 0.5,
-             'emitter.sizeOverLife': curve((0, 1.4), (1, 0.8)), 'emitter.sizeRandom': 0.0,
-             'emitter.colorOverLife': curve((0, W(1.8, 1.9, 2.0, 1)), (1, W(0.5, 0.7, 1.2, 0)))}),
-])
+CYAN, AMBER, VIOLET = (0.35, 0.95, 1.0), (1.0, 0.7, 0.25), (0.75, 0.45, 1.0)
+RED, ORANGE, GREEN = (1.0, 0.22, 0.3), (1.0, 0.5, 0.18), (0.55, 1.0, 0.3)
+SHELL, SHORT = (0.4, 0.85, 1.0), (0.8, 0.9, 1.0)
+
+# an icebreaker cuts the hull: cyan pixels leak out, a scanline glitches
+effect('breach_hit', 'Breach hit', 0.6, [blink(CYAN), bits(CYAN), scan(CYAN)])
+
+# a frag packet's shrapnel: amber pixels thrown wider and faster, no glitch
+effect('hull_hit', 'Hull hit', 0.6, [blink(AMBER, 0.35), bits(AMBER, 10, (0.8, 1.8), (0.25, 0.45))])
+
+# a logic-bomb fragment: violet glyphs blink out twice
+effect('logic_hit', 'Logic hit', 0.6, [blink(VIOLET), bits(VIOLET, 5, (0.2, 0.6), (0.18, 0.3), **{'emitter.burstInterval': 0.15, 'track.end': 0.3}),
+                                       scan(VIOLET, 1)])
+
+# a Purger spike: red pixels that jitter as the corruption takes, two glitches
+effect('corrupt_hit', 'Corruption hit', 0.6, [blink(RED), bits(RED, 8, (0.2, 0.7), **{'emitter.turbulence': 2.5}),
+                                              scan(RED, 2, until=0.32)])
+
+# a purge lance: a brighter blink and a long burn of scanlines across the hit
+effect('lance_hit', 'Lance hit', 0.6, [blink(ORANGE, 0.4, 0.14, 0.75), bits(ORANGE, 6),
+                                       scan(ORANGE, 3, size=0.5, radius=0.1, until=0.3, a=0.85)])
+
+# a hex spike: green hex cells close on the hit, green pixels with them
+effect('hex_hit', 'Hex hit', 0.6, [blink(GREEN), bits(GREEN, 5),
+                                   cells(GREEN, 3, 'inward', (0.4, 0.6), (0.3, 0.4), 0.2, 0.8, **{'emitter.radius': 0.25})])
+
+# the firewall soaks a hit: a few cells of its honeycomb light up
+effect('shield_flare', 'Firewall flare', 0.5, [cells(SHELL, 9)])
+
+# the last of a firewall gives way: its cells break loose and scatter
+effect('firewall_break', 'Firewall break', 0.7, [
+    cells(SHELL, 18, 'outward', (0.6, 1.2), (0.4, 0.6), 0.16, 0.85, **{'emitter.drag': 1.5}),
+    blink(SHELL, 0.9, 0.15, 0.3)])
+
+# hex code eats a firewall: cells turn green and sink inward
+effect('firewall_strip', 'Firewall strip', 0.6, [cells(GREEN, 8, 'inward', (0.15, 0.3), (0.3, 0.45), 0.15, 0.75, to=SHELL)])
+
+# a hit shorts a weapon or module: a white flicker, a dead pixel or two
+effect('system_short', 'System short', 0.5, [scan(SHORT, 1, 0.22, 0.12, 0.1, 0.3, 0.7), bits(SHORT, 3, (0.0, 0.2), (0.2, 0.3), 0.05)])
