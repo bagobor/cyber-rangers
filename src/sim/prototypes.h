@@ -31,13 +31,43 @@ struct BlueprintSpec {
 	int cores;			///< carrier cores it takes
 	int credits;
 	int needs;			///< a Blueprint researched first, or -1
+	int cycles;			///< how long the lab works on it
 };
 const BlueprintSpec& blueprintSpec(Blueprint b);
 bool knows(const Agent& a, Blueprint b);
 
-/// Whether the rig, docked at an R&D Sandbox, can research the blueprint now.
+/// Whether the rig, docked at an R&D Sandbox, can start researching the blueprint now.
 bool canResearch(const World& w, int agent, Blueprint b, std::string* why = nullptr);
+/// Pays for the blueprint and puts the lab on it; it is known blueprintSpec().cycles later.
 bool researchBlueprint(World& w, int agent, Blueprint b, std::string* why = nullptr);
+
+// Quarantine scrubbing: five tiers, researched in order. Where the player's rig
+// helps scrub a subnet, the whole subnet scrubs faster by scrubBonus().
+constexpr int kScrubTiers = 5;
+/// Faster scrubbing at a tier: 0 (none), 5%, 10%, 25%, 50%, 80%.
+float scrubBonus(int tier);
+/// What tier `tier` (1..kScrubTiers) costs, and how long the lab takes.
+int scrubPrice(int tier);
+int scrubCycles(int tier);
+bool canResearchScrub(const World& w, int agent, std::string* why = nullptr);
+/// Pays for the next scrubbing tier and puts the lab on it.
+bool researchScrub(World& w, int agent, std::string* why = nullptr);
+
+// The lab works on one project at a time, a cycle of work each turn. A boost
+// costs half the project's credit price and adds 10% to the pace; boosts stack.
+constexpr int kScrubProject = kBlueprints;	///< Agent::labProject for the next scrubbing tier
+constexpr float kBoostPace = 0.1f;
+constexpr float kBoostShare = 0.5f;			///< of the project's credit price
+std::string labProjectName(const Agent& a);
+int labCredits(const Agent& a);				///< what the current project cost in credits
+int labCycles(const Agent& a);				///< its length in cycles of work
+float labPace(const Agent& a);				///< cycles of work a turn: 1 + 10% a boost
+int labCyclesLeft(const Agent& a);			///< turns until it is done, at the current pace
+int boostPrice(const Agent& a);
+bool canBoostLab(const World& w, int agent, std::string* why = nullptr);
+bool boostLab(World& w, int agent, std::string* why = nullptr);
+/// A turn of lab work for every rig with a project; finished ones take effect.
+void advanceLab(World& w);
 
 /// What the prototype bay builds for this rig: one item per known blueprint
 /// (every module kind for the module blueprint), at Mk IV.

@@ -81,7 +81,10 @@ Saves stay in the browser.
   homing rockets you can shoot down. They pay half the shards
   and no relic, but the Carrier's bay holds carrier cores. An R&D Sandbox's prototype lab turns
   cores into blueprints for Mk IV attack suites, energy cores and modules and the six-mount
-  Leviathan chassis, which no hub sells; its prototype bay then builds them.
+  Leviathan chassis, which no hub sells; its prototype bay then builds them. Lab research takes
+  cycles, one project at a time; paying half a project's price adds 10% to the lab's pace, and
+  boosts stack. The lab also researches five tiers of quarantine scrubbing (5% to 80% faster
+  cleaning where your rig helps).
 - The end of the war: swarms you delete drop Purger code fragments, and R&D Sandboxes buy them,
   publish what they find and overclock your gear. The research compiles a handshake protocol
   for Warden Prime, the Purger hive kernel in the Deep Subnet. Delete it by force, or broadcast
@@ -306,6 +309,13 @@ each blueprint, 63 for all six) set up the prototype lab on an R&D Sandbox's tab
 ![A grade E Carrier charging a shockwave: its gaps marked, a shot rippling on its inner shield](docs/carrier.png)
 
 ![The prototype lab at Lumvex: three Mk IV suites researched, their prototypes in the bay](docs/prototype_lab.png)
+
+`lab scrub` or `lab N` (a blueprint, 0 to 5) starts a lab project at a docked R&D Sandbox,
+`boost N` buys N boosts, `turns N` runs the lab on, and `scrubtier N` sets the scrubbing tier:
+
+```bash
+./build/game/cyber_rangers --headless --input "credits 200000; cores 20; dock 19; scrubtier 2; lab 4; boost 3; turns 2; tab rnd; wait 3; shot lab.png"
+```
 
 `fragments N`, `research N` and `fit arbiter` are debug steps that fill the hold with code
 fragments, push the research along and fit a Mk III Arbiter; `battle -1` starts the fight in

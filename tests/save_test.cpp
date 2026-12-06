@@ -310,3 +310,18 @@ TEST_CASE("a plotted route is saved")
 	REQUIRE_FALSE(me.route.empty());
 	CHECK(reload(w).me().route == me.route);
 }
+
+TEST_CASE("the lab's project, its progress and boosts, and the scrubbing tier are saved")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	me.scrubTier = 2;
+	me.labProject = 6;	// kScrubProject
+	me.labDone = 1.3f;
+	me.labBoosts = 3;
+	const Agent back = reload(w).me();
+	CHECK(back.scrubTier == 2);
+	CHECK(back.labProject == 6);
+	CHECK(back.labDone == doctest::Approx(1.3f));
+	CHECK(back.labBoosts == 3);
+}

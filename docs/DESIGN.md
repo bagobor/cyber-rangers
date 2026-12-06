@@ -1146,7 +1146,9 @@ dodges almost every shockwave and shoots down almost every rocket, which a perso
 A shockwave without gaps, escaped only by distance, took grade D from 58 clears to 9.
 
 **The prototype lab** sits on every R&D Sandbox's tab (`src/sim/prototypes.cpp`). Each
-blueprint is researched once, with cores and credits, and lives in `Agent::blueprints`:
+blueprint is researched once, with cores and credits, and lives in `Agent::blueprints`. Since
+save version 17 the research takes several cycles (see "lab time, boosts and quarantine
+scrubbing" below):
 
 | Blueprint | Cores | Credits | Needs | Unlocks |
 |---|---|---|---|---|
@@ -1266,6 +1268,50 @@ standing still cut the bill after the scale.
 The YOUR RIG tab shows the multiplier beside the PATCH button ("repairs x10.4", orange above
 x1.05), and its tooltip gives the rig's worth. AI Rangers and wingmen patch hull at hubs on the
 same scale; a wingman still pays from the player's credits.
+
+## After milestone 8: lab time, boosts and quarantine scrubbing
+
+Research takes time. The R&D lab works on one project of the player's at a time
+(`Agent::labProject`, `labDone`, `labBoosts`; `src/sim/prototypes.cpp`). You pay when the
+project starts, at a docked R&D Sandbox; `advanceLab()` adds a cycle of work each turn, wherever
+the rig is, and the NetFeed reports when the project finishes. Blueprints take 4 to 8 cycles:
+
+| Blueprint | Cycles |
+|---|---|
+| Mk IV laser-icebreaker | 4 |
+| Mk IV fragmentation packet | 4 |
+| Mk IV logic-bomb | 5 |
+| Mk IV energy core | 5 |
+| Mk IV core modules | 6 |
+| Leviathan chassis | 8 |
+
+**Boosts.** At an R&D Sandbox you can pay half the running project's credit price
+(`kBoostShare`) to add 10% to the lab's pace (`kBoostPace`). Boosts stack and add up: five
+boosts run the lab at 1.5 cycles of work a turn, so a 6-cycle blueprint takes 4 turns. Carrier
+cores are not part of the boost price. The lab refuses a boost when the project finishes next
+turn anyway. Boosts end with their project.
+
+**Quarantine scrubbing.** Five tiers researched in order, for credits alone:
+
+| Tier | Faster scrubbing | Credits | Cycles |
+|---|---|---|---|
+| Scrubber I | 5% | 1,500 | 2 |
+| Scrubber II | 10% | 4,000 | 3 |
+| Scrubber III | 25% | 10,000 | 5 |
+| Scrubber IV | 50% | 25,000 | 8 |
+| Scrubber V | 80% | 60,000 | 12 |
+
+Each tier replaces the last (`scrubBonus()`). When the player's rig is among a subnet's
+defenders, `spreadAndHeal()` multiplies the whole subnet's scrubbing by 1 plus the bonus: the
+AI Rangers and Coalition daemons beside you clean faster too. That covers quarantined subnets and
+infected ones alike. Alone in a quarantine with no fleet the rig scrubs 5% a cycle: 20 cycles
+untrained, 16 at Scrubber III, 12 at Scrubber V.
+
+The R&D Sandbox tab shows the running project with its progress, cycles left, pace and the
+BOOST button, then the five scrubbing tiers, then the blueprints with their cycles.
+
+**Save version 17** writes the scrubbing tier and the lab's project, progress and boosts. Older
+saves load with an idle lab and no scrubbing.
 
 ## Later milestones
 

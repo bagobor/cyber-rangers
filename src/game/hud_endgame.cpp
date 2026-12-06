@@ -57,7 +57,9 @@ void Hud::rndTab(fx::Painter& p, const fx::Box& in, float y)
 		}
 	}
 
-	// overclocking
+	// the lab's project, quarantine scrubbing, blueprints, then overclocking
+	y = labProject(p, in, y) + 6.f;
+	y = scrubResearch(p, in, y) + 6.f;
 	y = prototypeLab(p, in, y) + 6.f;
 
 	y = section(p, in, y, "Overclocking") - 2.f;

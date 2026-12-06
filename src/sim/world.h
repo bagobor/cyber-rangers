@@ -307,6 +307,10 @@ struct Agent {
 	int fragments = 0;			///< Purger code fragments in the hold (no hold space)
 	int cores = 0;				///< carrier cores from Carrier rifts, for the prototype lab (prototypes.h; no hold space)
 	uint32_t blueprints = 0;	///< prototype blueprints researched, one bit each (prototypes.h)
+	int scrubTier = 0;			///< quarantine scrubbing researched, 0..kScrubTiers (prototypes.h)
+	int labProject = -1;		///< what the R&D lab works on for it: a Blueprint, kScrubProject, or -1
+	float labDone = 0.f;		///< cycles of work done on labProject
+	int labBoosts = 0;			///< boosts bought for labProject: each adds 10% to the pace
 	Strain strain = Strain::Swarm;	///< a Purger's kind (strain.h)
 	int fragmentsDelivered = 0;	///< to R&D Sandbox Servers
 	int projectsBuilt = 0;		///< hub projects it supplied a quarter of (tech.h)

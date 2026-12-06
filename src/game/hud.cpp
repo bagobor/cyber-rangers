@@ -1168,6 +1168,91 @@ void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
 	}
 }
 
+float Hud::labProject(fx::Painter& p, const fx::Box& in, float y)
+{
+	Agent& me = m_w.me();
+	std::string why;
+	char buf[160];
+	y = section(p, in, y, "Lab project", "one at a time, a cycle of work a turn") - 2.f;
+	if (me.labProject < 0) {
+		p.text(row(in, y, 18.f), "The lab is idle. Start a scrubbing tier or a blueprint below.", ui::dim, fx::Align::Left, true);
+		return y + 22.f;
+	}
+	const int total = labCycles(me);
+	const int left = labCyclesLeft(me);
+	drawIcon(p, Icon::Research, { in.x0 + 9.f, y + 10.f }, 16.f, ui::cyan);
+	p.text({ in.x0 + 24.f, y, in.x1 - 150.f, y + 20.f }, labProjectName(me), ui::text, fx::Align::Left, true);
+	std::snprintf(buf, sizeof buf, "%d cycle%s left", left, left == 1 ? "" : "s");
+	p.text({ in.x1 - 150.f, y, in.x1, y + 20.f }, buf, ui::cyan, fx::Align::Right, true);
+	y += 22.f;
+	bar(p, { in.x0, y + 2.f, in.x1, y + 8.f }, std::clamp(me.labDone / float(std::max(1, total)), 0.f, 1.f), ui::cyan);
+	y += 14.f;
+	// a boost: half the project's price for 10% more pace, as often as you pay
+	const int price = boostPrice(me);
+	const bool can = canBoostLab(m_w, m_w.player, &why);
+	std::snprintf(buf, sizeof buf, "pace x%.1f, %d boost%s", labPace(me), me.labBoosts, me.labBoosts == 1 ? "" : "s");
+	p.text({ in.x0, y, in.x1 - 230.f, y + 24.f }, buf, me.labBoosts > 0 ? ui::warn : ui::dim, fx::Align::Left, true);
+	const fx::Box bb{ in.x1 - 220.f, y, in.x1, y + 24.f };
+	if (button(p, bb, "BOOST +10%  (" + thousands(price) + " cr)", !busy && can)) {
+		if (boostLab(m_w, m_w.player, &why)) {
+			char pace[48];
+			std::snprintf(pace, sizeof pace, "Lab boosted: pace x%.1f", labPace(me));
+			toast(pace);
+		}
+		else toast(why, true);
+	}
+	tip(bb, "Pay half the project's price, " + thousands(price) + " cr, to add 10% to the lab's pace. Boosts stack. " +
+				(can ? std::string("The project has ") + std::to_string(total) + " cycles of work." : "Not now: " + why));
+	return y + 30.f;
+}
+
+float Hud::scrubResearch(fx::Painter& p, const fx::Box& in, float y)
+{
+	Agent& me = m_w.me();
+	std::string why;
+	char buf[160];
+	std::snprintf(buf, sizeof buf, "now %d%% faster", int(std::lround(scrubBonus(me.scrubTier) * 100.f)));
+	y = section(p, in, y, "Quarantine scrubbing", buf) - 2.f;
+	const bool can = canResearchScrub(m_w, m_w.player, &why);
+	for (int t = 1; t <= kScrubTiers; ++t) {
+		const fx::Box r{ in.x0, y, in.x1, y + 26.f };
+		const bool done = me.scrubTier >= t;
+		const bool next = me.scrubTier + 1 == t;
+		const bool inLab = next && me.labProject == kScrubProject;
+		const glm::vec4 col = done ? ui::good : next ? ui::text : ui::withAlpha(ui::dim, 0.7f);
+		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.3f));
+		drawIcon(p, Icon::Liberated, { r.x0 + 9.f, r.y0 + 13.f }, 16.f, done ? ui::good : ui::withAlpha(ui::cyan, next ? 0.9f : 0.4f));
+		std::snprintf(buf, sizeof buf, "Scrubber %s: +%d%%", t == 1 ? "I" : t == 2 ? "II" : t == 3 ? "III" : t == 4 ? "IV" : "V",
+			int(std::lround(scrubBonus(t) * 100.f)));
+		p.text({ r.x0 + 24.f, r.y0 + 3.f, r.x1 - 240.f, r.y0 + 23.f }, buf, col, fx::Align::Left, true);
+		const std::string info =
+			"Where your rig helps scrub a subnet, the whole strike group cleans it " + std::to_string(int(std::lround(scrubBonus(t) * 100.f))) +
+			"% faster, quarantines included. Tiers go in order; each replaces the last.";
+		if (done) {
+			p.text({ r.x1 - 150.f, r.y0 + 3.f, r.x1, r.y0 + 23.f }, "researched", ui::good, fx::Align::Right, true);
+			tip(r, info);
+		} else if (inLab) {
+			std::snprintf(buf, sizeof buf, "in the lab, %d cycle%s", labCyclesLeft(me), labCyclesLeft(me) == 1 ? "" : "s");
+			p.text({ r.x1 - 200.f, r.y0 + 3.f, r.x1, r.y0 + 23.f }, buf, ui::cyan, fx::Align::Right, true);
+			tip(r, info);
+		} else {
+			std::snprintf(buf, sizeof buf, "%s cr, %d cycles", thousands(scrubPrice(t)).c_str(), scrubCycles(t));
+			p.text({ r.x1 - 240.f, r.y0 + 3.f, r.x1 - 92.f, r.y0 + 23.f }, buf, next && can ? ui::warn : ui::dim, fx::Align::Right, true);
+			if (next) {
+				tip(r, can ? info : info + " Not now: " + why);
+				if (button(p, { r.x1 - 86.f, r.y0 + 2.f, r.x1, r.y0 + 24.f }, "RESEARCH", !busy && can)) {
+					if (researchScrub(m_w, m_w.player, &why)) toast("In the lab: " + labProjectName(me));
+					else toast(why, true);
+				}
+			} else {
+				tip(r, info + " Needs the tier before it first.");
+			}
+		}
+		y += 28.f;
+	}
+	return y;
+}
+
 float Hud::prototypeLab(fx::Painter& p, const fx::Box& in, float y)
 {
 	Agent& me = m_w.me();
@@ -1194,13 +1279,19 @@ float Hud::prototypeLab(fx::Painter& p, const fx::Box& in, float y)
 		if (known) {
 			tip(r, s.blurb);
 			p.text({ r.x1 - 150.f, r.y0 + 10.f, r.x1, r.y0 + 28.f }, "researched", ui::good, fx::Align::Right, true);
+		} else if (me.labProject == b) {
+			tip(r, s.blurb);
+			std::snprintf(buf, sizeof buf, "in the lab, %d cycle%s", labCyclesLeft(me), labCyclesLeft(me) == 1 ? "" : "s");
+			p.text({ r.x1 - 230.f, r.y0 + 10.f, r.x1, r.y0 + 28.f }, buf, ui::cyan, fx::Align::Right, true);
 		} else {
 			std::snprintf(buf, sizeof buf, "%d cores, %s cr", s.cores, thousands(s.credits).c_str());
 			const bool can = canResearch(m_w, m_w.player, bp, &why);
-			p.text({ r.x1 - 230.f, r.y0 + 10.f, r.x1 - 92.f, r.y0 + 28.f }, buf, can ? ui::carrierCore : ui::dim, fx::Align::Right, true);
-			tip(r, can ? std::string(s.blurb) : std::string(s.blurb) + " Needs: " + why);
+			p.text({ r.x1 - 230.f, r.y0 + 1.f, r.x1 - 92.f, r.y0 + 18.f }, buf, can ? ui::carrierCore : ui::dim, fx::Align::Right, true);
+			std::snprintf(buf, sizeof buf, "%d cycles", s.cycles);
+			p.text({ r.x1 - 230.f, r.y0 + 19.f, r.x1 - 92.f, r.y0 + 35.f }, buf, ui::dim, fx::Align::Right, true);
+			tip(r, can ? std::string(s.blurb) + "." : std::string(s.blurb) + ". Needs: " + why);
 			if (button(p, { r.x1 - 86.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "RESEARCH", !busy && can)) {
-				if (researchBlueprint(m_w, m_w.player, bp, &why)) toast(std::string("Blueprint: ") + s.name);
+				if (researchBlueprint(m_w, m_w.player, bp, &why)) toast("In the lab: " + labProjectName(me));
 				else toast(why, true);
 			}
 		}

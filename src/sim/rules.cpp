@@ -14,6 +14,7 @@
 #include "sim/wing.h"
 #include "sim/finance.h"
 #include "sim/standing.h"
+#include "sim/prototypes.h"
 
 #include <algorithm>
 #include <cctype>
@@ -920,7 +921,9 @@ void fight(World& w, int subnet)
 
 // --- infection and the front ----------------------------------------------
 
-void spreadAndHeal(World& w)
+} // namespace
+
+void detail::spreadAndHeal(World& w)
 {
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
 		Subnet& s = w.subnets[size_t(i)];
@@ -950,7 +953,9 @@ void spreadAndHeal(World& w)
 			const Agent& a = w.agents[size_t(id)];
 			if ((a.kind == AgentKind::Ranger || a.kind == AgentKind::Player) && a.docked < 0 && a.downTurns == 0) defenders.push_back(id);
 		}
-		const float heal = (s.quarantined ? 0.f : 0.03f) + 0.05f * float(defenders.size()) + 0.03f * float(s.fleet);
+		float heal = (s.quarantined ? 0.f : 0.03f) + 0.05f * float(defenders.size()) + 0.03f * float(s.fleet);
+		// the player's researched scrubbing speeds up the whole strike group (prototypes.h)
+		if (std::find(defenders.begin(), defenders.end(), w.player) != defenders.end()) heal *= 1.f + scrubBonus(w.me().scrubTier);
 		s.infection = std::max(0.f, s.infection - heal);
 		if (s.quarantined && s.infection <= 0.f) {
 			s.quarantined = false;
@@ -971,6 +976,8 @@ void spreadAndHeal(World& w)
 		}
 	}
 }
+
+namespace {
 
 void reinforce(World& w)
 {
@@ -1211,7 +1218,8 @@ void endTurn(World& w)
 	// fights
 	for (int i = 0; i < int(w.subnets.size()); ++i)
 		if (i != w.pendingBattle) fight(w, i);
-	spreadAndHeal(w);
+	detail::spreadAndHeal(w);
+	advanceLab(w);
 	reinforce(w);
 	spawn(w);
 	detail::runOffensives(w);

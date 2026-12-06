@@ -31,4 +31,7 @@ void scanSmugglers(World& w);
 /// An AI Ranger docked at a hub may take a job; true when it set a course.
 bool aiContract(World& w, Agent& a);
 
+/// A turn of the front: Purgers spread infection, defenders scrub it out (rules.cpp).
+void spreadAndHeal(World& w);
+
 } // namespace cr::detail

@@ -9,6 +9,7 @@
 #include "sim/wing.h"
 #include "sim/salvage.h"
 #include "sim/strain.h"
+#include "sim/prototypes.h"
 
 #include <cctype>
 
@@ -1317,6 +1318,25 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (!(in >> m_world.me().cores)) return false;
 	} else if (op == "blueprints") {	// blueprints MASK: (debug) set the player's prototype blueprints
 		if (!(in >> m_world.me().blueprints)) return false;
+	} else if (op == "lab") {	// lab scrub|BLUEPRINT: start a lab project at a docked R&D Sandbox (BLUEPRINT 0..5)
+		std::string what;
+		std::string why;
+		if (!(in >> what)) return false;
+		const bool ok = what == "scrub" ? researchScrub(m_world, m_world.player, &why)
+										: researchBlueprint(m_world, m_world.player, Blueprint(std::clamp(std::atoi(what.c_str()), 0, kBlueprints - 1)), &why);
+		if (!ok) std::fprintf(stderr, "lab: %s\n", why.c_str());
+	} else if (op == "boost") {	// boost [N]: buy N lab boosts (default 1)
+		int n = 1;
+		in >> n;
+		std::string why;
+		for (int k = 0; k < n; ++k)
+			if (!boostLab(m_world, m_world.player, &why)) {
+				std::fprintf(stderr, "boost: %s\n", why.c_str());
+				break;
+			}
+	} else if (op == "scrubtier") {	// scrubtier N: (debug) set the player's quarantine scrubbing tier
+		if (!(in >> m_world.me().scrubTier)) return false;
+		m_world.me().scrubTier = std::clamp(m_world.me().scrubTier, 0, kScrubTiers);
 	} else if (op == "select") {
 		if (!(in >> m_hud.selected)) return false;
 	} else {

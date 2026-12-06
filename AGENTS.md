@@ -43,7 +43,10 @@
   `src/sim/prototypes.cpp` (`tests/prototypes_test.cpp`); `kTopMark` in fitting.h is the top
   mark anywhere, and shops stop a mark below it. After changing the Carrier, rerun the
   autopilot table in docs/DESIGN.md (Carrier rifts). `carrier GRADE; autopilot` shows a run
-  headless, and `dock 19; cores N; blueprints MASK; tab rnd` shows the lab.
+  headless, and `dock 19; cores N; blueprints MASK; tab rnd` shows the lab. Lab research is
+  timed (`advanceLab()` in `endTurn()`, one project per rig); `lab scrub|N`, `boost [N]` and
+  `scrubtier N` drive it headless. Scrubbing tiers act in `detail::spreadAndHeal()` (internal.h),
+  which tests can call alone.
 - Corruption's cost is one curve, `corruptionPenalty()` in fitting.cpp, applied through
   `systemsFactor()` in `refit()`, `rigBonus()` (damage, `targeting`, the Auto-Patcher) and
   `fireRate()`; battles copy it to `Combatant::targeting` and `chargeMul`. Read corruption's

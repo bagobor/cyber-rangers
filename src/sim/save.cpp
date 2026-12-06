@@ -281,6 +281,12 @@ template <class A> void io(A& a, Agent& x)
 		v(a, x.cores);
 		v(a, x.blueprints);
 	}
+	if (a.version >= 17) {
+		v(a, x.scrubTier);
+		v(a, x.labProject);
+		v(a, x.labDone);
+		v(a, x.labBoosts);
+	}
 	v(a, x.handshake);
 	v(a, x.xp);
 	v(a, x.skills);
@@ -510,6 +516,8 @@ bool sane(const World& w, std::string* why)
 			return false;
 		if (a.chassis < -1 || a.chassis >= kChassisCount || a.core < 0 || a.core > kTopMark) return false;
 		if (a.cores < 0 || a.cores > kMaxCount || (a.blueprints >> kBlueprints) != 0) return false;
+		if (a.scrubTier < 0 || a.scrubTier > kScrubTiers || a.labProject < -1 || a.labProject > kScrubProject) return false;
+		if (!(a.labDone >= 0.f && a.labDone <= 1000.f) || a.labBoosts < 0 || a.labBoosts > kMaxCount) return false;
 		for (int r : a.route)
 			if (!in(r, subnets, false)) return false;
 		for (const Mount& m : a.mounts)
