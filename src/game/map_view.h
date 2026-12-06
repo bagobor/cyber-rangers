@@ -87,11 +87,6 @@ private:
 	static uint32_t serverId(int i) { return 100000u + uint32_t(i); }
 	static uint32_t agentId(int i) { return 200000u + uint32_t(i); }
 	static constexpr uint32_t kRingId = 300000u;
-	/// The camera distance at which the floor sits at its own size: nearer or
-	/// farther, it scales with the camera so it never moves on screen.
-	static constexpr float kFloorDistance = 28.f;	// about where a new campaign opens
-	/// The floor's grid and circuitry, against their colours before 2026-12-06.
-	static constexpr float kFloorBrightness = 0.4f;
 	static uint32_t riftId(int subnet, int k) { return 300100u + uint32_t(subnet) * 4u + uint32_t(k); }
 	static uint32_t packetId(int subnet, int k) { return 310000u + uint32_t(subnet) * 16u + uint32_t(k); }
 
