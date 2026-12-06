@@ -40,6 +40,7 @@ void usage()
 		"  --screenshot F.png   save the last frame (implies --frames 30)\n"
 		"  --input \"STEPS\"      ';'-separated, one step a frame: move X Y | click X Y [B] |\n"
 		"                       down B | up B | scroll D | key NAME | wait N | shot F.png |\n"
+		"                       tap X Y | touch down|move|up ID X Y (a finger) |\n"
 		"                       jump SUBNET | select SUBNET | effect NAME SUBNET |\n"
 		"                       look SUBNET DISTANCE (-1: the Deep Subnet) |\n"
 		"                       battle [SUBNET] (debug: fight there now) |\n"

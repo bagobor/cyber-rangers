@@ -1,0 +1,10 @@
+{
+	"name": "Cyber Rangers",
+	"short_name": "Cyber Rangers",
+	"description": "A turn-based cyberspace sandbox: trade, fight and hack across a hostile network.",
+	"start_url": ".",
+	"display": "fullscreen",
+	"orientation": "landscape",
+	"background_color": "#01030a",
+	"theme_color": "#01030a"
+}

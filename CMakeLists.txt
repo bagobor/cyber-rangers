@@ -115,7 +115,7 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 
 	add_executable(cyber_rangers
 		src/game/main.cpp
-		src/game/game_app.h src/game/game_app.cpp
+		src/game/game_app.h src/game/game_app.cpp src/game/game_touch.cpp
 		src/game/meshes.h src/game/meshes.cpp
 		src/game/map_view.h src/game/map_view.cpp
 		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp
@@ -154,7 +154,9 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 	set_target_properties(cyber_rangers PROPERTIES SUFFIX ".js"
 		LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js;${CR_WEB_DATA}")
 	add_custom_command(TARGET cyber_rangers POST_BUILD
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/web/index.html $<TARGET_FILE_DIR:cyber_rangers>/index.html)
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/web/index.html $<TARGET_FILE_DIR:cyber_rangers>/index.html
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/web/manifest.webmanifest
+			$<TARGET_FILE_DIR:cyber_rangers>/manifest.webmanifest)
 elseif(CR_BUILD_GAME)
 	# fxforge brings gamegui, GLFW, slang-effects and vsd-render at its own
 	# pins. Only its libraries are used: EXCLUDE_FROM_ALL keeps the editor
@@ -170,7 +172,7 @@ elseif(CR_BUILD_GAME)
 
 	add_executable(cyber_rangers
 		src/game/main.cpp
-		src/game/game_app.h src/game/game_app.cpp
+		src/game/game_app.h src/game/game_app.cpp src/game/game_touch.cpp
 		src/game/meshes.h src/game/meshes.cpp
 		src/game/map_view.h src/game/map_view.cpp
 		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp

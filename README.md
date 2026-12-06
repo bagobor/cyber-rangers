@@ -9,6 +9,8 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 
 **Play it in the browser:** [bagobor.github.io/cyber-rangers](https://bagobor.github.io/cyber-rangers/).
 It needs WebGPU: a current Chrome or Edge, Safari 26, or Firefox 141 or later on Windows.
+Phones and tablets work too, held sideways: tap to click, drag to pan, pinch to zoom, and hold
+a subnet to fly there. In a rift your left thumb steers and another finger aims and fires.
 Saves stay in the browser.
 
 ![The network map at cycle 25](docs/map.png)
@@ -89,7 +91,9 @@ Emscripten 7 and Ninja:
 ```
 
 The page lands in `build/web/site`; serve that folder over HTTP and open it. The game data
-ships as `cyber_rangers.data`, and saves go to IndexedDB. A GitHub workflow
+ships as `cyber_rangers.data`, and saves go to IndexedDB. On a phone the page draws the desktop
+layout smaller, down to 1240 by 572 window units, and turns touches into the game's mouse
+(`src/game/game_touch.cpp`). A GitHub workflow
 (`.github/workflows/pages.yml`) builds it on every push and publishes `main` to GitHub Pages.
 
 ## Play

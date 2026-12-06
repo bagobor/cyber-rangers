@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#01030a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Cyber Rangers</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 28 9v14l-12 7-12-7V9z' fill='%2301030a' stroke='%235ff2ff' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%235ff2ff'/%3E%3C/svg%3E">
 <meta name="description" content="A turn-based cyberspace sandbox: trade, fight and hack across a hostile network. Runs in the browser with WebGPU.">
@@ -14,12 +19,52 @@
 		background: #01030a;
 		color: #a9e6f5;
 		font: 15px/1.5 "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+		/* fingers drive the game: no page zoom, text selection or long-press menus */
+		touch-action: none;
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+		-webkit-tap-highlight-color: transparent;
+		overscroll-behavior: none;
 	}
 	#canvas {
 		display: block;
 		width: 100vw;
 		height: 100vh;
+		height: 100dvh;
 		outline: none;
+		touch-action: none;
+	}
+	/* the phone's keyboard types into this; the game shows the text */
+	#kb {
+		position: fixed;
+		left: 0;
+		top: 0;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		border: 0;
+		opacity: 0;
+		font-size: 16px;	/* smaller text makes iOS zoom the page on focus */
+	}
+	#rotate {
+		display: none;
+		position: fixed;
+		inset: 0;
+		place-content: center;
+		gap: 1rem;
+		padding: 2rem;
+		text-align: center;
+		background: #01030a;
+		color: #7fa9b8;
+	}
+	#rotate svg {
+		margin: 0 auto;
+	}
+	@media (orientation: portrait) and (pointer: coarse) {
+		#rotate {
+			display: grid;
+		}
 	}
 	#status {
 		position: fixed;
@@ -85,6 +130,15 @@
 </head>
 <body>
 <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<input id="kb" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+	enterkeyhint="done" aria-hidden="true" tabindex="-1">
+<div id="rotate">
+	<svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="#5ff2ff" stroke-width="2.5" aria-hidden="true">
+		<rect x="8" y="20" width="48" height="26" rx="4"/>
+		<path d="M20 12a16 16 0 0 1 24 0m0 0-1-6m1 6-6 1"/>
+	</svg>
+	<p>Turn your phone sideways. The network map needs the width.</p>
+</div>
 <div id="status" role="status">
 	<h1>CYBER RANGERS</h1>
 	<div id="bar"><div></div></div>
@@ -133,6 +187,36 @@
 			onAbort: () => fail('The game stopped with an error. Reload the page to start again; ' +
 				'your saves stay in this browser.'),
 		};
+		// the game opens the keyboard when a finger taps a text field; a placeholder
+		// character stays in the field so backspace always has something to delete
+		const kb = document.getElementById('kb');
+		const reset = () => {
+			kb.value = '_';
+			kb.setSelectionRange(1, 1);
+		};
+		Module.showKeyboard = (on) => {
+			if (on) {
+				reset();
+				kb.focus();
+			} else {
+				kb.blur();
+			}
+		};
+		kb.addEventListener('input', (e) => {
+			if (e.inputType && e.inputType.startsWith('delete')) Module._cr_web_key(259);	// GLFW_KEY_BACKSPACE
+			else if (e.data) for (const ch of e.data) Module._cr_web_char(ch.codePointAt(0));
+			reset();
+		});
+		for (const type of ['keydown', 'keyup', 'keypress']) {
+			kb.addEventListener(type, (e) => {
+				e.stopPropagation();	// the game's own keyboard handler would type it twice
+				if (type === 'keydown' && e.key === 'Enter') {
+					e.preventDefault();
+					kb.blur();
+					Module._cr_web_key(257);	// GLFW_KEY_ENTER
+				}
+			});
+		}
 		const script = document.createElement('script');
 		script.src = 'cyber_rangers.js';
 		script.onerror = () => fail('Could not load cyber_rangers.js.');

@@ -34,6 +34,7 @@ struct UiInput {
 	bool pressed = false;	///< went down this frame
 	bool released = false;	///< went up this frame
 	glm::vec2 pressAt{ -1.f };
+	bool blocked = false;	///< drawn under a modal: nothing takes clicks
 };
 
 /// A number with its icon, and what it is in a tip (Hud::stats()).
@@ -109,6 +110,13 @@ public:
 	RiftRun* rift = nullptr;
 	const RiftView* riftView = nullptr;
 	bool riftAutopilot = false;
+	std::function<void()> onRiftAutopilot;	///< touch: the rift's autopilot button
+	std::function<void()> onRiftBomb;		///< touch: the rift's logic-bomb button
+	/// Set once a finger touches the screen: the rift shows touch controls and its thumb stick.
+	bool touch = false;
+	bool stickOn = false;
+	static constexpr float kStickReach = 56.f;	///< window units from the base to full speed
+	glm::vec2 stickFrom{ 0.f }, stickAt{ 0.f };
 	/// The NetFeed line finishRift wrote: what the cache held.
 	std::string riftSummary;
 
@@ -121,6 +129,13 @@ public:
 	void draw(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	/// Whether a point is over a panel drawn last frame (the map ignores it).
 	bool overPanel(glm::vec2 p) const;
+	/// Touch: the centre of the button drawn last frame nearest to `p`, if one lies within
+	/// `reach` and `p` is on none, so a finger that lands beside a small button still hits it.
+	bool nearButton(glm::vec2 p, float reach, glm::vec2& out) const;
+	/// Whether a point is on a text field drawn last frame (touch opens the keyboard there).
+	bool overField(glm::vec2 p) const;
+	/// Whether a point is on a button drawn last frame.
+	bool overButton(glm::vec2 p) const;
 	/// The part of the window the panels leave for the map.
 	static fx::Box mapArea(const fx::Box& area);
 	void toast(const std::string& msg, bool error = false);
@@ -202,7 +217,9 @@ private:
 	/// The war is over: the epilogue and the final score. Modal.
 	void endingPanel(fx::Painter& p, const fx::Box& area);
 
+	void drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
+	void drawStick(fx::Painter& p);
 	/// The rift in the selected subnet, in the subnet panel; returns the y below it.
 	float riftBox(fx::Painter& p, const fx::Box& in, float y);
 
@@ -210,9 +227,12 @@ private:
 	MapView& m_map;
 	const UiInput* m_in = nullptr;
 	std::vector<fx::Box> m_panels, m_lastPanels;
+	std::vector<fx::Box> m_buttons, m_lastButtons;	///< live buttons, for touch
+	std::vector<fx::Box> m_fields, m_lastFields;	///< text fields, for touch
 	std::string m_tip;
 	std::string m_toast;
 	bool m_toastError = false;
+	bool m_toastBanner = false;	///< the toast did not fit the top bar this frame
 	float m_toastTime = 0.f;
 	std::string m_tab;			///< the docked panel's tab
 	int m_tabServer = -1;		///< the server the tab belongs to

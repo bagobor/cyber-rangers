@@ -132,6 +132,50 @@ private:
 	void onScroll(double dy);
 	void onKey(int key, bool down);
 
+	// touch (game_touch.cpp), in window units: a tap clicks, a drag pans the camera or
+	// scrolls a panel, two fingers pinch to zoom, a long press is the right button, and in
+	// a rift the left thumb steers while another finger aims and fires
+public:
+	void touchDown(int id, glm::vec2 p);
+	void touchMove(int id, glm::vec2 p);
+	void touchUp(int id, glm::vec2 p);
+	/// The browser's keyboard for a text field: a character, or backspace and enter.
+	void webChar(unsigned codepoint) { if (m_liveInput) onChar(codepoint); }
+	void webKey(int glfwKey)
+	{
+		if (!m_liveInput) return;
+		onKey(glfwKey, true);
+		onKey(glfwKey, false);
+		if (glfwKey == 257) m_touch.park = 2;	// GLFW_KEY_ENTER: the form is gone, its field's hover too
+	}
+	/// Window units per CSS pixel on the page: phones draw the desktop layout smaller.
+	float uiScale() const { return m_uiScale; }
+	/// The page saw a touch now: for a moment the mouse is GLFW's copy of that finger.
+	void noteTouch();
+	bool mouseFromTouch() const;
+private:
+	void touchTick(float dt);
+	/// The window in window units: CSS pixels over uiScale() in the browser.
+	void windowSize(int& w, int& h) const;
+	struct Finger {
+		int id = -1;
+		enum class Role : uint8_t { Main, Second, Stick, Aim, Panel } role = Role::Main;
+		glm::vec2 start{ 0.f }, at{ 0.f };
+		glm::vec2 tapAt{ 0.f };	///< where a tap clicks: on the button it landed beside
+	};
+	struct TouchState {
+		enum class Mode : uint8_t { None, Pending, Panel, Pan, Pinch, Held } mode = Mode::None;
+		std::vector<Finger> fingers;
+		float held = 0.f;		///< seconds the main finger has rested
+		int release = 0;		///< frames until a tap's button goes up
+		int park = 0;			///< frames until the cursor leaves a tapped button, so no hover lingers
+		float spread = 0.f;		///< the two fingers' distance at the last move
+		glm::vec2 mid{ 0.f };	///< and their midpoint
+		float scrolled = 0.f;	///< a panel drag not yet turned into wheel steps
+	} m_touch;
+	float m_uiScale = 1.f;
+	double m_lastTouch = -1.0;	///< glfwGetTime() of the page's last touch event
+
 	GLFWwindow* m_window = nullptr;
 #ifdef __EMSCRIPTEN__
 	std::unique_ptr<web::SceneRenderer> m_scene;
@@ -174,6 +218,8 @@ private:
 		bool up = false, down = false, left = false, right = false, bomb = false;	///< keyboard, held
 		bool fire = false, bombMouse = false;										///< mouse buttons, held
 		bool autopilot = false;
+		glm::vec2 stick{ 0.f };			///< touch: the thumb stick, length up to 1
+		float bombTap = 0.f;			///< touch: seconds the Bomb button still holds the trigger
 		glm::vec2 aim{ 1.f, 0.f };		///< arena point
 		glm::vec2 lastMouse{ -1.f };	///< the aim follows the mouse only when it moves
 	} m_keys;

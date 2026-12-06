@@ -18,6 +18,7 @@
 
 #include <GLFW/emscripten_glfw3.h>
 #include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
 #endif
 
 #include <algorithm>
@@ -33,6 +34,28 @@
 namespace cr {
 
 namespace {
+
+#ifdef __EMSCRIPTEN__
+GameApp* g_webApp = nullptr;	///< the page's keyboard and touches reach the game through it
+
+/// The page's touches, in window units, to GameApp::touchDown/Move/Up.
+EM_BOOL onWebTouch(int type, const EmscriptenTouchEvent* e, void* user)
+{
+	GameApp& app = *static_cast<GameApp*>(user);
+	app.noteTouch();
+	for (int i = 0; i < e->numTouches; ++i) {
+		const EmscriptenTouchPoint& t = e->touches[i];
+		if (!t.isChanged) continue;
+		// the canvas fills the page from its corner, so page and canvas coordinates agree
+		const glm::vec2 p = glm::vec2(float(t.clientX), float(t.clientY)) / app.uiScale();
+		const int id = int(t.identifier);
+		if (type == EMSCRIPTEN_EVENT_TOUCHSTART) app.touchDown(id, p);
+		else if (type == EMSCRIPTEN_EVENT_TOUCHMOVE) app.touchMove(id, p);
+		else app.touchUp(id, p);
+	}
+	return EM_TRUE;	// no scrolling, zooming or mouse events from the browser
+}
+#endif
 
 GameApp* appOf(GLFWwindow* w) { return static_cast<GameApp*>(glfwGetWindowUserPointer(w)); }
 
@@ -120,13 +143,14 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 #endif
 	glfwSetWindowUserPointer(m_window, this);
 	glfwSetCursorPosCallback(m_window, [](GLFWwindow* w, double x, double y) {
-		if (appOf(w)->m_liveInput) appOf(w)->onCursor(x, y);
+		GameApp& app = *appOf(w);
+		if (app.m_liveInput && !app.mouseFromTouch()) app.onCursor(x / app.m_uiScale, y / app.m_uiScale);
 	});
 	glfwSetMouseButtonCallback(m_window, [](GLFWwindow* w, int b, int a, int) {
-		if (appOf(w)->m_liveInput) appOf(w)->onButton(b, a == GLFW_PRESS);
+		if (appOf(w)->m_liveInput && !appOf(w)->mouseFromTouch()) appOf(w)->onButton(b, a == GLFW_PRESS);
 	});
 	glfwSetScrollCallback(m_window, [](GLFWwindow* w, double, double dy) {
-		if (appOf(w)->m_liveInput) appOf(w)->onScroll(dy);
+		if (appOf(w)->m_liveInput && !appOf(w)->mouseFromTouch()) appOf(w)->onScroll(dy);
 	});
 	glfwSetKeyCallback(m_window, [](GLFWwindow* w, int k, int, int a, int) {
 		if (!appOf(w)->m_liveInput) return;
@@ -141,7 +165,12 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	if (!web::gpu().init(error)) return false;
 	m_scene = std::make_unique<web::SceneRenderer>();
 	if (!m_scene->init(web::gpu(), error)) return false;
-	glfwGetWindowSize(m_window, &m_width, &m_height);
+	// a phone draws the desktop layout smaller, so all of it fits on the screen
+	m_uiScale = float(EM_ASM_DOUBLE({
+		return Math.min(1, Math.max(screen.width, screen.height) / 1240, Math.min(screen.width, screen.height) / 572);
+	}));
+	m_hud.touch = EM_ASM_INT({ return matchMedia('(pointer: coarse)').matches ? 1 : 0; }) != 0;
+	windowSize(m_width, m_height);
 	int fbw = 0, fbh = 0;
 	glfwGetFramebufferSize(m_window, &fbw, &fbh);
 	m_pixelScale = m_width > 0 ? float(fbw) / float(m_width) : 1.f;
@@ -152,6 +181,13 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	};
 	if (!m_gui.init(makeDevice, { CR_DATA_DIR, FXFORGE_DATA_DIR, GAMEGUI_DATA_DIR }, m_width, m_height, m_pixelScale, error))
 		return false;
+	g_webApp = this;
+	// GLFW turns one finger into a mouse of its own; these run first, in the capture
+	// phase, and the mouse callbacks drop what GLFW makes of a touch (mouseFromTouch())
+	emscripten_set_touchstart_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, EM_TRUE, onWebTouch);
+	emscripten_set_touchmove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, EM_TRUE, onWebTouch);
+	emscripten_set_touchend_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, EM_TRUE, onWebTouch);
+	emscripten_set_touchcancel_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, EM_TRUE, onWebTouch);
 #else
 	const float scale = std::clamp(o.scale, 0.25f, 4.f);
 	if (o.headless) {
@@ -232,6 +268,8 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_hud.onCloseQuest = [this] { closeQuestConsole(); };
 	m_hud.onDive = [this] { diveRift(); };
 	m_hud.onLeaveRift = [this] { leaveRift(); };
+	m_hud.onRiftBomb = [this] { m_keys.bombTap = 0.3f; };
+	m_hud.onRiftAutopilot = [this] { m_hud.riftAutopilot = m_keys.autopilot = !m_keys.autopilot; };
 	m_hud.onHandshake = [this] { handshake(); };
 	m_hud.onEndWar = [this](bool terminate) { endWarNow(terminate); };
 	m_hud.onNewGame = [this] { openNewGame(m_seed + 1); };
@@ -538,6 +576,7 @@ void GameApp::diveRift()
 	}
 	m_rift = startRift(m_world);
 	m_keys = RiftKeys{};
+	m_hud.stickOn = false;
 	m_keys.aim = m_rift->pos + glm::vec2(4.f, 0.f);
 	m_keys.lastMouse = m_ui.mouse;
 	m_hud.rift = &*m_rift;
@@ -576,6 +615,7 @@ RiftInput GameApp::riftInput()
 	if (m_keys.autopilot) return riftAutopilot(r);
 	RiftInput in;
 	in.move = { float(m_keys.right) - float(m_keys.left), float(m_keys.down) - float(m_keys.up) };
+	if (m_keys.stick != glm::vec2(0.f)) in.move = m_keys.stick;
 	if (m_ui.mouse != m_keys.lastMouse) {
 		glm::vec2 g;
 		if (m_rview.ground(m_ui.mouse, view(), g)) m_keys.aim = g;
@@ -583,13 +623,22 @@ RiftInput GameApp::riftInput()
 	}
 	in.aim = m_keys.aim;
 	in.fire = m_keys.fire;
-	in.bomb = m_keys.bomb || m_keys.bombMouse;
+	in.bomb = m_keys.bomb || m_keys.bombMouse || m_keys.bombTap > 0.f;
 	return in;
 }
 
 // ---------------------------------------------------------------------------
 // input
 // ---------------------------------------------------------------------------
+
+void GameApp::windowSize(int& w, int& h) const
+{
+	glfwGetWindowSize(m_window, &w, &h);
+	if (m_uiScale != 1.f) {
+		w = int(std::lround(float(w) / m_uiScale));
+		h = int(std::lround(float(h) / m_uiScale));
+	}
+}
 
 void GameApp::onCursor(double x, double y)
 {
@@ -826,6 +875,15 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int b = 0;
 		in >> b;
 		onButton(b, op == "down");
+	} else if (op == "touch") {	// touch down|move|up ID X Y
+		std::string what;
+		int id = 0;
+		float x = 0, y = 0;
+		if (!(in >> what >> id >> x >> y)) return false;
+		if (what == "down") touchDown(id, { x, y });
+		else if (what == "move") touchMove(id, { x, y });
+		else if (what == "up") touchUp(id, { x, y });
+		else return false;
 	} else if (op == "scroll") {
 		double d = 0;
 		if (!(in >> d)) return false;
@@ -1082,6 +1140,9 @@ int GameApp::run(const GameOptions& o)
 			m_input.push_back("move " + x + " " + y);
 			m_input.push_back("down " + b);
 			m_input.push_back("up " + b);
+		} else if (op == "tap" && (in >> x >> y)) {	// a finger's tap, over two frames
+			m_input.push_back("touch down 90 " + x + " " + y);
+			m_input.push_back("touch up 90 " + x + " " + y);
 		} else {
 			m_input.push_back(step);
 		}
@@ -1119,6 +1180,7 @@ bool GameApp::step()
 	float dt = std::min(float(now - m_last), 0.1f);
 	m_last = now;
 	if (o.frames > 0) dt = 1.f / 60.f;
+	touchTick(dt);
 
 	std::string stepShot;
 	if (m_inputWait > 0) {
@@ -1169,7 +1231,7 @@ int GameApp::finish()
 void GameApp::frame(float dt, bool capture)
 {
 	int w = 0, h = 0;
-	glfwGetWindowSize(m_window, &w, &h);
+	windowSize(w, h);
 	if ((w != m_width || h != m_height) && w > 0 && h > 0) {
 		m_width = w;
 		m_height = h;
@@ -1276,3 +1338,17 @@ void GameApp::frame(float dt, bool capture)
 }
 
 } // namespace cr
+
+#ifdef __EMSCRIPTEN__
+// The page's hidden text field (index.html) types into the game with these.
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void cr_web_char(unsigned codepoint)
+{
+	if (cr::g_webApp) cr::g_webApp->webChar(codepoint);
+}
+EMSCRIPTEN_KEEPALIVE void cr_web_key(int glfwKey)
+{
+	if (cr::g_webApp) cr::g_webApp->webKey(glfwKey);
+}
+}
+#endif

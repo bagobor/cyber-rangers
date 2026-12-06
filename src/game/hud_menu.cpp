@@ -103,6 +103,7 @@ uint64_t Hud::formSeed() const { return form.seed.empty() ? 1 : std::strtoull(fo
 void Hud::field(fx::Painter& p, const fx::Box& b, const std::string& value, const std::string& placeholder, bool focused, int index)
 {
 	if (m_in->released && b.contains(m_in->mouse) && b.contains(m_in->pressAt)) form.focus = index;
+	m_fields.push_back(b);
 	p.roundRect(b, glm::vec4(0.01f, 0.03f, 0.05f, 1.f), 3.f, focused ? ui::cyan : ui::edge, 1.f);
 	const fx::Box t{ b.x0 + 10.f, b.y0, b.x1 - 10.f, b.y1 };
 	if (value.empty() && !focused) p.text(t, placeholder, ui::dim);
@@ -203,7 +204,8 @@ void Hud::titleScreen(fx::Painter& p, const fx::Box& area)
 #ifndef __EMSCRIPTEN__
 	if (big("QUIT", true, false) && onQuit) onQuit();	// a browser tab closes itself
 #endif
-	p.text({ b.x0, b.y1 - 30.f, b.x1, b.y1 - 12.f }, "In the game, Esc opens the menu. F5 saves, F9 loads the quick save.", ui::dim,
+	p.text({ b.x0, b.y1 - 30.f, b.x1, b.y1 - 12.f }, touch ? "Drag to pan, pinch to zoom, hold a subnet to fly there."
+		      : "In the game, Esc opens the menu. F5 saves, F9 loads the quick save.", ui::dim,
 		fx::Align::Center, true);
 }
 

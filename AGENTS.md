@@ -63,6 +63,14 @@
   fxforge's Renderer3D and vsd's lighting to WebGPU; when either changes look, compare a native
   shot with the page. Test the page in Playwright, not the app's browser pane, which throttles
   hidden tabs.
+- Touch lives in `src/game/game_touch.cpp`: taps, drags, pinches, long presses and the rift's
+  thumb stick become the game's own mouse calls. `tap X Y` and `touch down|move|up ID X Y`
+  drive it headless. In the browser the page listens first (capture phase) and the GLFW mouse
+  callbacks drop GLFW's copy of a finger (`mouseFromTouch()`). Phones draw the desktop layout
+  smaller (`GameApp::uiScale()`); check a screen at `--width 1240 --height 572`, the smallest
+  it gets. A tap that lands beside a `Hud::button()` snaps to it, and the page's hidden text
+  field brings up the phone's keyboard for the new-game form. In Playwright, use a context
+  with `hasTouch` and `isMobile`, and CDP `Input.dispatchTouchEvent` for two fingers.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
   `fxtool sheet` to see them), not by hand. The battle effects come from
   `tools/effects/battle_effects.py`; edit it and rerun it. `battleRound()` records what each hit

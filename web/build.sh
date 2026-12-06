@@ -13,7 +13,7 @@ emcmake cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release ${CR_WE
 cmake --build "$build" --target cyber_rangers
 
 mkdir -p "$site"
-for f in index.html cyber_rangers.js cyber_rangers.wasm cyber_rangers.data; do
+for f in index.html manifest.webmanifest cyber_rangers.js cyber_rangers.wasm cyber_rangers.data; do
 	cp "$build/$f" "$site/$f"
 done
 echo "site in $site"

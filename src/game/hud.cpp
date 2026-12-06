@@ -65,6 +65,7 @@ bool Hud::button(fx::Painter& p, const fx::Box& b, const std::string& label, boo
 {
 	const bool hot = enabled && b.contains(m_in->mouse);
 	const bool held = hot && m_in->down && b.contains(m_in->pressAt);
+	if (enabled && !m_in->blocked) m_buttons.push_back(b);
 	glm::vec4 fill = accent ? (hot ? ui::accentHot : ui::accent) : (hot ? ui::buttonHot : ui::button);
 	if (!enabled) fill = glm::vec4(0.035f, 0.055f, 0.075f, 1.f);
 	if (held) fill *= glm::vec4(0.8f, 0.8f, 0.8f, 1.f);
@@ -156,6 +157,55 @@ float Hud::section(fx::Painter& p, const fx::Box& in, float y, const std::string
 
 void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 {
+	m_buttons.clear();
+	m_fields.clear();
+	m_toastBanner = false;
+	drawScreens(p, area, in);
+	if (m_toastBanner) {
+		const float w = p.textWidth(m_toast) + 28.f;
+		const fx::Box map = mapArea(area);
+		const float cx = std::clamp((map.x0 + map.x1) * 0.5f, area.x0 + w * 0.5f, area.x1 - w * 0.5f);
+		const fx::Box b{ cx - w * 0.5f, area.y0 + 46.f, cx + w * 0.5f, area.y0 + 74.f };
+		p.roundRect(b, glm::vec4(0.01f, 0.03f, 0.05f, 0.94f), 3.f, m_toastError ? ui::bad : ui::withAlpha(ui::cyan, 0.6f), 1.f);
+		p.text(b, m_toast, m_toastError ? ui::bad : ui::cyan, fx::Align::Center);
+	}
+	m_lastButtons.swap(m_buttons);
+	m_lastFields.swap(m_fields);
+}
+
+bool Hud::nearButton(glm::vec2 p, float reach, glm::vec2& out) const
+{
+	float best = reach;
+	bool found = false;
+	for (const fx::Box& b : m_lastButtons) {
+		if (b.contains(p)) return false;
+		const glm::vec2 q{ std::clamp(p.x, b.x0, b.x1), std::clamp(p.y, b.y0, b.y1) };
+		const float d = glm::length(q - p);
+		if (d < best) {
+			best = d;
+			out = { (b.x0 + b.x1) * 0.5f, (b.y0 + b.y1) * 0.5f };
+			found = true;
+		}
+	}
+	return found;
+}
+
+bool Hud::overButton(glm::vec2 p) const
+{
+	for (const fx::Box& b : m_lastButtons)
+		if (b.contains(p)) return true;
+	return false;
+}
+
+bool Hud::overField(glm::vec2 p) const
+{
+	for (const fx::Box& b : m_lastFields)
+		if (b.contains(p)) return true;
+	return false;
+}
+
+void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
+{
 	m_in = &in;
 	m_panels.clear();
 	if (battle) {
@@ -166,6 +216,7 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	}
 	if (rift) {
 		drawRift(p, area);
+		drawStick(p);
 		drawTip(p, area);
 		m_lastPanels = m_panels;
 		return;
@@ -179,7 +230,8 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	}
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
 	// under an open console or a modal the panels draw but take no clicks
-	const UiInput blocked;
+	UiInput blocked;
+	blocked.blocked = true;
 	const bool ended = m_w.ending != Ending::None;
 	const bool deciding = !ended && m_w.handshakeSent;
 	if (quest || ended || deciding || rangerOpen || menu != Menu::None) m_in = &blocked;
@@ -380,7 +432,9 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 	else status = "Holding at " + m_w.subnets[size_t(me.subnet)].name;
 	const fx::Box st{ x, bar.y0, right, bar.y1 };
 	p.pushClip(st);
-	if (m_toastTime > 0.f) p.text(st, m_toast, m_toastError ? ui::bad : ui::cyan, fx::Align::Right);
+	// a toast too long for the bar (narrow windows, phones) drops below it, as a banner
+	m_toastBanner = m_toastTime > 0.f && p.textWidth(m_toast) > st.w() - 8.f;
+	if (m_toastTime > 0.f && !m_toastBanner) p.text(st, m_toast, m_toastError ? ui::bad : ui::cyan, fx::Align::Right);
 	else p.text(st, status, ui::dim, fx::Align::Right);
 	p.popClip();
 }

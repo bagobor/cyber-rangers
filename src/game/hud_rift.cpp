@@ -51,6 +51,18 @@ float Hud::riftBox(fx::Painter& p, const fx::Box& in, float y)
 	return box.y1 + 10.f;
 }
 
+void Hud::drawStick(fx::Painter& p)
+{
+	if (!stickOn) return;
+	// the base where the thumb came down, the knob where it is now
+	ring(p, stickFrom, kStickReach, ui::withAlpha(ui::cyan, 0.35f), 1.5f);
+	p.circle(stickFrom, 6.f, ui::withAlpha(ui::cyan, 0.25f));
+	glm::vec2 d = stickAt - stickFrom;
+	if (glm::length(d) > kStickReach) d *= kStickReach / glm::length(d);
+	p.circle(stickFrom + d, 18.f, ui::withAlpha(ui::cyan, 0.3f));
+	ring(p, stickFrom + d, 18.f, ui::withAlpha(ui::cyan, 0.8f), 1.5f);
+}
+
 void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 {
 	const RiftRun& r = *rift;
@@ -122,11 +134,24 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 	{
 		const fx::Box in = cb.inset(10.f);
 		float y = cb.y0 + 30.f;
-		for (const char* line : { "WASD  move,  mouse  aim", "Left button  fire", "Right button / Space  logic-bomb", "P  autopilot" }) {
-			p.text(row(in, y, 14.f), line, ui::dim, fx::Align::Left, true);
-			y += 14.f;
+		if (touch) {
+			// fingers: a thumb stick on the left, aim and fire on the right, buttons for the rest
+			for (const char* line : { "Left thumb  move", "Touch the arena  aim and fire" }) {
+				p.text(row(in, y, 14.f), line, ui::dim, fx::Align::Left, true);
+				y += 14.f;
+			}
+			const float half = (in.w() - 8.f) * 0.5f;
+			const fx::Box bomb{ in.x0, in.y1 - 54.f, in.x0 + half, in.y1 - 30.f };
+			const fx::Box auto_{ in.x1 - half, in.y1 - 54.f, in.x1, in.y1 - 30.f };
+			if (!r.over() && button(p, bomb, Icon::Bomb, "Bomb") && onRiftBomb) onRiftBomb();
+			if (!r.over() && button(p, auto_, Icon::Route, "Autopilot", true, riftAutopilot) && onRiftAutopilot) onRiftAutopilot();
+		} else {
+			for (const char* line : { "WASD  move,  mouse  aim", "Left button  fire", "Right button / Space  logic-bomb", "P  autopilot" }) {
+				p.text(row(in, y, 14.f), line, ui::dim, fx::Align::Left, true);
+				y += 14.f;
+			}
 		}
-		if (!r.over() && button(p, { in.x0, in.y1 - 24.f, in.x1, in.y1 }, "JACK OUT  [Esc]") && onLeaveRift) onLeaveRift();
+		if (!r.over() && button(p, { in.x0, in.y1 - 24.f, in.x1, in.y1 }, touch ? "JACK OUT" : "JACK OUT  [Esc]") && onLeaveRift) onLeaveRift();
 	}
 
 	// banners
