@@ -23,6 +23,8 @@ const char* shortWeapon(Weapon w)
 	case Weapon::PurgeSpike: return "Purge spike";
 	case Weapon::PurgeLance: return "Purge lance";
 	case Weapon::HexSpike: return "Hex spike";
+	case Weapon::PurgeMissile: return "Missile salvo";
+	case Weapon::PurgeShell: return "Purge shell";
 	}
 	return "";
 }

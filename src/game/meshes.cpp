@@ -344,7 +344,8 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 	}
 	replace(pirate, "pirate");
 	replace(swarm, "swarm");
-	static const char* strainModels[kStrainShapes] = { nullptr, "purger_leech", "purger_husk", "purger_lancer", "purger_hex", "purger_brood" };
+	static const char* strainModels[kStrainShapes] = { nullptr, "purger_leech", "purger_husk", "purger_lancer", "purger_hex", "purger_brood",
+		"purger_cruiser", "purger_bombarder" };
 	for (int k = 0; k < kStrainShapes; ++k) {
 		strains[k] = swarm;
 		if (strainModels[k]) replace(strains[k], strainModels[k]);

@@ -36,9 +36,10 @@ struct Meshes {
 	Shape pirate;
 	Shape swarm;
 	/// One shape a Purger strain (world.h's Strain order: Swarm, Leech, Husk, Lancer,
-	/// Hex, Brood), each drawn from how it fights; data/models/purger_<name>.glb, or
-	/// the plain swarm where a file is missing. A Brood's mites have their own.
-	static constexpr int kStrainShapes = 6;
+	/// Hex, Brood, Cruiser, Bombarder), each drawn from how it fights;
+	/// data/models/purger_<name>.glb, or the plain swarm where a file is missing.
+	/// A Brood's mites have their own.
+	static constexpr int kStrainShapes = 8;
 	Shape strains[kStrainShapes];
 	Shape mite;
 	const Shape& purgerShape(int strain, bool isMite) const

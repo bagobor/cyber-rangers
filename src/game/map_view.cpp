@@ -697,8 +697,8 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 			if (a.strain == Strain::Swarm)
 				m = glm::rotate(m, m_time * (0.8f + 1.f * hash01(a.id, 10)) + 2.f * kPi * hash01(a.id, 11),
 					glm::normalize(glm::vec3(hash01(a.id, 12) - 0.5f, 1.f, hash01(a.id, 13) - 0.5f)));
-			else if (a.strain == Strain::Leech || a.strain == Strain::Lancer)
-				m = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(a.strain == Strain::Lancer ? 0.8f : 0.9f));
+			else if (a.strain == Strain::Leech || a.strain == Strain::Lancer || a.strain == Strain::Cruiser || a.strain == Strain::Bombarder)
+				m = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(a.strain == Strain::Lancer || a.strain == Strain::Cruiser ? 0.8f : 0.9f));
 			else
 				m = glm::rotate(m, m_time * (0.4f + 0.6f * hash01(a.id, 10)) + 2.f * kPi * hash01(a.id, 11), glm::vec3(0, 1, 0));
 			put(list, agentId(a.id), m_meshes.purgerShape(int(a.strain), false), m, c, 2.5f + pulse);

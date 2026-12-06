@@ -305,3 +305,133 @@ TEST_CASE("a dug-in mark carries into battle: the name, the weapon tier, the hul
 	CHECK(c.mounts.front().tier == 2);
 	CHECK(c.maxHull == a.maxHull);
 }
+
+TEST_CASE("a Cruiser's missiles and a Bombarder's shells outrange every rig gun")
+{
+	const float rigBest = std::max({ weaponSpec(Weapon::Icebreaker).range, weaponSpec(Weapon::FragPacket).range,
+		weaponSpec(Weapon::LogicBomb).range });
+	CHECK(weaponSpec(Weapon::PurgeMissile).range > rigBest);
+	CHECK(weaponSpec(Weapon::PurgeShell).range > rigBest);
+	CHECK(weaponSpec(Weapon::PurgeMissile).homing);
+	CHECK(weaponSpec(Weapon::PurgeShell).minRange > 0.f);
+	World w = generate(1);
+	w.cycle = 160;
+	Agent cruiser, bombarder;
+	detail::makePurger(w, cruiser, Strain::Cruiser);
+	detail::makePurger(w, bombarder, Strain::Bombarder);
+	CHECK(cruiser.name.rfind("Cruiser #", 0) == 0);
+	CHECK(cruiser.mounts.at(0).weapon == Weapon::PurgeMissile);
+	CHECK(bombarder.mounts.at(0).weapon == Weapon::PurgeShell);
+	CHECK(cruiser.speed < strainSpec(Strain::Swarm).speed);
+	// both join late in the war
+	Rng rng(3);
+	for (int k = 0; k < 300; ++k) {
+		const Strain s = pickStrain(rng, 100);
+		CHECK(s != Strain::Cruiser);
+		CHECK(s != Strain::Bombarder);
+	}
+}
+
+TEST_CASE("a Cruiser stands off past the rig's icebreakers and its salvos still land")
+{
+	World w = arena(Strain::Cruiser, 160);
+	w.me().hull = w.me().maxHull = 100000;
+	Battle b = startBattle(w, w.me().subnet);
+	for (Mount& m : b.units[size_t(b.player)].mounts) m.armed = false;	// the player holds fire
+	const int u = purgerUnit(b);
+	REQUIRE(u >= 0);
+	CHECK(b.units[size_t(u)].turn == doctest::Approx(kMaxTurn));	// heavy: it turns like a rig
+	int salvos = 0, hits = 0;
+	for (int r = 0; r < 12 && !b.over(); ++r) {
+		Combatant& me = b.units[size_t(b.player)];
+		me.plot = me.pos;
+		battleRound(b);
+		for (const Shot& s : b.shots)
+			if (s.from == u) {
+				CHECK(s.weapon == Weapon::PurgeMissile);
+				++salvos;
+				hits += s.hit;
+			}
+	}
+	const float d = glm::distance(b.units[size_t(u)].pos, b.units[size_t(b.player)].pos);
+	CHECK(d > weaponSpec(Weapon::Icebreaker).range);
+	CHECK(d <= weaponSpec(Weapon::PurgeMissile).range);
+	CHECK(salvos >= 4);
+	CHECK(hits >= 2);
+}
+
+TEST_CASE("purge shells land a round after they are fired, on whoever stays in the blast")
+{
+	auto shelled = [](bool dodge) {
+		World w = arena(Strain::Bombarder, 160);
+		w.me().hull = w.me().maxHull = 100000;
+		w.me().maxFirewall = 0;
+		Battle b = startBattle(w, w.me().subnet);
+		Combatant& me = b.units[size_t(b.player)];
+		for (Mount& m : me.mounts) m.armed = false;
+		me.firewall = me.maxFirewall = 0;
+		const int u = purgerUnit(b);
+		REQUIRE(u >= 0);
+		// stand still until a volley is in the air
+		for (int r = 0; r < 12 && b.strikes.empty() && !b.over(); ++r) {
+			me.plot = me.pos;
+			battleRound(b);
+		}
+		// a bracket of two: where the rig would be holding course, and where it is (or beside)
+		REQUIRE(b.strikes.size() == 2);
+		for (const Strike& st : b.strikes) {
+			CHECK(st.from == u);
+			CHECK(st.round == b.round);
+		}
+		CHECK(glm::distance(b.strikes[0].at, b.strikes[1].at) >= kShellBlast);
+		CHECK(underStrike(b, b.player, me.pos));
+		for (const Shot& s : b.shots) CHECK(s.from != u);	// nothing lands the round it is fired
+		const int before = me.hull;
+		// next round: stay put, or let the autopilot steer clear of both marks
+		me.hasGoal = false;
+		if (dodge) {
+			aiPlot(b, b.player);
+			CHECK_FALSE(underStrike(b, b.player, steer(b, b.player, me.plot)));
+		} else {
+			me.plot = me.pos;
+		}
+		const std::vector<Strike> marks = b.strikes;
+		battleRound(b);
+		int landed = 0, hit = 0;
+		for (const Shot& s : b.shots)
+			if (s.from == u && s.weapon == Weapon::PurgeShell) {
+				++landed;
+				hit += s.hit;
+				CHECK(std::any_of(marks.begin(), marks.end(), [&](const Strike& st) { return st.at == s.toPos; }));
+			}
+		CHECK(landed == 2);
+		CHECK(hit == (dodge ? 0 : 1));
+		return before - me.hull;
+	};
+	CHECK(shelled(false) > 0);
+	CHECK(shelled(true) == 0);
+}
+
+TEST_CASE("a Bombarder cannot shell what is close, and the AI steers out of a shell's mark")
+{
+	World w = arena(Strain::Bombarder, 160);
+	Battle b = startBattle(w, w.me().subnet);
+	const int u = purgerUnit(b);
+	REQUIRE(u >= 0);
+	Combatant& me = b.units[size_t(b.player)];
+	me.pos = b.units[size_t(u)].pos + glm::vec2(weaponSpec(Weapon::PurgeShell).minRange * 0.5f, 0.f);
+	CHECK(fireTarget(b, u, 0) == -1);
+	me.pos = b.units[size_t(u)].pos + glm::vec2(weaponSpec(Weapon::PurgeShell).minRange + 1.f, 0.f);
+	CHECK(fireTarget(b, u, 0) == b.player);
+	// a shell marked on the player: the autopilot's move ends outside the blast
+	me.pos = me.from = glm::vec2(-4.f, 0.f);
+	Strike st;
+	st.from = u;
+	st.mount = 0;
+	st.at = me.pos;
+	st.round = b.round;
+	b.strikes.push_back(st);
+	aiPlot(b, b.player);
+	CHECK_FALSE(underStrike(b, b.player, steer(b, b.player, me.plot)));
+	CHECK_FALSE(underStrike(b, u, b.units[size_t(u)].pos));	// its own shell does not threaten it
+}

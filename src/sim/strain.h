@@ -10,6 +10,10 @@
 //   Hex       hex spikes strip firewalls and leave thick corruption
 //   Brood     compiles a mite every fourth round of a battle; spawns more
 //             swarms where it holds fallen ground
+//   Cruiser   a missile cruiser: homing salvos from past a rig's reach;
+//             slow, it turns like a rig
+//   Bombarder lobs purge shells that land a round later in a wide blast;
+//             it cannot fire at anything close
 //
 // A strain scales the swarm's hull (which grows with the war) and its attack
 // in off-screen fights, and sets its speed, evasion, firewall, weapon, how fast

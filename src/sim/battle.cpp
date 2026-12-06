@@ -98,7 +98,16 @@ Combatant daemon(int n)
 	return c;
 }
 
-float reachOf(const Combatant& c)
+/// Heavy strains turn like rigs; the rest of the Purgers turn tighter.
+float turnOf(const Combatant& c)
+{
+	if (c.side != BattleSide::Purger || c.strain == Strain::Cruiser || c.strain == Strain::Bombarder) return kMaxTurn;
+	return kSwarmTurn;
+}
+
+} // namespace
+
+float maxReach(const Combatant& c)
 {
 	float r = 0.f;
 	for (const Mount& m : c.mounts)
@@ -106,7 +115,12 @@ float reachOf(const Combatant& c)
 	return r;
 }
 
-} // namespace
+bool underStrike(const Battle& b, int unit, glm::vec2 at)
+{
+	for (const Strike& s : b.strikes)
+		if (s.from >= 0 && b.hostile(s.from, unit) && glm::distance(s.at, at) <= kShellBlast) return true;
+	return false;
+}
 
 bool Battle::hostile(int a, int b) const
 {
@@ -178,7 +192,7 @@ Battle startBattle(World& w, int subnet)
 		c.boss = c.agent >= 0 && (c.agent == w.wardenPrime || c.agent == w.vexCorrin);
 		c.from = c.plot = c.pos;
 		c.heading = glm::vec2(c.side == BattleSide::Coalition ? 1.f : -1.f, 0.f);
-		c.turn = c.side == BattleSide::Purger ? kSwarmTurn : kMaxTurn;
+		c.turn = turnOf(c);
 		c.cooldown.assign(c.mounts.size(), 0);
 	}
 
@@ -301,6 +315,8 @@ void aiPlot(Battle& b, int u)
 		case Strain::Lancer: reach = 0.9f; break;
 		case Strain::Husk: reach = 0.35f; break;
 		case Strain::Leech: reach = 0.4f; break;
+		case Strain::Cruiser: reach = 0.7f; break;		// stands off, about as far as an icebreaker reaches
+		case Strain::Bombarder: reach = 0.6f; break;	// well outside its shells' minimum range
 		default: reach = 0.5f; break;
 		}
 	if (c.kind == AgentKind::Wingman) {
@@ -328,9 +344,29 @@ void aiPlot(Battle& b, int u)
 	// fan out so a pack does not stack on one spot
 	const float fan = float(u % 3 - 1) * 0.35f;
 	dir = glm::vec2(dir.x * std::cos(fan) - dir.y * std::sin(fan), dir.x * std::sin(fan) + dir.y * std::cos(fan));
-	glm::vec2 want = to + dir * (reachOf(c) * reach);
+	glm::vec2 want = to + dir * (maxReach(c) * reach);
 	if (glm::length(want) > b.radius * 0.9f) want = glm::normalize(want) * b.radius * 0.9f;
 	c.plot = clampMove(b, u, want);
+	// a purge shell's mark where the move ends: the nearest stretch that ends clear of
+	// every blast instead (holding still, or a half or full move in one of 16 ways)
+	if (underStrike(b, u, steer(b, u, c.plot))) {
+		const glm::vec2 wanted = c.plot;
+		glm::vec2 best = c.plot;
+		float bestCost = 1e9f;
+		for (int k = 0; k <= 16; ++k)
+			for (float f : { 0.5f, 1.f }) {
+				const float a = float(k) * 6.2832f / 16.f;
+				const glm::vec2 to = k == 16 ? c.pos : c.pos + glm::vec2(std::cos(a), std::sin(a)) * c.speed * f;
+				const glm::vec2 end = steer(b, u, to);
+				if (glm::length(end) > b.radius * 0.92f || underStrike(b, u, end)) continue;
+				const float cost = glm::distance(end, wanted);
+				if (cost < bestCost) {
+					bestCost = cost;
+					best = to;
+				}
+			}
+		c.plot = best;
+	}
 }
 
 float hitChance(const Battle& b, int from, int to, int mount)
@@ -357,10 +393,11 @@ int fireTarget(const Battle& b, int from, int mount)
 	const Combatant& c = b.units[size_t(from)];
 	const Mount& m = c.mounts[size_t(mount)];
 	if (!c.active() || !m.armed || m.broken() || c.cooldown[size_t(mount)] > 0) return -1;
-	const float range = weaponSpec(m.weapon).range;
+	const float range = weaponSpec(m.weapon).range, closest = weaponSpec(m.weapon).minRange;
 	auto inRange = [&](int j) {
 		const Combatant& o = b.units[size_t(j)];
-		return o.active() && b.hostile(from, j) && glm::distance(c.pos, o.pos) <= range;
+		const float d = glm::distance(c.pos, o.pos);
+		return o.active() && b.hostile(from, j) && d <= range && d >= closest;
 	};
 	if (c.target >= 0 && inRange(c.target)) return c.target;
 	int best = -1;
@@ -480,6 +517,31 @@ void battleRound(Battle& b)
 		bool splash;
 	};
 	std::vector<Hit> hits;
+	// last round's purge shells land first, on whatever stands in the blast
+	std::vector<Strike> flying;
+	for (const Strike& st : b.strikes) {
+		if (st.round >= b.round) {
+			flying.push_back(st);
+			continue;
+		}
+		Shot shot;
+		shot.from = st.from;
+		shot.mount = st.mount;
+		shot.weapon = Weapon::PurgeShell;
+		shot.fromPos = st.fromPos;
+		shot.toPos = st.at;
+		shot.damage = st.damage;
+		const int index = int(b.shots.size());
+		for (int k = 0; k < int(b.units.size()); ++k) {
+			if (!b.units[size_t(k)].active() || !b.hostile(st.from, k)) continue;
+			if (glm::distance(b.units[size_t(k)].pos, st.at) > kShellBlast) continue;
+			hits.push_back({ k, st.damage, st.from, index, shot.hit });	// the first one caught takes the shot, the rest the blast
+			if (!shot.hit) shot.to = k;
+			shot.hit = true;
+		}
+		b.shots.push_back(shot);
+	}
+	b.strikes = std::move(flying);
 	for (int u = 0; u < int(b.units.size()); ++u) {
 		Combatant& c = b.units[size_t(u)];
 		const int n = int(c.mounts.size());
@@ -496,6 +558,34 @@ void battleRound(Battle& b)
 				continue;
 			}
 			if (c.charge > 0) c.energy -= s.energy;
+			if (mount.weapon == Weapon::PurgeShell) {
+				// lobbed where the target is heading if it keeps its course; it lands next round
+				const Combatant& tc = b.units[size_t(t)];
+				glm::vec2 at = tc.pos + (tc.pos - tc.from);
+				const float d = glm::distance(c.pos, at);
+				if (d > s.range) at = c.pos + (at - c.pos) * (s.range / d);
+				// a bracket of two: one where it is heading, one where it is now (or beside
+				// that, when it hardly moves), so neither holding course nor stopping is safe
+				glm::vec2 second = tc.pos;
+				if (glm::distance(second, at) < kShellBlast) {
+					const glm::vec2 d = at - c.pos;
+					const glm::vec2 side = glm::length(d) > 1e-3f ? glm::vec2(-d.y, d.x) / glm::length(d) : glm::vec2(0.f, 1.f);
+					second = at + side * (kShellBlast * 1.4f) * (b.rng.chance(0.5f) ? 1.f : -1.f);
+				}
+				for (const glm::vec2 p : { at, second }) {
+					Strike st;
+					st.from = u;
+					st.mount = m;
+					st.at = p;
+					st.fromPos = c.pos;
+					st.round = b.round;
+					const float scale = c.damage * b.rng.range(0.8f, 1.2f);
+					st.damage = std::max(1, int(std::lround(float(weaponDamage(mount)) * scale)));
+					b.strikes.push_back(st);
+				}
+				c.cooldown[size_t(m)] = s.reload + 1;
+				continue;
+			}
 			Shot shot;
 			shot.from = u;
 			shot.to = t;

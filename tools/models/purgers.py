@@ -11,9 +11,15 @@
 #   purger_hex     a hexagonal core with a hex spike at each corner
 #   purger_brood   a sac ringed with egg pods, a mite's nucleus glowing in each
 #   purger_mite    a small tick: six legs and two mandibles
+#   purger_cruiser a missile cruiser: a long armoured hull, a wedge prow, two
+#                  missile pods whose launch tubes glow on top
+#   purger_bombarder a squat mortar: a wide braced body, one fat barrel aimed up
+#                  and ahead, its muzzle a ring of light from above
 # Body parts use the dark purger_shell material, the neon parts (`_trim`) the
 # white trim one, which the game tints with the strain's colour. Metres, Z up,
 # noses along +X; the plain swarm is about 0.33 across.
+#
+# Set ONLY = ['purger_cruiser', ...] before exec() to build and export just those.
 import bpy, os
 
 exec(open(os.path.join(os.path.dirname(bpy.data.filepath), '..', 'tools', 'models', 'kit.py')).read())
@@ -148,13 +154,65 @@ def mite(loc):
     finish('purger_mite_trim', t, TRIM, loc)
 
 
+# --- cruiser: a missile cruiser ----------------------------------------------------
+def cruiser(loc):
+    b = bmesh.new()
+    # the hull: a long armoured box, a wedge prow ahead, an engine block behind
+    hull(b, [(0.24, 0, 0.012), (0.16, 0.05, 0.03), (0.16, -0.05, 0.03), (0.16, 0.055, -0.02), (0.16, -0.055, -0.02),
+             (-0.14, 0.06, 0.035), (-0.14, -0.06, 0.035), (-0.14, 0.065, -0.025), (-0.14, -0.065, -0.025),
+             (-0.2, 0.045, 0.02), (-0.2, -0.045, 0.02), (-0.2, 0.045, -0.02), (-0.2, -0.045, -0.02)])
+    hull(b, [(0.05, 0.02, 0.03), (0.05, -0.02, 0.03), (-0.1, 0.025, 0.03), (-0.1, -0.025, 0.03),  # the bridge spine
+             (0.02, 0.014, 0.065), (0.02, -0.014, 0.065), (-0.08, 0.018, 0.07), (-0.08, -0.018, 0.07)])
+    for s in (1, -1):  # the missile pods along the flanks
+        bmesh.ops.create_cube(b, size=1, matrix=Matrix.Translation((-0.02, 0.095 * s, 0.01)) @ Matrix.Diagonal((0.2, 0.06, 0.045, 1)))
+        cone(b, (-0.04, 0.06 * s, 0.0), (-0.04, 0.072 * s, 0.0), 0.02, 0.02, 6)  # the pylon
+    finish('purger_cruiser', b, SHELL, loc)
+    t = bmesh.new()
+    for s in (1, -1):  # launch tubes, two rows of four on each pod's top
+        for i in range(4):
+            for j in (-1, 1):
+                x, y = -0.095 + 0.05 * i, 0.095 * s + 0.014 * j
+                bmesh.ops.create_cube(t, size=1, matrix=Matrix.Translation((x, y, 0.034)) @ Matrix.Diagonal((0.026, 0.018, 0.004, 1)))
+    line(t, (0.235, 0, 0.016), (0.07, 0, 0.034), 0.005)  # the prow's keel line
+    for s in (1, -1):
+        sphere(t, (-0.205, 0.028 * s, 0.0), 0.016, (0.6, 1, 1), 1)  # the drives
+    torus(t, (-0.03, 0, 0.07), (0, 0, 1), 0.02, 0.004, 12, 4)  # the bridge's sensor ring
+    finish('purger_cruiser_trim', t, TRIM, loc)
+
+
+# --- bombarder: a squat mortar ----------------------------------------------------
+def bombarder(loc):
+    b = bmesh.new()
+    sphere(b, (0, 0, 0), 0.12, (1.15, 1, 0.55), 2)  # the low, wide body
+    for k in range(4):  # four braces splayed to the corners
+        a = math.pi / 4 + k * math.pi / 2
+        d = Vector((math.cos(a), math.sin(a), 0))
+        knee = d * 0.17 + Vector((0, 0, 0.01))
+        cone(b, d * 0.08, knee, 0.022, 0.016, 5)
+        cone(b, knee, d * 0.22 + Vector((0, 0, -0.05)), 0.016, 0.006, 5)
+    # the barrel: a fat tube on a turret ring, aimed up and ahead
+    cone(b, (0, 0, 0.04), (0, 0, 0.075), 0.07, 0.065, 10)
+    cone(b, (0.0, 0, 0.06), (0.07, 0, 0.19), 0.045, 0.04, 10)
+    finish('purger_bombarder', b, SHELL, loc)
+    t = bmesh.new()
+    torus(t, (0.07, 0, 0.19), (0.07, 0, 0.13), 0.04, 0.007, 16, 4)  # the muzzle
+    torus(t, (0.035, 0, 0.125), (0.07, 0, 0.13), 0.047, 0.004, 16, 4)  # a band round the barrel
+    torus(t, (0, 0, 0.06), (0, 0, 1), 0.075, 0.005, 20, 4)  # the turret ring
+    for k in range(4):  # a lamp at each brace's foot
+        a = math.pi / 4 + k * math.pi / 2
+        sphere(t, Vector((math.cos(a), math.sin(a), 0)) * 0.215 + Vector((0, 0, -0.045)), 0.012, (1, 1, 1), 1)
+    finish('purger_bombarder_trim', t, TRIM, loc)
+
+
 ROW = -2.2
-for i, (fn, name) in enumerate([(leech, 'purger_leech'), (husk, 'purger_husk'), (lancer, 'purger_lancer'),
-                                (hexa, 'purger_hex'), (brood, 'purger_brood'), (mite, 'purger_mite')]):
-    fn((0.6 + 0.6 * i, ROW, 0))
+MODELS = [(leech, 'purger_leech'), (husk, 'purger_husk'), (lancer, 'purger_lancer'), (hexa, 'purger_hex'),
+          (brood, 'purger_brood'), (mite, 'purger_mite'), (cruiser, 'purger_cruiser'), (bombarder, 'purger_bombarder')]
+ONLY = globals().get('ONLY')
+for i, (fn, name) in enumerate(MODELS):
+    if not ONLY or name in ONLY:
+        fn((0.6 + 0.6 * i, ROW, 0))
 
 
-NAMES = [n + s for n in ('purger_leech', 'purger_husk', 'purger_lancer', 'purger_hex', 'purger_brood', 'purger_mite')
-         for s in ('', '_trim')]
+NAMES = [n + s for _, n in MODELS if not ONLY or n in ONLY for s in ('', '_trim')]
 
 export(NAMES)

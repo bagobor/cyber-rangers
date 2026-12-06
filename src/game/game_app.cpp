@@ -540,6 +540,8 @@ const char* hullHitEffect(Weapon w)
 	case Weapon::PurgeSpike: return "corrupt_hit";
 	case Weapon::PurgeLance: return "lance_hit";
 	case Weapon::HexSpike: return "hex_hit";
+	case Weapon::PurgeMissile: return "logic_hit";
+	case Weapon::PurgeShell: return "corrupt_hit";
 	}
 	return "hull_hit";
 }
@@ -563,15 +565,24 @@ void GameApp::executeRound()
 	for (size_t i = 0; i < b.shots.size(); ++i) {
 		const Shot& s = b.shots[i];
 		const Combatant& from = b.units[size_t(s.from)];
-		m_effects.spawn("muzzle_flash", BattleView::toWorld(s.fromPos), BattleView::shotStart(i), weaponColor(s.weapon),
-			from.boss ? 1.6f : 0.8f);
+		// a purge shell was fired last round: it only falls now
+		if (s.weapon != Weapon::PurgeShell)
+			m_effects.spawn("muzzle_flash", BattleView::toWorld(s.fromPos), BattleView::shotStart(i), weaponColor(s.weapon),
+				from.boss ? 1.6f : 0.8f);
 		const float land = BattleView::shotLand(s, i);
 		const glm::vec3 end = BattleView::shotEnd(s, i);
 		// a packet or a bomb that misses still goes off where it lands, weaker
 		const float strength = s.hit ? 1.f : 0.55f;
 		if (s.weapon == Weapon::FragPacket) m_effects.spawn("frag_burst", end, land, glm::vec4(1.f, 1.f, 1.f, strength), strength);
 		if (s.weapon == Weapon::LogicBomb) m_effects.spawn("logic_blast", end, land, glm::vec4(1.f, 1.f, 1.f, strength), strength);
+		if (s.weapon == Weapon::PurgeShell) {	// the whole blast goes off, hit or not
+			m_effects.spawn("logic_blast", end, land, weaponColor(s.weapon), 1.8f);
+			m_effects.spawn("frag_burst", end, land + 0.04f, glm::vec4(1.f, 0.4f, 0.4f, 1.f), 1.2f);
+		}
 	}
+	// a Bombarder's launch: a flash as each new shell goes up
+	for (const Strike& st : b.strikes)
+		if (st.round == b.round) m_effects.spawn("muzzle_flash", BattleView::toWorld(st.fromPos), BattleView::kMove, weaponColor(Weapon::PurgeShell), 1.4f);
 	for (const Impact& imp : b.impacts) {
 		if (imp.shot < 0 || size_t(imp.shot) >= b.shots.size()) continue;
 		const Shot& s = b.shots[size_t(imp.shot)];
@@ -1038,7 +1049,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		detail::syncWing(m_world);
 		m_world.pendingBattle = s;
 		openBattle();
-	} else if (op == "spawn") {	// spawn STRAIN [N]: (debug) N Purgers of a strain (swarm, leech, husk, lancer, hex, brood) where the rig is
+	} else if (op == "spawn") {	// spawn STRAIN [N]: (debug) N Purgers of a strain (swarm, leech, husk, lancer, hex, brood, cruiser, bombarder) where the rig is
 		std::string name;
 		int n = 1;
 		if (!(in >> name)) return false;

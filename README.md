@@ -51,7 +51,9 @@ Saves stay in the browser.
   hold the odd lone raider.
 - Purger strains: plain swarms and quick leeches from the start, then armoured husks,
   long-range lancers, hex swarms that strip firewalls, and broods that compile mites in the
-  middle of a fight. Each has its own look, bounty and way to beat it.
+  middle of a fight. Late in the war come missile cruisers, whose homing salvos outrange
+  your guns, and bombarders, whose shells land a round later on a mark you can steer clear
+  of. Each has its own look, bounty and way to beat it.
 - Battles: when hostiles engage you in a subnet, the fight plays in rounds on a clock, one
   after another. It opens paused: order a move, lock a target, switch mounts, then resume.
   Pause at any moment to change orders, or step one round at a time. Three attack suites with
@@ -393,11 +395,11 @@ script never touches your own:
   other models, with `fx_glow.png` packed in (re-export them after changing the ramp);
   change those scripts and rerun them rather than the files they write.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
-  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-nine
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All thirty-one
   shapes have one: `rig` (the Pathfinder, and the stand-in for any rig), the other chassis
   `rig_courier`, `rig_hauler`, `rig_bulwark`, `rig_wraith`, `rig_arbiter` and `rig_leviathan`, `pirate`, `swarm`,
   the other Purger strains `purger_leech`, `purger_husk`, `purger_lancer`, `purger_hex`,
-  `purger_brood` and the Brood's `purger_mite` (the chassis and the Purgers are built by
+  `purger_brood`, `purger_cruiser`, `purger_bombarder` and the Brood's `purger_mite` (the chassis and the Purgers are built by
   `tools/models/rigs.py` and `tools/models/purgers.py`, which run inside Blender and share
   `tools/models/kit.py`),
   `platform`, `deep`, `hub`, `ranger_node`, `rnd`, `exchange`, `clinic`, `darknet`, the rift

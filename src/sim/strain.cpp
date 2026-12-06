@@ -29,6 +29,10 @@ const StrainSpec kTable[kStrains] = {
 		0.9f, 0.9f, 3.8f, 0.1f, 10, Weapon::HexSpike, 1.f, 220, 80, 2 },
 	{ "Brood", "Compiles a mite every fourth round, and more swarms where it holds ground.",
 		1.5f, 0.8f, 3.f, 0.f, 15, Weapon::PurgeSpike, 1.f, 300, 110, 1 },
+	{ "Cruiser", "A missile cruiser: homing salvos from past your guns' reach. Slow; close in on it.",
+		1.4f, 1.1f, 2.7f, 0.f, 20, Weapon::PurgeMissile, 0.7f, 320, 130, 1 },
+	{ "Bombarder", "Lobs purge shells that land a round later in a wide blast. Steer clear of the marks; up close it cannot fire.",
+		1.5f, 1.2f, 2.4f, 0.f, 10, Weapon::PurgeShell, 0.6f, 280, 150, 1 },
 };
 
 } // namespace

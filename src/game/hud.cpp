@@ -1059,7 +1059,9 @@ Icon weaponIcon(Weapon w)
 	case Weapon::LogicBomb: return Icon::Bomb;
 	case Weapon::PurgeSpike:
 	case Weapon::PurgeLance:
-	case Weapon::HexSpike: return Icon::Infected;
+	case Weapon::HexSpike:
+	case Weapon::PurgeMissile:
+	case Weapon::PurgeShell: return Icon::Infected;
 	}
 	return Icon::Laser;
 }

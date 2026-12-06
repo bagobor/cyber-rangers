@@ -62,6 +62,9 @@
   `src/sim/strain.cpp` (`detail::digIn()`, `raisePurger()`); a swarm's mark is its weapon's
   tier. After touching either, rerun the fight probe numbers and `network_size` in
   docs/DESIGN.md ("readable battles, smooth flight and dug-in swarms").
+- Purge shells (`Strike`, battle.h) land in `battleRound()` before anyone fires; `aiPlot()` dodges
+  them for every AI unit. After changing the Cruiser, the Bombarder or the dodge, rerun
+  `tools/balance/strain_fight.cpp` as in docs/DESIGN.md ("long-range Purgers").
 - Patch prices scale with the rig: `repairScale()` = `rigValue()` / `kStartRigValue`
   (src/sim/fitting.h). `patchCost()`, `patch()` and `repairDocked()` all use it; change the base
   rates in src/sim/rules.cpp, not the scale.

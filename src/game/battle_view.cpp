@@ -61,6 +61,8 @@ glm::vec4 weaponColor(Weapon w)
 	case Weapon::PurgeSpike: return { 1.f, 0.15f, 0.25f, 1.f };
 	case Weapon::PurgeLance: return { 1.f, 0.42f, 0.12f, 1.f };
 	case Weapon::HexSpike: return { 0.55f, 1.f, 0.2f, 1.f };
+	case Weapon::PurgeMissile: return { 1.f, 0.8f, 0.18f, 1.f };
+	case Weapon::PurgeShell: return { 0.55f, 0.45f, 1.f, 1.f };
 	}
 	return glm::vec4(1.f);
 }
@@ -74,6 +76,8 @@ float BattleView::flightTime(Weapon w)
 	case Weapon::PurgeSpike: return 0.1f;
 	case Weapon::PurgeLance: return 0.22f;
 	case Weapon::HexSpike: return 0.12f;
+	case Weapon::PurgeMissile: return 0.55f;	// a salvo that weaves in
+	case Weapon::PurgeShell: return 0.4f;		// falling from high up
 	}
 	return 0.2f;
 }
@@ -82,7 +86,7 @@ glm::vec3 BattleView::shotEnd(const Shot& s, size_t i)
 {
 	const glm::vec3 a = toWorld(s.fromPos);
 	glm::vec3 z = toWorld(s.toPos);
-	if (!s.hit) {
+	if (!s.hit && s.weapon != Weapon::PurgeShell) {	// a shell falls on its mark, hit or not
 		const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
 		z += glm::vec3(-d.z, 0.f, d.x) * (i % 2 ? 0.5f : -0.5f) + d * 0.8f;
 	}
@@ -319,6 +323,53 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 			if (q >= 1.f) sprite(z, 0.55f, col * glm::vec4(1.3f, 1.3f, 1.3f, fade));
 			break;
 		}
+		case Weapon::PurgeMissile: {
+			// a salvo of four: each climbs out to one side, weaves and dives in, trailing smoke
+			for (int k = 0; k < 4; ++k) {
+				const float lag = 0.05f * float(k);
+				if (t < lag || t > fly + lag + 0.15f) continue;
+				const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
+				const glm::vec3 side{ -d.z, 0.f, d.x };
+				const float len = glm::length(z - a);
+				const float spread = (float(k) - 1.5f) * 0.45f;
+				const glm::vec3 c1 = a + d * len * 0.25f + side * (spread * len * 0.3f) + up * (0.6f + 0.15f * float(k % 2));
+				const glm::vec3 c2 = z - d * len * 0.25f - side * (spread * len * 0.15f) + up * 0.4f;
+				auto at = [&](float q) {
+					const float u = 1.f - q;
+					return u * u * u * a + 3.f * u * u * q * c1 + 3.f * u * q * q * c2 + q * q * q * z;
+				};
+				const float q = std::min(1.f, (t - lag) / fly);
+				const float fade = 1.f - smooth((t - lag - fly) / 0.15f);
+				for (int j = 1; j < 14; ++j) {	// the smoke, greying as it thins
+					const float qj = q - 0.025f * float(j);
+					if (qj <= 0.f) break;
+					const float thin = 1.f - float(j) / 14.f;
+					sprite(at(qj), 0.05f + 0.07f * (1.f - thin), glm::vec4(0.75f, 0.6f, 0.45f, 0.35f * thin * fade));
+				}
+				if (q < 1.f) {
+					sprite(at(q), 0.13f, col * glm::vec4(1.4f, 1.4f, 1.4f, 1.f));
+					sprite(at(q), 0.05f, white);
+				} else if (s.hit) {
+					sprite(z + side * spread * 0.2f, 0.4f * fade, col * glm::vec4(1.3f, 1.3f, 1.3f, fade));
+				}
+			}
+			break;
+		}
+		case Weapon::PurgeShell: {
+			// a shell dropping out of the sky onto its mark, a bright streak above it
+			if (t > fly + 0.1f) break;
+			const float q = std::min(1.f, t / fly);
+			const glm::vec3 top = z + up * 5.f + glm::normalize(a - z + glm::vec3(1e-4f)) * 1.2f;
+			const glm::vec3 head = glm::mix(top, z, q * q);
+			const glm::vec3 tail = glm::mix(top, z, std::max(0.f, q * q - 0.25f));
+			for (int j = 0; j <= 10; ++j) {
+				const float k = float(j) / 10.f;
+				sprite(glm::mix(tail, head, k), 0.06f + 0.18f * k, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.7f * k));
+			}
+			sprite(head, 0.3f, white);
+			if (q >= 1.f) sprite(z, 1.4f, col * glm::vec4(1.4f, 1.4f, 1.4f, 1.f - (t - fly) / 0.1f));
+			break;
+		}
 		case Weapon::HexSpike:
 		case Weapon::PurgeSpike: {
 			// a crackling arc that jumps to the target and redraws itself
@@ -482,6 +533,8 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 					case Strain::Lancer: size = 2.8f; break;
 					case Strain::Hex: size = 3.f; spin = 1.8f; break;
 					case Strain::Brood: size = 4.f; spin = 0.5f; break;
+					case Strain::Cruiser: size = 4.2f; break;		// long and heavy: it faces its heading
+					case Strain::Bombarder: size = 3.8f; break;
 					}
 				}
 				if (tumble) m = glm::rotate(m, m_time * spin + float(u), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
@@ -519,8 +572,10 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 
 	// shots, once the moves are done
 	if (animating() && m_anim >= kMove) shots(b, list, lines);
+	strikes(b, lines);
 
 	if (b.over()) return;
+	hostileRanges(b, lines);
 	threats(b, lines);
 	const Combatant& me = b.units[size_t(b.player)];
 	if (!me.active()) return;
@@ -596,6 +651,76 @@ void BattleView::threats(const Battle& b, std::vector<fx::LineVertex>& lines) co
 		circle(lines, toWorld(unitPos(b, b.player), 0.06f), 0.85f + 0.05f * std::sin(m_time * 6.f),
 			glm::vec4(1.f, 0.25f, 0.3f, heat), 32, true);
 	}
+}
+
+void BattleView::hostileRanges(const Battle& b, std::vector<fx::LineVertex>& lines) const
+{
+	const Combatant& me = b.units[size_t(b.player)];
+	const glm::vec2 mine = unitPos(b, b.player);
+	for (int u = 0; u < int(b.units.size()); ++u) {
+		const Combatant& c = b.units[size_t(u)];
+		if (!c.active() || !b.hostile(b.player, u) || !visible(b, u) || c.mounts.empty()) continue;
+		const glm::vec2 at = unitPos(b, u);
+		const float reach = maxReach(c);
+		if (reach <= 0.f) continue;
+		const glm::vec4 col = c.side == BattleSide::Purger ? weaponColor(c.mounts.front().weapon) : glm::vec4(1.f, 0.6f, 0.15f, 1.f);
+		const float d = glm::distance(at, mine);
+		const bool inside = me.active() && d <= reach;
+		// the edge of its reach, while the rig is near that edge: inside it solid, outside dashed
+		// (a long gun's ring spans most of the arena, so it shows only where it helps)
+		if (std::abs(d - reach) < 4.f)
+			circle(lines, toWorld(at, 0.01f), reach * kScale, col * glm::vec4(1, 1, 1, inside ? 0.3f : 0.12f), 72, !inside);
+		for (const Mount& m : c.mounts)
+			if (const float dead = weaponSpec(m.weapon).minRange; dead > 0.f)
+				circle(lines, toWorld(at, 0.01f), dead * kScale, col * glm::vec4(1, 1, 1, 0.18f), 32, true);
+	}
+}
+
+void BattleView::strikes(const Battle& b, std::vector<fx::LineVertex>& lines) const
+{
+	const glm::vec4 red{ 1.f, 0.45f, 0.15f, 1.f };	// hot orange: apart from the pink of the threat lines
+	const glm::vec3 up{ 0.f, 1.f, 0.f };
+	// a blast's mark: a turning dashed ring the size of the blast, a ring closing on the
+	// centre as it comes due, and cross hairs; `due` 0..1 is how close it is to falling
+	auto mark = [&](glm::vec2 p, float due, float alpha) {
+		const glm::vec3 c = toWorld(p, 0.03f);
+		const float R = kShellBlast * kScale;
+		const float pulse = 0.5f + 0.5f * std::sin(m_time * (6.f + 10.f * due));
+		std::vector<fx::LineVertex> ring;
+		circle(ring, glm::vec3(0.f), R, red * glm::vec4(1, 1, 1, alpha * (0.55f + 0.35f * pulse)), 40, true);
+		const float spin = m_time * 0.8f;
+		for (fx::LineVertex& v : ring) {
+			const glm::vec3 o = v.pos;
+			v.pos = c + glm::vec3(o.x * std::cos(spin) - o.z * std::sin(spin), 0.f, o.x * std::sin(spin) + o.z * std::cos(spin));
+		}
+		lines.insert(lines.end(), ring.begin(), ring.end());
+		circle(lines, c, R * 1.04f, red * glm::vec4(1, 1, 1, alpha * (0.35f + 0.4f * pulse)), 40);
+		circle(lines, c, R * (1.f - 0.85f * due), red * glm::vec4(1, 1, 1, alpha * 0.8f), 32);
+		cross(lines, c, R * 0.25f, red * glm::vec4(1, 1, 1, alpha));
+	};
+	for (const Strike& st : b.strikes) {
+		if (st.round == b.round && animating()) {
+			// fired this round: a shell climbing out of sight, then its mark
+			const float t = m_anim - kMove;
+			if (t < 0.f) continue;
+			if (t < 0.5f) {
+				const glm::vec3 from = toWorld(st.fromPos);
+				const glm::vec3 p = from + up * (t / 0.5f) * 5.f;
+				segment(lines, from, p, glm::vec4(0.55f, 0.45f, 1.f, 0.f), glm::vec4(0.8f, 0.7f, 1.f, 1.f - t / 0.5f));
+			}
+			if (t > 0.3f) mark(st.at, 0.f, std::min(1.f, (t - 0.3f) / 0.3f));
+			continue;
+		}
+		mark(st.at, st.round < b.round ? 0.5f : 0.f, 1.f);
+	}
+	// shells falling this round: the mark stays until the blast
+	if (animating())
+		for (size_t i = 0; i < b.shots.size(); ++i) {
+			const Shot& s = b.shots[i];
+			if (s.weapon != Weapon::PurgeShell) continue;
+			const float land = shotLand(s, i);
+			if (m_anim < land) mark(s.toPos, std::clamp(0.5f + 0.5f * m_anim / land, 0.f, 1.f), 1.f);
+		}
 }
 
 void BattleView::ranges(const Battle& b, std::vector<fx::LineVertex>& lines) const

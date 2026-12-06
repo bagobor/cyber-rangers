@@ -1342,7 +1342,7 @@ Swarms got the looser limit because the rig's limit alone tilted fights toward t
 | Arbiter Mk III vs 8 swarms, cycle 200 | 97% → 95.5% → 97% |
 
 **Digging in** (`src/sim/strain.cpp`). A subnet whose swarms have no player, AI Ranger, wingman
-or security daemon with them counts the cycles (`Subnet::heldFor`). Every `kDigEvery` (10)
+or security daemon with them counts the cycles (`Subnet::heldFor`). Every `kDigEvery` (12)
 cycles its swarms go up a mark (`Subnet::dug`, to Mk IV at most): each mark adds 15% hull
 (`kMarkHull`), 10% off-screen attack (`kMarkAttack`), 5 firewall (`kMarkFirewall`) and a weapon
 tier, so 30% more damage in battle. Every `kGrowEvery` (10) cycles one more swarm compiles
@@ -1383,6 +1383,63 @@ the rise.
 
 **Save version 18** writes `heldFor` and `dug` for each subnet. Older saves load with nothing
 dug in; a swarm's mark is its weapon's tier, which saves already kept.
+
+## After milestone 8: long-range Purgers
+
+Every Purger gun was shorter than a rig's: the purge spike reaches 4.5, the hex spike 5, the
+Lancer's purge lance 9, against the icebreaker's 9 and the logic-bomb's 12. Two late strains
+now outrange the rigs (`src/sim/strain.cpp`, weapons in `src/sim/rules.cpp`):
+
+| Strain | Weapon | Range | Damage | Hit | Reload | From cycle |
+|---|---|---|---|---|---|---|
+| Cruiser | missile salvo, homing | 14 | 13 | 70% | 1 | 130 |
+| Bombarder | purge shells, two a volley | 16 (not under 4) | 22 each | blast 2.8 | 2 | 150 |
+
+**The Cruiser** is a missile cruiser: 1.4 swarm hulls, 20 firewall, speed 2.7, and it turns like
+a rig (`kMaxTurn`), not like a swarm. It stands off at 70% of its reach from its target, about
+an icebreaker's range: a first try at 85% kept it out at the ring's edge, where fights ran to the
+200-round cap with the rig's guns worn out. Homing salvos lose no accuracy with range.
+
+**The Bombarder** lobs purge shells (`Strike`, battle.h). A volley is a bracket of two: one
+where its target would be if it held its course, one where it is now (or beside that, when it
+hardly moves). The shells land after the next round's moves and hit every hostile within
+`kShellBlast` (2.8) of the mark, whoever fired them still alive or not. It cannot fire at
+anything nearer than 4 (`WeaponSpec::minRange`), so a rig that closes in is safe from it. The
+AI (wingmen, botnet, daemons and the autopilot) picks the nearest move that ends clear of every
+mark (`aiPlot()`); a dodge never takes it out through the ring.
+
+In battle the Cruiser is gold, the Bombarder indigo. A salvo is four missiles that climb, weave
+and dive in on smoke trails; a shell climbs out of sight from the Bombarder, its mark appears
+on the ground (a turning orange ring the size of the blast, a ring closing in as it comes due),
+and the next round it drops onto the mark and bursts. Every hostile shows the edge of its reach
+while the rig is near that edge, solid once the rig is inside, and the Bombarder's dead zone
+dashed. Models: `purger_cruiser` (a long hull, two missile pods with glowing tubes) and
+`purger_bombarder` (a braced mortar), built by `tools/models/purgers.py` (`ONLY = [...]`
+builds a few).
+
+Fight probe (`tools/balance/strain_fight.cpp`, 200 seeds, autopilot on both sides), K of the
+pack forced to one strain, the rest the cycle's mix; "no dodge" is a player who never steers
+clear of a mark:
+
+| Fight | Swarm | Lancer | Cruiser | Bombarder | Bombarder, no dodge |
+|---|---|---|---|---|---|
+| starting rig vs 3 (1 forced), cycle 150 | 33.5% | 20% | 20% | 68% | 13.5% |
+| Bulwark Mk II vs 6 (2 forced), cycle 150 | 53% | 53.5% | 44.5% | 87% | 42% |
+| Arbiter Mk III vs 6 (all forced), cycle 200 | 100% | 100% | 98% | 100% | 20% |
+
+A Cruiser is a little harder than a plain swarm and drags a fight out (50 rounds against 25).
+A Bombarder's danger is all in the dodge: the autopilot dodges 96% of shells, and a player who
+ignores the marks does worse than against plain swarms. First tries: missiles at 14 damage and
+80% hit left the Arbiter 40% against six Cruisers; one shell a volley at 22 damage and a 2.2
+blast was dodged so well that two Bombarders made the Bulwark's fight easier (89.5%) than two
+swarms.
+
+The war without the player (`network_size`) barely moves: the default network loses 55% of its
+subnets by cycle 150 (56% before) and the Mesh falls in 17 of 20 (18); Small, Standard and
+Large stay within two points.
+
+Battles are not saved, so the shells in the air need no save version. `spawn cruiser N` and
+`spawn bombarder N` put them beside the rig headless.
 
 ## Later milestones
 

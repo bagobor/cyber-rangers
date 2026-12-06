@@ -46,7 +46,9 @@ float rawFirepower(const Agent& a)
 		case Weapon::LogicBomb: f += d * 1.6f / 2.2f * 1.5f; break;			// the splash
 		case Weapon::PurgeSpike:
 		case Weapon::PurgeLance:
-		case Weapon::HexSpike: break;	// Purger weapons: never on a rig
+		case Weapon::HexSpike:
+		case Weapon::PurgeMissile:
+		case Weapon::PurgeShell: break;	// Purger weapons: never on a rig
 		}
 	}
 	return f * rigBonus(a).damage * fireRate(a);	// a small core slows every gun
@@ -366,7 +368,9 @@ void fireGuns(RiftRun& r, const RiftInput& in)
 		}
 		case Weapon::PurgeSpike:
 		case Weapon::PurgeLance:
-		case Weapon::HexSpike: break;
+		case Weapon::HexSpike:
+		case Weapon::PurgeMissile:
+		case Weapon::PurgeShell: break;
 		}
 	}
 }

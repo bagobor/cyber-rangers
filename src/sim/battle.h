@@ -37,7 +37,8 @@ enum class BattleSide : uint8_t { Coalition, Purger, Pirate };
 /// A full-speed move turns a rig's heading at most this far (radians); a
 /// shorter, slower move turns tighter, and a unit barely moving turns on the spot.
 constexpr float kMaxTurn = 1.4f;
-/// Purger swarms are agile: a full-speed move turns them this far.
+/// Purger swarms are agile: a full-speed move turns them this far (Cruisers
+/// and Bombarders are heavy and turn like rigs).
 constexpr float kSwarmTurn = 2.4f;
 
 struct Combatant {
@@ -113,6 +114,19 @@ struct Impact {
 	bool wore = false;			///< the hit wore one of its weapons or modules
 };
 
+/// A purge shell in the air (a Bombarder's, strain.h): fired at a spot where
+/// its target would be, it lands there after the next round's moves and hits
+/// every hostile of its shooter within kShellBlast. The battle view marks the spot.
+constexpr float kShellBlast = 2.8f;
+struct Strike {
+	int from = -1;				///< the unit that fired it (it lands even if that one is gone)
+	int mount = -1;
+	glm::vec2 at{ 0.f };		///< where it lands
+	glm::vec2 fromPos{ 0.f };	///< where it was fired from
+	int damage = 0;				///< rolled as it is fired
+	int round = 0;				///< the round it was fired; it lands in the next
+};
+
 /// Handshake: the player broadcast the handshake to Warden Prime (endgame.h).
 enum class BattleOutcome : uint8_t { Running, Won, Lost, Escaped, Handshake };
 
@@ -126,6 +140,7 @@ struct Battle {
 	std::vector<Combatant> units;
 	std::vector<Shot> shots;	///< of the last round
 	std::vector<Impact> impacts;	///< of the last round, in the order they landed
+	std::vector<Strike> strikes;	///< purge shells in the air, landing next round
 	std::vector<std::string> log;
 	BattleOutcome outcome = BattleOutcome::Running;
 	bool finished = false;		///< written back to the World
@@ -146,6 +161,10 @@ glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to);
 glm::vec2 steer(const Battle& b, int unit, glm::vec2 to);
 /// steer() for a unit at `pos` facing `heading`, with `speed` (for predicting paths).
 glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius, glm::vec2 to, float turn = kMaxTurn);
+/// Whether a purge shell in the air lands within its blast of `at`, and hurts `unit` there.
+bool underStrike(const Battle& b, int unit, glm::vec2 at);
+/// The longest reach of the unit's working weapons (battle units).
+float maxReach(const Combatant& c);
 /// Whom the AI would go after now: what aiPlot() locks. -1 when no hostile is left.
 int aiTarget(const Battle& b, int unit);
 void plotMove(Battle& b, int unit, glm::vec2 to);

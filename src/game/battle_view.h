@@ -80,6 +80,12 @@ private:
 	void threats(const Battle& b, std::vector<fx::LineVertex>& lines) const;
 	void ranges(const Battle& b, std::vector<fx::LineVertex>& lines) const;
 	void trajectories(const Battle& b, std::vector<fx::LineVertex>& lines) const;
+	/// How far each hostile's guns reach: a faint ring, brighter while the player's
+	/// rig is inside it; a Bombarder's dead zone dashed within.
+	void hostileRanges(const Battle& b, std::vector<fx::LineVertex>& lines) const;
+	/// Purge shells: one rising from its Bombarder, then the blast's mark on the
+	/// ground until it falls there (battle.h, Strike).
+	void strikes(const Battle& b, std::vector<fx::LineVertex>& lines) const;
 	/// The shots in flight at this moment of the round.
 	void shots(const Battle& b, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
 	/// 0..1: how hard unit `u` flashes from a hull hit just now.

@@ -64,12 +64,12 @@ bool goodContraband(Good g);
 using GoodArray = std::array<int, kGoods>;
 
 /// Attack suites. Purger spikes are the swarms' own and never fitted to a rig.
-enum class Weapon : uint8_t { Icebreaker, FragPacket, LogicBomb, PurgeSpike, PurgeLance, HexSpike };
-constexpr int kWeapons = 6;
+enum class Weapon : uint8_t { Icebreaker, FragPacket, LogicBomb, PurgeSpike, PurgeLance, HexSpike, PurgeMissile, PurgeShell };
+constexpr int kWeapons = 8;
 
 /// The kinds of Purger swarm (strain.h).
-enum class Strain : uint8_t { Swarm, Leech, Husk, Lancer, Hex, Brood };
-constexpr int kStrains = 6;
+enum class Strain : uint8_t { Swarm, Leech, Husk, Lancer, Hex, Brood, Cruiser, Bombarder };
+constexpr int kStrains = 8;
 
 struct WeaponSpec {
 	const char* name;
@@ -81,6 +81,7 @@ struct WeaponSpec {
 	int reload;			///< rounds it rests after a shot
 	float wearPerShot;
 	int energy;			///< drawn from the rig's energy store for each shot (fitting.h, energy cores)
+	float minRange;		///< it cannot fire at anything closer (a lobbed purge shell)
 };
 const WeaponSpec& weaponSpec(Weapon w);
 
