@@ -21,13 +21,14 @@ const ChassisSpec kChassis[kChassisCount] = {
 	// name        hull cargo mounts slots speed evasion fw  price  tier maker
 	{ "Courier", 90, 60, 2, 2, 3.6f, 0.14f, 10, 2500, 1, Faction::None, "Cheap and quick, a big hold, thin skin" },
 	{ "Pathfinder", 120, 40, 3, 3, 3.5f, 0.12f, 15, 4000, 1, Faction::StandardOS, "The Ranger standard: good at everything" },
-	{ "Hauler", 140, 110, 2, 3, 3.0f, 0.06f, 15, 6500, 2, Faction::ProxyGuild, "A smuggler's hold with an engine" },
-	{ "Bulwark", 230, 50, 4, 3, 2.9f, 0.04f, 30, 9500, 2, Faction::IronNodes, "Iron-Nodes armour: slow, and hard to kill" },
-	{ "Wraith", 110, 35, 3, 4, 4.4f, 0.22f, 25, 11000, 3, Faction::NeuralWeavers, "Light, fast and hard to hit" },
-	{ "Arbiter", 180, 60, 5, 5, 3.8f, 0.15f, 35, 21000, 3, Faction::CoreArchitects, "Core-Architect flagship: five mounts" },
+	{ "Hauler", 140, 110, 2, 3, 3.0f, 0.06f, 15, 8500, 2, Faction::ProxyGuild, "A smuggler's hold with an engine" },
+	{ "Bulwark", 230, 50, 4, 3, 2.9f, 0.04f, 30, 11000, 2, Faction::IronNodes, "Iron-Nodes armour: slow, and hard to kill" },
+	{ "Wraith", 110, 35, 3, 4, 4.4f, 0.22f, 25, 24000, 3, Faction::NeuralWeavers, "Light, fast and hard to hit" },
+	{ "Arbiter", 180, 60, 5, 5, 3.8f, 0.15f, 35, 32000, 3, Faction::CoreArchitects, "Core-Architect flagship: five mounts" },
 };
 
-constexpr float kTierPrice[3] = { 1.f, 2.2f, 4.f };
+// each mark costs 2.5 times the last: prices climb on a log scale, like the power
+constexpr float kTierPrice[3] = { 1.f, 2.5f, 6.25f };
 constexpr int kWeaponBase[kWeapons] = { 600, 700, 1100, 0, 0, 0 };
 constexpr int kModuleBase[kModuleKinds] = { 800, 900, 1000, 700, 750 };
 constexpr int kRelicPrice[kRelics] = { 4000, 4500, 3500, 3000 };

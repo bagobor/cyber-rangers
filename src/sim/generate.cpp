@@ -404,7 +404,7 @@ World generate(uint64_t seed, const GenOptions& o)
 	w.say(NewsKind::War, "Purger swarms pour out of the Deep Subnet. The Federated Mesh calls for Rangers.");
 	w.say(NewsKind::Player, "Your rig boots at " + w.subnets[size_t(w.me().subnet)].name + ". 1500 credits, one empty hold.");
 	if (!w.rifts.empty())
-		w.say(NewsKind::Info, "A Zero-Day Rift (Mk I) flickers in " + w.subnets[size_t(w.rifts[0].subnet)].name +
+		w.say(NewsKind::Info, "A grade F Zero-Day Rift flickers in " + w.subnets[size_t(w.rifts[0].subnet)].name +
 				", one jump away. Rogue daemons inside, a cache behind them.");
 	detail::initFinance(w);
 	return w;

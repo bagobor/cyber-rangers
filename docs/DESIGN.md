@@ -95,15 +95,15 @@ fitting, and battles read their bonuses from `rigBonus()`.
   |---|---|---|---|---|---|---|---|---|---|
   | Courier | 90 | 60 | 2 | 2 | 3.6 | 14% | 10 | 2,500 | 1, any hub |
   | Pathfinder | 120 | 40 | 3 | 3 | 3.5 | 12% | 15 | 4,000 | 1, Standard-OS |
-  | Hauler | 140 | 110 | 2 | 3 | 3.0 | 6% | 15 | 6,500 | 2, Proxy-Guild |
-  | Bulwark | 230 | 50 | 4 | 3 | 2.9 | 4% | 30 | 9,500 | 2, Iron-Nodes |
-  | Wraith | 110 | 35 | 3 | 4 | 4.4 | 22% | 25 | 11,000 | 3, Neural-Weavers |
-  | Arbiter | 180 | 60 | 5 | 5 | 3.8 | 15% | 35 | 21,000 | 3, Core-Architects |
+  | Hauler | 140 | 110 | 2 | 3 | 3.0 | 6% | 15 | 8,500 | 2, Proxy-Guild |
+  | Bulwark | 230 | 50 | 4 | 3 | 2.9 | 4% | 30 | 11,000 | 2, Iron-Nodes |
+  | Wraith | 110 | 35 | 3 | 4 | 4.4 | 22% | 25 | 24,000 | 3, Neural-Weavers |
+  | Arbiter | 180 | 60 | 5 | 5 | 3.8 | 15% | 35 | 32,000 | 3, Core-Architects |
 
   Every rig starts on a Pathfinder. A new chassis must carry what is fitted and what is in the
   hold; the old one counts in at 60% of its price.
 - **Marks.** Attack suites and modules come in Mk I to Mk III. Each mark adds 30% damage and 4%
-  accuracy to a weapon and scales a module's effect; prices run ×1, ×2.2 and ×4.
+  accuracy to a weapon and scales a module's effect; prices run ×1, ×2.5 and ×6.25 (each mark 2.5 times the last).
 - **Core modules.** Overclock Router (battle speed, faster jumps), Firewall Generator (+15
   firewall a mark), Auto-Patcher (hull back each round and each cycle), Data-Siphon (credits
   from each kill, better relic odds) and Ping-Radar (to hit). Hull hits wear modules as they
@@ -786,6 +786,23 @@ Play feedback: more kinds of enemy, and bigger groups in the enemy's advances la
   bring wingmen.
 - **Save version 11** writes the strain. Older saves load every swarm as a plain swarm.
 - `spawn STRAIN [N]` (debug) puts N swarms of a strain where the rig is.
+
+## After milestone 8: price tiers
+
+Play feedback: prices should climb on a log scale, each tier about 2 to 3 times the last.
+
+- **Marks** cost ×1, ×2.5 and ×6.25 the base price (were ×1, ×2.2 and ×4, so Mk III was only
+  1.8 times Mk II). An Icebreaker runs 600, 1,500 and 3,750; a Firewall Generator 900,
+  2,250 and 5,625. Sale values (half price, less wear) follow.
+- **Chassis** step about 2.5 times a tier: tier 1 Courier 2,500 and Pathfinder 4,000;
+  tier 2 Hauler 8,500 (was 6,500) and Bulwark 11,000 (9,500); tier 3 Wraith 24,000 (11,000)
+  and Arbiter 32,000 (21,000).
+- **AI Rangers** upgrade slower (Standard network, 20 seeds, player sitting out): their mean
+  mount mark reads 1.78 → 1.62 at cycle 50, 2.18 → 1.94 at 100, 2.47 → 2.19 at 200. The war's
+  pace barely moves (`network_size`): fallen shares stay within 3 points on every network;
+  Small fell in 6/20 → 10/20 runs at the same 68 to 69% fallen by cycle 250, so the count
+  sits on the 75% line.
+- A rift cache's Mk III module is worth more to sell: 2,200 to 3,100 credits (was 1,400 to 2,000).
 
 ## Later milestones
 
