@@ -83,8 +83,9 @@ Saves stay in the browser.
 - Wingmen: Ranger Nodes post Rangers for hire. A wingman costs a signing fee and a wage every
   cycle, flies and docks with you, fights on your side, fires at your target and keeps a range
   that suits its temper. Its bounties are yours. Botnet Command makes room for up to three.
-- Dock snapshots: a crash restores your rig, credits and code fragments from the last dock
-  whose subnet is still clean. The hold and the experience toward the next level are lost.
+- Dock snapshots: a crash restores your rig and credits from the last dock whose subnet is
+  still clean. The whole hold (goods, salvage, packages, code fragments) and the experience
+  toward the next level are lost.
 - Crypto-Exchanges: a deposit that earns interest and survives a crash, a loan sized by your
   level that turns costly once overdue, and three tokens to trade: MeshBond follows the war,
   Q-Futures bet against it, HypeCoin pumps and dumps. The score counts your net worth.

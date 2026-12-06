@@ -153,6 +153,7 @@ TEST_CASE("a lost battle restores the player from the last dock's snapshot")
 	REQUIRE(orderDock(w, w.player, server));
 	me.credits = 2000;
 	me.xp = xpForLevel(2) + 30;
+	me.fragments = 4;	// in the hold at the dock: lost all the same
 	const int hull = me.hull;
 	orderUndock(w, w.player);	// the snapshot
 	REQUIRE(w.snapshots.size() == 1);
@@ -161,6 +162,7 @@ TEST_CASE("a lost battle restores the player from the last dock's snapshot")
 	// what happens after the dock is lost
 	me.credits = 2600;
 	me.cargo[0] = 10;
+	me.fragments = 7;
 	me.mounts[0].tier = 3;
 	me.hull = 5;
 	me.maxFirewall = 0;
@@ -170,6 +172,8 @@ TEST_CASE("a lost battle restores the player from the last dock's snapshot")
 	finishBattle(w, b);
 	CHECK(me.retreats == 1);
 	CHECK(me.cargoUsed() == 0);
+	CHECK(me.fragments == 0);
+	CHECK(w.restore.fragmentsLost >= 7);
 	CHECK(me.credits == 2000);
 	CHECK(me.hull == hull);
 	CHECK(me.mounts[0].tier == 1);

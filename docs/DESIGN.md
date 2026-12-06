@@ -936,14 +936,15 @@ The rig keeps a backup of itself at each dock and restores the last good one.
 
 - **Snapshots** (`World::snapshots`, `DockSnapshot`). Leaving a dock (`detail::leaveDock()`:
   undock, jump, a rift dive, a quarantine eviction) saves the server, chassis, core, mounts,
-  modules, relics, hull, credits, corruption and code fragments. The player keeps the last
-  eight (`kMaxSnapshots`).
+  modules, relics, hull, credits and corruption. Nothing in the hold goes into a snapshot.
+  The player keeps the last eight (`kMaxSnapshots`).
 - **Corruption.** A snapshot holds while its subnet stays clean: no quarantine and no
   infection (`snapshotIntact()`). At a crash `crashPlayer()` drops every newer snapshot that
   fails the check and restores the newest one that passes. With none left the rig reboots as
   it is at the nearest clean hub the player has charted, or any clean hub, or the old safe
   harbour.
-- **The cost.** The hold and the salvage are gone, so are the credits earned since the
+- **The cost.** The whole hold is gone: goods, salvage, contract packages and Purger code
+  fragments, whatever the snapshot held. So are the credits earned since the
   snapshot and the experience toward the next level (`xp` falls to the level's start; the
   level stays). The fatal fight's bounties and experience go with them: `finishBattle` crashes
   the player after it has paid every other unit. The rig reboots for 2 cycles as before.
@@ -955,7 +956,7 @@ The rig keeps a backup of itself at each dock and restores the last good one.
 - **AI Rangers** keep no snapshots: they reboot at a safe hub, hold wiped, a fifth of their
   credits gone. Wingmen bail out as before.
 - **Save version 13** writes the snapshots. Older saves start with none, so the first crash
-  after loading reboots the rig as it is.
+  after loading reboots the rig as it is. Version 14 drops the snapshot's code fragments.
 - **Headless.** `crash` crashes the player; `infect SUBNET PCT` sets a subnet's infection
   (-1 for the player's subnet).
 

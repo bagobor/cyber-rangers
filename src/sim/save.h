@@ -28,7 +28,8 @@
 // (Agent::core; older rigs load with a Mk I, older hubs start selling them);
 // 13 adds the dock snapshots a crash restores (World::snapshots; older saves
 // start without any, and a crash before the next undock reboots the rig as it
-// is at the nearest safe hub).
+// is at the nearest safe hub); 14 drops the snapshot's code fragments (a
+// crash loses them with the rest of the hold).
 
 #include "sim/world.h"
 
@@ -37,7 +38,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 13;
+constexpr int kSaveVersion = 14;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

@@ -167,7 +167,10 @@ template <class A> void io(A& a, DockSnapshot& x)
 	v(a, x.hull);
 	v(a, x.credits);
 	v(a, x.corruption);
-	v(a, x.fragments);
+	if (a.version == 13) {	// 13 kept code fragments; a crash now loses them with the hold
+		int fragments = 0;
+		v(a, fragments);
+	}
 }
 
 template <class A> void io(A& a, ShopItem& x)

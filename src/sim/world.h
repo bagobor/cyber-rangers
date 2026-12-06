@@ -354,9 +354,9 @@ struct SimEvent {
 
 /// The player's rig as it left a dock (World::snapshots). When the rig
 /// crashes the player is restored from the newest snapshot whose subnet is
-/// still clean: rig, credits and fragments as they were, docked where they
-/// were; the hold and the progress toward the next level are lost
-/// (crashPlayer()).
+/// still clean: rig and credits as they were, docked where they were; the
+/// whole hold (cargo, salvage, packages, code fragments) and the progress
+/// toward the next level are lost (crashPlayer()).
 struct DockSnapshot {
 	int server = -1;			///< the server it left; -1: no snapshot yet
 	int chassis = -1;
@@ -367,7 +367,6 @@ struct DockSnapshot {
 	int hull = 0;
 	int credits = 0;
 	float corruption = 0.f;
-	int fragments = 0;
 };
 
 /// What the last restore cost, for the screen's alert. Not saved.
@@ -378,6 +377,7 @@ struct RestoreNotice {
 	int corrupted = 0;			///< newer snapshots lost: their subnets were infected or had fallen
 	bool fallback = false;		///< no clean snapshot left: the rig as it was, at the nearest safe hub
 	int cargoLost = 0;			///< units in the hold, salvage and sealed packages included
+	int fragmentsLost = 0;		///< Purger code fragments the hold carried
 	int xpLost = 0;				///< progress toward the next level
 	int nextLevel = 0;
 	int creditsBefore = 0;		///< credits at the crash

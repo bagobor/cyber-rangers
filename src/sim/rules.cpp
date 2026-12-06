@@ -359,7 +359,6 @@ void detail::leaveDock(World& w, Agent& a)
 		s.hull = a.hull;
 		s.credits = a.credits;
 		s.corruption = a.corruption;
-		s.fragments = a.fragments;
 		w.snapshots.push_back(std::move(s));
 		if (int(w.snapshots.size()) > kMaxSnapshots) w.snapshots.erase(w.snapshots.begin());
 	}
@@ -688,7 +687,6 @@ void crashPlayer(World& w, const std::string& by)
 		s.hull = a.hull;
 		s.credits = a.credits;
 		s.corruption = a.corruption;
-		s.fragments = a.fragments;
 	}
 	int server = s.server;
 	if (server < 0) {
@@ -720,6 +718,7 @@ void crashPlayer(World& w, const std::string& by)
 	n.corrupted = corrupted;
 	n.fallback = fallback;
 	n.cargoLost = a.cargoUsed();
+	n.fragmentsLost = a.fragments;
 	n.creditsBefore = a.credits;
 	n.creditsAfter = s.credits;
 	// the progress toward the next level is lost; levels already reached stay
@@ -727,9 +726,10 @@ void crashPlayer(World& w, const std::string& by)
 	n.nextLevel = lvl + 1;
 	n.xpLost = a.xp - xpForLevel(lvl);
 	a.xp = xpForLevel(lvl);
-	// the hold
+	// the hold, code fragments included
 	a.cargo = {};
 	a.salvage = {};
+	a.fragments = 0;
 	a.recovering = false;
 	detail::lostCargo(w, a);
 	a.costBasis = {};
@@ -741,7 +741,6 @@ void crashPlayer(World& w, const std::string& by)
 	a.relics = s.relics;
 	a.corruption = s.corruption;
 	a.credits = s.credits;
-	a.fragments = s.fragments;
 	refit(a);
 	a.hull = std::clamp(s.hull, 1, a.maxHull);
 	a.route.clear();
@@ -761,7 +760,7 @@ void crashPlayer(World& w, const std::string& by)
 	const std::string lost = corrupted > 0 ? " " + std::to_string(corrupted) + (corrupted == 1 ? " snapshot" : " snapshots") + " corrupted."
 										   : std::string();
 	std::string gone;
-	if (n.cargoLost > 0) gone += "the hold";
+	if (n.cargoLost > 0 || n.fragmentsLost > 0) gone += "the hold";
 	if (n.xpLost > 0) gone += (gone.empty() ? "" : " and ") + std::to_string(n.xpLost) + " experience";
 	if (!gone.empty()) gone[0] = char(std::toupper(static_cast<unsigned char>(gone[0])));
 	w.say(NewsKind::Player, "Your rig crashed under " + by + ". Data integrity compromised:" + lost +

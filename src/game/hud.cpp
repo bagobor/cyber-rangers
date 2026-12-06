@@ -1718,7 +1718,7 @@ void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.6f));
 	m_panels.push_back(area);	// the map behind takes no clicks
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
-	const int lines = int(n.cargoLost > 0) + int(n.xpLost > 0) + int(n.creditsAfter != n.creditsBefore);
+	const int lines = int(n.cargoLost > 0) + int(n.fragmentsLost > 0) + int(n.xpLost > 0) + int(n.creditsAfter != n.creditsBefore);
 	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (236.f + (n.corrupted > 0 ? 20.f : 0.f) + 24.f * float(std::max(1, lines))));
 	const fx::Box b{ c.x - 300.f, c.y - half, c.x + 300.f, c.y + half };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
@@ -1749,7 +1749,7 @@ void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
 	if (!by.empty()) by[0] = char(std::toupper(static_cast<unsigned char>(by[0])));
 	const std::string story = by + " crashed your rig. " +
 		(n.fallback ? "You reboot at " + where + ", with the rig as it was."
-					: "You are back at " + where + ", as you left it: rig, credits and code fragments.");
+					: "You are back at " + where + ", as you left it: rig and credits.");
 	y = paragraph(p, in, y, story, ui::text, true, 16.f) + 4.f;
 	if (n.corrupted > 0) {
 		const std::string c1 = n.corrupted == 1 ? "1 snapshot was corrupted: Purger code got into its subnet."
@@ -1764,6 +1764,8 @@ void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
 		y += 24.f;
 	};
 	if (n.cargoLost > 0) lost(Icon::Hold, "The hold: " + std::to_string(n.cargoLost) + (n.cargoLost == 1 ? " unit" : " units"));
+	if (n.fragmentsLost > 0)
+		lost(Icon::Fragment, std::to_string(n.fragmentsLost) + (n.fragmentsLost == 1 ? " code fragment" : " code fragments"));
 	if (n.xpLost > 0) lost(Icon::Level, std::to_string(n.xpLost) + " experience toward level " + std::to_string(n.nextLevel));
 	if (n.creditsAfter < n.creditsBefore) lost(Icon::Credits, thousands(n.creditsBefore - n.creditsAfter) + " credits earned since the snapshot");
 	else if (n.creditsAfter > n.creditsBefore)
