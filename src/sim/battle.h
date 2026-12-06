@@ -70,6 +70,18 @@ struct Shot {
 	glm::vec2 fromPos{ 0.f }, toPos{ 0.f };
 };
 
+/// What one hit did, so the battle view can show it: the firewall soaked
+/// part, the hull took the rest. A splash hit shares its shot's index.
+struct Impact {
+	int shot = -1;				///< into Battle::shots
+	int to = -1;
+	int soaked = 0;				///< by the firewall
+	int hull = 0;				///< to the hull
+	bool splash = false;		///< caught in the blast around the target
+	bool killed = false;		///< this hit deleted it
+	bool snapback = false;		///< the Firewall Snapback relic refilled its firewall
+};
+
 /// Handshake: the player broadcast the handshake to Warden Prime (endgame.h).
 enum class BattleOutcome : uint8_t { Running, Won, Lost, Escaped, Handshake };
 
@@ -82,6 +94,7 @@ struct Battle {
 	Rng rng;
 	std::vector<Combatant> units;
 	std::vector<Shot> shots;	///< of the last round
+	std::vector<Impact> impacts;	///< of the last round, in the order they landed
 	std::vector<std::string> log;
 	BattleOutcome outcome = BattleOutcome::Running;
 	bool finished = false;		///< written back to the World

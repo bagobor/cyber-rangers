@@ -217,3 +217,37 @@ TEST_CASE("a mount rests its reload rounds between shots")
 	CHECK(laser == 6);
 	CHECK(bomb == 2);	// rounds 1 and 4
 }
+
+TEST_CASE("impacts point at their shots and mark each kill once")
+{
+	World w = arena(3, 2);
+	Battle b = startBattle(w, w.me().subnet);
+	int kills = 0;
+	for (int r = 0; r < 80 && !b.over(); ++r) {
+		std::vector<bool> before;
+		for (const Combatant& c : b.units) before.push_back(c.alive);
+		aiPlot(b, b.player);
+		battleRound(b);
+		for (const Impact& im : b.impacts) {
+			REQUIRE(im.shot >= 0);
+			REQUIRE(im.shot < int(b.shots.size()));
+			const Shot& s = b.shots[size_t(im.shot)];
+			CHECK(s.hit);
+			if (!im.splash) CHECK(im.to == s.to);
+			CHECK(im.soaked >= 0);
+			CHECK(im.hull >= 0);
+			if (im.killed) {
+				CHECK(before[size_t(im.to)]);
+				CHECK_FALSE(b.units[size_t(im.to)].alive);
+				++kills;
+			}
+		}
+		// every unit that fell this round has the impact that felled it
+		for (size_t u = 0; u < b.units.size(); ++u) {
+			if (!before[u] || b.units[u].alive) continue;
+			CHECK(std::count_if(b.impacts.begin(), b.impacts.end(),
+					  [&](const Impact& im) { return im.killed && im.to == int(u); }) == 1);
+		}
+	}
+	CHECK(kills > 0);
+}

@@ -3,7 +3,11 @@
 // A battle in 3D: the subnet's platform as scenery in the middle of a
 // round arena, the units on it, and the player's plot drawn over it (move
 // range, plotted move, weapon ranges, target lock). After each round it
-// animates: the moves first, then the shots.
+// animates: the moves first, then the shots, each weapon in its own way:
+// an icebreaker's beam, a spread of fragmentation packets, a logic-bomb that
+// curves in on its target, a Purger spike's crackling arc. Impacts and
+// muzzle flashes are effects (game_app.cpp spawns them at shotStart() and
+// shotLand()); a firewall shows as a faint ring under the unit.
 
 #include "game/map_view.h"
 #include "game/meshes.h"
@@ -28,7 +32,16 @@ public:
 	static glm::vec3 toWorld(glm::vec2 p, float h = kHeight) { return { p.x * kScale, h, p.y * kScale }; }
 
 	/// Seconds of the round animation: moves, then shots.
-	static constexpr float kMove = 0.7f, kFire = 0.7f;
+	static constexpr float kMove = 0.7f, kFire = 1.2f;
+	/// Seconds from the round's start until shot `i` leaves its mount: the
+	/// volley ripples instead of firing in one frame.
+	static float shotStart(size_t i) { return kMove + float(i % 6) * 0.07f + float(i / 6 % 3) * 0.025f; }
+	/// How long a weapon's shot takes to reach its target.
+	static float flightTime(Weapon w);
+	/// Seconds from the round's start until shot `i` lands.
+	static float shotLand(const Shot& s, size_t i) { return shotStart(i) + flightTime(s.weapon); }
+	/// Where shot `i` ends: on its target, or past it when it missed.
+	static glm::vec3 shotEnd(const Shot& s, size_t i);
 
 	/// Frames the arena inside `free` (window units) of the view `vp`.
 	void frame(const Battle& b, const fx::Box& vp, const fx::Box& free);
@@ -56,12 +69,17 @@ public:
 	int pick(const Battle& b, glm::vec2 mouse, const fx::Box& vp) const;
 
 private:
+	/// The shots in flight at this moment of the round.
+	void shots(const Battle& b, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
+	/// 0..1: how hard unit `u` flashes from a hull hit just now.
+	float hitFlash(const Battle& b, int u) const;
 	void put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
 		glm::vec4 bodyTint = glm::vec4(1.f)) const;
 
 	static constexpr uint32_t kGroundId = 500001u;
 	static constexpr uint32_t kPlatformId = 500002u;
 	static constexpr uint32_t kTargetRingId = 500003u;
+	static constexpr uint32_t kShotsId = 500004u;
 	static uint32_t serverId(int k) { return 500010u + uint32_t(k); }
 	static uint32_t unitId(int u) { return 510000u + uint32_t(u); }
 

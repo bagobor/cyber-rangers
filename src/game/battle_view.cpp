@@ -61,6 +61,28 @@ glm::vec4 weaponColor(Weapon w)
 	return glm::vec4(1.f);
 }
 
+float BattleView::flightTime(Weapon w)
+{
+	switch (w) {
+	case Weapon::Icebreaker: return 0.06f;	// light: there at once
+	case Weapon::FragPacket: return 0.32f;
+	case Weapon::LogicBomb: return 0.5f;
+	case Weapon::PurgeSpike: return 0.1f;
+	}
+	return 0.2f;
+}
+
+glm::vec3 BattleView::shotEnd(const Shot& s, size_t i)
+{
+	const glm::vec3 a = toWorld(s.fromPos);
+	glm::vec3 z = toWorld(s.toPos);
+	if (!s.hit) {
+		const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
+		z += glm::vec3(-d.z, 0.f, d.x) * (i % 2 ? 0.5f : -0.5f) + d * 0.8f;
+	}
+	return z;
+}
+
 void BattleView::frame(const Battle& b, const fx::Box& vp, const fx::Box& free)
 {
 	camera.yaw = 0.f;
@@ -103,7 +125,166 @@ bool BattleView::visible(const Battle& b, int u) const
 	if (c.active()) return true;
 	if (!animating() || size_t(u) >= m_aliveBefore.size() || !m_aliveBefore[size_t(u)]) return false;
 	// fallen this round: gone once the shots land; broken off: gone after the move
-	return c.escaped ? m_anim < kMove : m_anim < kMove + kFire * 0.55f;
+	if (c.escaped) return m_anim < kMove;
+	// the hit that deleted it lands, then it goes
+	for (const Impact& imp : b.impacts)
+		if (imp.to == u && imp.killed && imp.shot >= 0 && size_t(imp.shot) < b.shots.size())
+			return m_anim < shotLand(b.shots[size_t(imp.shot)], size_t(imp.shot)) + 0.06f;
+	return m_anim < kMove + kFire * 0.55f;
+}
+
+float BattleView::hitFlash(const Battle& b, int u) const
+{
+	if (!animating()) return 0.f;
+	float f = 0.f;
+	for (const Impact& imp : b.impacts) {
+		if (imp.to != u || imp.hull <= 0 || imp.shot < 0 || size_t(imp.shot) >= b.shots.size()) continue;
+		const float since = m_anim - shotLand(b.shots[size_t(imp.shot)], size_t(imp.shot));
+		if (since >= 0.f && since < 0.3f) f = std::max(f, 1.f - since / 0.3f);
+	}
+	return f;
+}
+
+namespace {
+
+/// A cheap repeatable hash to 0..1, for the spike's jitter.
+float hash01(uint32_t x)
+{
+	x ^= x >> 16;
+	x *= 0x7feb352du;
+	x ^= x >> 15;
+	x *= 0x846ca68bu;
+	x ^= x >> 16;
+	return float(x & 0xffffffu) / float(0x1000000u);
+}
+
+glm::vec3 bezier(glm::vec3 a, glm::vec3 c, glm::vec3 z, float t)
+{
+	const float u = 1.f - t;
+	return u * u * a + 2.f * u * t * c + t * t * z;
+}
+
+} // namespace
+
+void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const
+{
+	// the battle camera sits far back, so shots draw larger than their units' scale
+	constexpr float kShotScale = 1.7f;
+	std::vector<fx::ParticleVisual> glow;
+	uint32_t id = 0;
+	auto sprite = [&](glm::vec3 p, float size, glm::vec4 c) {
+		fx::ParticleVisual v;
+		v.pos = p;
+		v.size = size * kShotScale;
+		v.color = c;
+		v.id = ++id;
+		glow.push_back(v);
+	};
+	const glm::vec3 up{ 0.f, 1.f, 0.f };
+	const glm::vec4 white{ 1.f, 1.f, 1.f, 1.f };
+	for (size_t i = 0; i < b.shots.size(); ++i) {
+		const Shot& s = b.shots[i];
+		const float t = m_anim - shotStart(i);
+		if (t < 0.f) continue;
+		const float fly = flightTime(s.weapon);
+		const glm::vec3 a = toWorld(s.fromPos), z = shotEnd(s, i);
+		const glm::vec4 col = weaponColor(s.weapon);
+		switch (s.weapon) {
+		case Weapon::Icebreaker: {
+			// a beam that strikes at once, holds, flickers and fades
+			const float life = 0.3f;
+			if (t > life) break;
+			const float reach = std::min(1.f, t / fly);
+			const float fade = 1.f - smooth((t - fly) / (life - fly));
+			const float flick = 0.8f + 0.2f * std::sin(m_time * 90.f + float(i) * 1.7f);
+			const glm::vec3 end = glm::mix(a, z, reach);
+			const float len = glm::length(end - a);
+			const int n = std::max(2, int(len / 0.04f));
+			for (int k = 0; k <= n; ++k) {
+				const glm::vec3 p = glm::mix(a, end, float(k) / float(n));
+				sprite(p, 0.2f * flick, col * glm::vec4(0.9f, 0.9f, 0.9f, 0.55f * fade));
+				sprite(p, 0.07f, white * glm::vec4(1.f, 1.f, 1.f, 0.9f * fade));
+			}
+			segment(lines, a, end, white * glm::vec4(1, 1, 1, fade), white * glm::vec4(1, 1, 1, fade));
+			if (reach >= 1.f) sprite(end, 0.45f * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, fade));
+			break;
+		}
+		case Weapon::FragPacket: {
+			// three packets lobbed in a spread, each with a short trail
+			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
+			const glm::vec3 side{ -d.z, 0.f, d.x };
+			const float len = glm::length(z - a);
+			for (int k = 0; k < 3; ++k) {
+				const float lag = 0.03f * float(k);
+				const glm::vec3 to = z + side * (float(k) - 1.f) * 0.18f;
+				for (int j = 0; j < 10; ++j) {
+					const float q = (t - lag - 0.012f * float(j)) / fly;
+					if (q < 0.f || q > 1.f) continue;
+					const glm::vec3 p = glm::mix(a, to, q) + up * std::sin(kPi * q) * std::min(0.6f, 0.12f * len);
+					const float fadeTrail = 1.f - float(j) / 10.f;
+					sprite(p, 0.16f * fadeTrail + 0.04f, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.85f * fadeTrail));
+					if (j == 0) sprite(p, 0.06f, white);
+				}
+			}
+			break;
+		}
+		case Weapon::LogicBomb: {
+			// a slow orb that swings wide and curves in, with a long trail
+			if (t > fly) break;
+			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
+			const glm::vec3 side{ -d.z, 0.f, d.x };
+			const float len = glm::length(z - a);
+			const glm::vec3 c = (a + z) * 0.5f + side * (i % 2 ? 1.f : -1.f) * len * 0.35f + up * 0.5f;
+			for (int j = 0; j < 28; ++j) {
+				const float q = std::clamp((t - 0.009f * float(j)) / fly, 0.f, 1.f);
+				if (j > 0 && q <= 0.f) break;
+				const float fadeTrail = 1.f - float(j) / 28.f;
+				sprite(bezier(a, c, z, smooth(q)), 0.08f + 0.2f * fadeTrail, col * glm::vec4(1.1f, 1.1f, 1.1f, 0.7f * fadeTrail));
+			}
+			const float pulse = 0.85f + 0.15f * std::sin(m_time * 40.f);
+			const glm::vec3 head = bezier(a, c, z, smooth(t / fly));
+			sprite(head, 0.34f * pulse, col * glm::vec4(1.3f, 1.3f, 1.3f, 1.f));
+			sprite(head, 0.11f, white);
+			break;
+		}
+		case Weapon::PurgeSpike: {
+			// a crackling arc that jumps to the target and redraws itself
+			const float life = 0.26f;
+			if (t > life) break;
+			const float reach = std::min(1.f, t / fly);
+			const float fade = 1.f - smooth((t - fly) / (life - fly));
+			const glm::vec3 end = glm::mix(a, z, reach);
+			const glm::vec3 d = glm::normalize(end - a + glm::vec3(1e-4f));
+			const glm::vec3 side{ -d.z, 0.f, d.x };
+			const uint32_t frame = uint32_t(m_time * 30.f);
+			const int n = 9;
+			glm::vec3 prev = a;
+			for (int k = 1; k <= n; ++k) {
+				const float q = float(k) / float(n);
+				glm::vec3 p = glm::mix(a, end, q);
+				if (k < n) {
+					const uint32_t h = uint32_t(i) * 977u + uint32_t(k) * 131u + frame * 7919u;
+					p += side * (hash01(h) - 0.5f) * 0.32f + up * (hash01(h + 1u) - 0.5f) * 0.2f;
+				}
+				segment(lines, prev, p, col * glm::vec4(1.4f, 1.4f, 1.4f, fade), col * glm::vec4(1.4f, 1.4f, 1.4f, fade));
+				sprite(p, 0.14f, col * glm::vec4(1.1f, 1.1f, 1.1f, 0.6f * fade));
+				prev = p;
+			}
+			if (reach >= 1.f) sprite(end, 0.4f, col * glm::vec4(1.2f, 1.2f, 1.2f, fade));
+			break;
+		}
+		}
+	}
+	if (glow.empty()) return;
+	fx::ParticleBatch batch;
+	batch.trackId = kShotsId;
+	batch.texture = "glow";
+	batch.blend = fx::BlendMode::Additive;
+	batch.orient = fx::ParticleOrient::Camera;
+	batch.first = list.particles.size();
+	batch.count = glow.size();
+	list.particles.insert(list.particles.end(), glow.begin(), glow.end());
+	list.batches.push_back(std::move(batch));
 }
 
 void BattleView::put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
@@ -185,8 +366,16 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 		if (glm::length(dir) < 1e-3f) dir = c.side == BattleSide::Coalition ? glm::vec2(1.f, 0.f) : glm::vec2(-1.f, 0.f);
 		const float yaw = std::atan2(-dir.y, dir.x);
 		glm::mat4 m = glm::translate(glm::mat4(1.f), toWorld(p2) + glm::vec3(0.f, std::sin(m_time * 2.f + float(u)) * 0.04f, 0.f));
-		const glm::vec4 col = unitColor(c, sn.owner);
+		glm::vec4 col = unitColor(c, sn.owner);
+		// a hull hit flares its neon white-hot for a moment
+		if (const float flash = hitFlash(b, u); flash > 0.f) col = glm::mix(col, glm::vec4(2.6f, 2.1f, 1.7f, 1.f), flash);
 		const bool hurt = !c.alive;
+		// its firewall: a ring under it, brighter the fuller it is
+		if (c.active() && c.maxFirewall > 0 && c.firewall > 0) {
+			const float full = float(c.firewall) / float(c.maxFirewall);
+			const float r = c.boss ? 1.5f : c.kind == AgentKind::Purger ? 0.55f : 0.5f;
+			circle(lines, toWorld(p2, 0.05f), r, glm::vec4(0.3f, 0.9f, 1.f, 0.12f + 0.3f * full), 40, full < 0.5f);
+		}
 		switch (c.kind) {
 		case AgentKind::Purger:
 			if (c.boss) {	// Warden Prime turns slowly and stands tall
@@ -214,26 +403,8 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 		}
 	}
 
-	// shots, once the moves are done: a tracer from the shooter, past the
-	// target when it missed
-	if (animating() && m_anim >= kMove) {
-		const float t = (m_anim - kMove) / kFire;
-		for (size_t i = 0; i < b.shots.size(); ++i) {
-			const Shot& s = b.shots[i];
-			const float delay = float(i % 5) * 0.06f;
-			const float k = std::clamp((t - delay) * 1.8f, 0.f, 1.4f);
-			if (k <= 0.f) continue;
-			glm::vec3 a = toWorld(s.fromPos), z = toWorld(s.toPos);
-			if (!s.hit) {
-				const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
-				z += glm::vec3(-d.z, 0.f, d.x) * (i % 2 ? 0.5f : -0.5f) + d * 0.8f;
-			}
-			const glm::vec4 col = weaponColor(s.weapon);
-			const float head = std::min(k, 1.f), tail = std::clamp(k - 0.4f, 0.f, 1.f);
-			if (head <= tail) continue;
-			segment(lines, glm::mix(a, z, tail), glm::mix(a, z, head), col * glm::vec4(1, 1, 1, 0.2f), col);
-		}
-	}
+	// shots, once the moves are done
+	if (animating() && m_anim >= kMove) shots(b, list, lines);
 
 	// the player's plot, while it waits for orders
 	if (b.over() || animating()) return;

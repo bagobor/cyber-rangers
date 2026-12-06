@@ -64,5 +64,9 @@
   shot with the page. Test the page in Playwright, not the app's browser pane, which throttles
   hidden tabs.
 - Edit effects with fxforge's `fxtool` (`fxtool set data/effects/X.fxeffect TRACK ID VALUE`,
-  `fxtool sheet` to see them), not by hand.
+  `fxtool sheet` to see them), not by hand. The battle effects come from
+  `tools/effects/battle_effects.py`; edit it and rerun it. `battleRound()` records what each hit
+  did in `Battle::impacts` (firewall soak, hull, kill, snapback); `GameApp::executeRound()`
+  times the effects from it with `BattleView::shotLand()`, and `BattleView::shots()` draws the
+  projectiles. Effects look small in `fxtool sheet`; judge them in a battle picture.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

@@ -290,6 +290,7 @@ void battleRound(Battle& b)
 	if (b.over()) return;
 	++b.round;
 	b.shots.clear();
+	b.impacts.clear();
 	Combatant& me = b.units[size_t(b.player)];
 
 	// plots
@@ -349,6 +350,8 @@ void battleRound(Battle& b)
 	// every mount fires at once
 	struct Hit {
 		int to, damage, from;
+		int shot;
+		bool splash;
 	};
 	std::vector<Hit> hits;
 	for (int u = 0; u < int(b.units.size()); ++u) {
@@ -369,11 +372,12 @@ void battleRound(Battle& b)
 			if (shot.hit) {
 				const float scale = c.damage * (1.f - 0.4f * std::min(mount.wear, 1.f)) * b.rng.range(0.8f, 1.2f);
 				shot.damage = std::max(1, int(std::lround(float(weaponDamage(mount)) * scale)));
-				hits.push_back({ t, shot.damage, u });
+				const int index = int(b.shots.size());
+				hits.push_back({ t, shot.damage, u, index, false });
 				if (s.splash > 0.f)
 					for (int k = 0; k < int(b.units.size()); ++k) {
 						if (k == t || !b.units[size_t(k)].active() || !b.hostile(u, k)) continue;
-						if (glm::distance(b.units[size_t(k)].pos, shot.toPos) <= s.splash) hits.push_back({ k, shot.damage / 2, u });
+						if (glm::distance(b.units[size_t(k)].pos, shot.toPos) <= s.splash) hits.push_back({ k, shot.damage / 2, u, index, true });
 					}
 			}
 			mount.wear = std::min(1.f, mount.wear + s.wearPerShot * c.wearMul);
@@ -391,6 +395,7 @@ void battleRound(Battle& b)
 		t.firewall -= soak;
 		const int rest = h.damage - soak;
 		t.hull -= rest;
+		b.impacts.push_back({ h.shot, h.to, soak, rest, h.splash });
 		if (h.from == b.player) dealt += h.damage;
 		if (h.to == b.player) {
 			taken += rest;
@@ -408,10 +413,12 @@ void battleRound(Battle& b)
 		if (t.firewall == 0 && t.snap && t.hull > 0) {
 			t.snap = false;
 			t.firewall = t.maxFirewall;
+			b.impacts.back().snapback = true;
 			if (h.to == b.player) b.log.push_back("R" + std::to_string(b.round) + ": the Firewall Snapback relic refills your firewall.");
 		}
 		if (t.hull <= 0) {
 			t.alive = false;
+			b.impacts.back().killed = true;
 			t.downedBy = h.from;
 			const std::string by = b.units[size_t(h.from)].name;
 			if (h.to == b.player) b.log.push_back("R" + std::to_string(b.round) + ": " + by + " crashes your rig.");

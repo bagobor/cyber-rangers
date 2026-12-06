@@ -461,21 +461,33 @@ void GameApp::executeRound()
 	Battle& b = *m_battle;
 	m_bview.beforeRound(b);
 	battleRound(b);
-	// sparks where shots land, bursts where units fall
+	// a flash at each muzzle as its shot leaves, then what each hit does where
+	// it lands: the firewall flares, the hull sparks and smokes (a Purger
+	// spike leaves glitching shards), a packet or a bomb bursts, a unit falls
 	for (size_t i = 0; i < b.shots.size(); ++i) {
 		const Shot& s = b.shots[i];
-		if (!s.hit) continue;
-		const float delay = BattleView::kMove + BattleView::kFire * 0.35f + float(i % 5) * 0.06f;
-		m_effects.spawn("hit_spark", BattleView::toWorld(s.toPos), delay);
+		const Combatant& from = b.units[size_t(s.from)];
+		m_effects.spawn("muzzle_flash", BattleView::toWorld(s.fromPos), BattleView::shotStart(i), weaponColor(s.weapon),
+			from.boss ? 1.6f : 0.8f);
+		const float land = BattleView::shotLand(s, i);
+		const glm::vec3 end = BattleView::shotEnd(s, i);
+		// a packet or a bomb that misses still goes off where it lands, weaker
+		const float strength = s.hit ? 1.f : 0.55f;
+		if (s.weapon == Weapon::FragPacket) m_effects.spawn("frag_burst", end, land, glm::vec4(1.f, 1.f, 1.f, strength), strength);
+		if (s.weapon == Weapon::LogicBomb) m_effects.spawn("logic_blast", end, land, glm::vec4(1.f, 1.f, 1.f, strength), strength);
 	}
-	for (int u = 0; u < int(b.units.size()); ++u) {
-		const Combatant& c = b.units[size_t(u)];
-		if (c.alive || c.escaped || c.downedBy < 0) continue;
-		bool justNow = false;
-		for (const Shot& s : b.shots) justNow = justNow || (s.to == u && s.hit);
-		if (!justNow) continue;
-		m_effects.spawn(c.kind == AgentKind::Purger ? "purge_burst" : "rig_crash", BattleView::toWorld(c.pos),
-			BattleView::kMove + BattleView::kFire * 0.55f);
+	for (const Impact& imp : b.impacts) {
+		if (imp.shot < 0 || size_t(imp.shot) >= b.shots.size()) continue;
+		const Shot& s = b.shots[size_t(imp.shot)];
+		const Combatant& c = b.units[size_t(imp.to)];
+		const float land = BattleView::shotLand(s, size_t(imp.shot)) + (imp.splash ? 0.05f : 0.f);
+		const glm::vec3 at = BattleView::toWorld(c.pos);
+		const float size = c.boss ? 2.2f : 1.f;
+		if (imp.soaked > 0)
+			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f), size * (0.75f + 0.5f * std::min(1.f, float(imp.soaked) / 20.f)));
+		if (imp.hull > 0) m_effects.spawn(s.weapon == Weapon::PurgeSpike ? "corrupt_hit" : "hull_hit", at, land, glm::vec4(1.f), size);
+		if (imp.snapback) m_effects.spawn("snapback", at, land + 0.15f, glm::vec4(1.f), size);
+		if (imp.killed) m_effects.spawn(c.kind == AgentKind::Purger ? "purge_burst" : "rig_crash", at, land + 0.05f, glm::vec4(1.f), size);
 	}
 	if (b.over()) finishBattle(m_world, b);
 }

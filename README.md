@@ -52,7 +52,10 @@ Saves stay in the browser.
 - Campaigns: a title screen, a new-game screen (your Ranger handle, the network seed, its size
   and the Purger pressure), save and load in three slots plus a quick save, and an autosave
   after every cycle.
-- Effects from fxforge where shots land, swarms die, rigs crash and subnets come back.
+- Effects from fxforge where shots land, swarms die, rigs crash and subnets come back. In a
+  battle each weapon flies its own way: the icebreaker strikes as a flickering beam, frag
+  packets lob in threes, logic-bombs curve in on a long trail and Purger spikes crackle across.
+  A firewall that soaks a hit flares around the unit, and hull damage throws sparks and debris.
 
 ![A battle in Fyrmox: two Rangers and four security daemons against five swarms](docs/battle.png)
 
@@ -287,7 +290,9 @@ script never touches your own:
 - **Quests** live in `data/quests` as `.quest` text files; `src/sim/quest.h` describes the
   format. The tests check every file.
 - **Effects** live in `data/effects` as fxforge `.fxeffect` files. Edit them in the fxforge editor
-  or with `fxtool set`.
+  or with `fxtool set`. `tools/effects/battle_effects.py` builds the seven battle effects
+  (muzzle flash, shield flare, hull and corrupt hits, frag and logic blasts, snapback) with
+  fxtool; change that script and rerun it rather than the files it writes.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
   body and `<name>_trim.glb` the neon parts, which the game tints per faction. All sixteen shapes
   have one: `rig`, `pirate`, `swarm`, `platform`, `deep`, `hub`, `ranger_node`, `rnd`,
