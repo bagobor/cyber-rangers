@@ -42,6 +42,7 @@ struct HudStat {
 	Icon icon;
 	std::string text;
 	std::string tip;
+	bool corrupted = false;		///< corruption cuts it: drawn in ui::corrupt
 };
 
 class Hud {

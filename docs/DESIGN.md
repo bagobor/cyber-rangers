@@ -1175,7 +1175,10 @@ carry corruption the same way.
 
 **On screen.** The top bar shows a corruption chip from the first point: the level, the
 penalty, and a tip with the next step. The rig tab and the clinic draw a bar with a tick at
-each step; the battle's rig panel and the rift's Rig panel name the penalty. In every view
+each step. The rig tab draws every stat corruption cuts in magenta with its loss beside it
+(firewall, speed, evasion, each suite's damage and accuracy, the core's output, the modules
+and relics that drive a system); the battle's rig panel colours the cut numbers the same way,
+and the rift's Rig panel names the penalty. In every view
 the corrupted rig glitches (`src/game/corruption_fx.h`): magenta flickers in its trim, a
 ghost of the trim tears off to one side, and stray pixels hop round the hull. All three grow
 with the level.

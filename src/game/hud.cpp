@@ -154,7 +154,7 @@ float Hud::stats(fx::Painter& p, float x, float y, float maxX, const std::vector
 {
 	for (const Stat& st : list) {
 		if (x + chipWidth(p, 16.f, st.text) > maxX) break;
-		const float x1 = chip(p, x, y, 16.f, st.icon, st.text, ui::label, ui::dim);
+		const float x1 = chip(p, x, y, 16.f, st.icon, st.text, st.corrupted ? ui::corrupt : ui::label, st.corrupted ? ui::corrupt : ui::dim);
 		tip({ x - 2.f, y, x1 + 2.f, y + 16.f }, st.tip);
 		x = x1 + 12.f;
 	}
@@ -1060,16 +1060,26 @@ Icon itemIcon(const ShopItem& it)
 	return Icon::Module;
 }
 
-std::vector<HudStat> weaponStats(Weapon w, int tier)
+/// A suite's numbers; `systems` below 1 (a corrupted rig) shows its damage and
+/// accuracy as corruption leaves them, with the loss.
+std::vector<HudStat> weaponStats(Weapon w, int tier, float systems = 1.f)
 {
 	const WeaponSpec& s = weaponSpec(w);
 	const Mount m{ w, tier };
 	char buf[32];
 	std::vector<HudStat> out;
-	out.push_back({ Icon::Damage, std::to_string(weaponDamage(m)), "Damage per hit" });
+	const bool hit = systems < 1.f;
+	const int dmg = weaponDamage(m), dmgNow = int(std::lround(float(dmg) * systems));
+	const int acc = int(weaponAccuracy(m) * 100.f + 0.5f), accNow = int(weaponAccuracy(m) * systems * 100.f + 0.5f);
+	auto lost = [](int clean, int now, const char* unit) {
+		return clean > now ? "  -" + std::to_string(clean - now) + unit : std::string();
+	};
+	out.push_back({ Icon::Damage, std::to_string(dmgNow) + lost(dmg, dmgNow, ""),
+		hit ? "Damage per hit: " + std::to_string(dmg) + " clean, corruption cuts it" : std::string("Damage per hit"), hit });
 	std::snprintf(buf, sizeof buf, "%.0f", s.range);
 	out.push_back({ Icon::Range, buf, "Range" });
-	out.push_back({ Icon::Accuracy, std::to_string(int(weaponAccuracy(m) * 100.f + 0.5f)) + "%", "Accuracy" });
+	out.push_back({ Icon::Accuracy, std::to_string(accNow) + "%" + lost(acc, accNow, ""),
+		hit ? "Accuracy: " + std::to_string(acc) + "% clean, corruption's targeting loss cuts it" : std::string("Accuracy"), hit });
 	if (s.splash > 0.f) out.push_back({ Icon::Splash, "", "Splash: hits everything near the target" });
 	if (s.homing) out.push_back({ Icon::Homing, "1/3", "Homing: one shot every three rounds" });
 	out.push_back({ Icon::Energy, std::to_string(s.energy), "Energy a shot, from the rig's energy core" });
@@ -1240,12 +1250,29 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 	y += 20.f;
 	p.text({ in.x0, y, in.x1, y + 16.f }, c.blurb, ui::dim, fx::Align::Left, true);
 	y += 18.f;
+	// what corruption takes: the same rig, clean, beside it
+	const float systems = systemsFactor(me);
+	Agent clean = me;
+	clean.corruption = 0.f;
+	refit(clean);
 	{
-		char sp[16];
-		std::snprintf(sp, sizeof sp, "%.1f", me.speed);
-		stats(p, in.x0, y + 2.f, in.x1, { { Icon::Hull, std::to_string(me.hull) + "/" + std::to_string(me.maxHull), "Hull" },
-			{ Icon::Firewall, std::to_string(me.maxFirewall), "Firewall" }, { Icon::Hold, std::to_string(me.capacity), "Hold" },
-			{ Icon::Speed, sp, "Speed" }, { Icon::Daemon, std::to_string(int(me.evasion * 100.f + 0.5f)) + "%", "Evasion" } });
+		const bool hit = systems < 1.f;
+		char sp[32], tp[96];
+		std::snprintf(sp, sizeof sp, hit ? "%.1f  -%.1f" : "%.1f", me.speed, clean.speed - me.speed);
+		auto cut = [&](const char* name, int now, int was, const char* unit) {
+			std::snprintf(tp, sizeof tp, "%s: %d%s clean, corruption takes %d%s", name, was, unit, was - now, unit);
+			return std::string(hit ? tp : name);
+		};
+		const int ev = int(me.evasion * 100.f + 0.5f), evClean = int(clean.evasion * 100.f + 0.5f);
+		std::vector<Stat> row{ { Icon::Hull, std::to_string(me.hull) + "/" + std::to_string(me.maxHull), "Hull" },
+			{ Icon::Firewall, std::to_string(me.maxFirewall) + (hit ? "  -" + std::to_string(clean.maxFirewall - me.maxFirewall) : ""),
+				cut("Firewall", me.maxFirewall, clean.maxFirewall, ""), hit },
+			{ Icon::Hold, std::to_string(me.capacity), "Hold" } };
+		std::snprintf(tp, sizeof tp, "Speed: %.1f clean, corruption takes %.1f", clean.speed, clean.speed - me.speed);
+		row.push_back({ Icon::Speed, sp, hit ? tp : "Speed", hit });
+		row.push_back({ Icon::Daemon, std::to_string(ev) + "%" + (hit && evClean > ev ? "  -" + std::to_string(evClean - ev) : ""),
+			cut("Evasion", ev, evClean, "%"), hit });
+		stats(p, in.x0, y + 2.f, in.x1, row);
 	}
 	y += 24.f;
 	if (me.corruption > 0.f) {
@@ -1311,11 +1338,21 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		const float rate = fireRate(me);
 		const int pct = int(rate * 100.f + 0.5f);
 		std::snprintf(buf, sizeof buf, "guns at %d%%", pct);
-		p.text({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf, rate < 1.f ? ui::warn : ui::good, fx::Align::Right, true);
-		std::snprintf(buf, sizeof buf, "Your guns draw %.1f energy a round at full rate; the core makes %d", energyDemand(me),
-			coreSpec(me.core).output);
+		const bool sick = rate < fireRate(clean);	// corruption starves the guns
+		p.text({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf, sick ? ui::corrupt : rate < 1.f ? ui::warn : ui::good, fx::Align::Right, true);
+		std::snprintf(buf, sizeof buf, "Your guns draw %.1f energy a round at full rate; the core makes %.1f%s", energyDemand(me),
+			float(coreSpec(me.core).output) * systems, sick ? " after corruption's cut" : "");
 		tip({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf);
-		p.text({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, coreEffect(me.core), ui::dim, fx::Align::Left, true);
+		if (systems < 1.f) {
+			const CoreSpec& cs = coreSpec(me.core);
+			std::snprintf(buf, sizeof buf, "%.1f energy a round  -%.1f, stores %d, powers %d firewall  -%d", float(cs.output) * systems,
+				float(cs.output) * (1.f - systems), cs.store, int(std::lround(float(cs.firewall) * systems)),
+				cs.firewall - int(std::lround(float(cs.firewall) * systems)));
+			p.text({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, buf, ui::corrupt, fx::Align::Left, true);
+			std::snprintf(buf, sizeof buf, "Clean: %s. Corruption cuts the core's output and the firewall it powers by %d%%", coreEffect(me.core).c_str(),
+				int(std::lround((1.f - systems) * 100.f)));
+			tip({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, buf);
+		} else p.text({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, coreEffect(me.core), ui::dim, fx::Align::Left, true);
 		y += 38.f;
 	}
 	y += 6.f;
@@ -1327,7 +1364,7 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text({ in.x0 + 32.f, y, in.x1 - 170.f, y + 16.f }, std::string(weaponSpec(m.weapon).name) + " " + tierName(m.tier), ui::text, fx::Align::Left, true);
 		wearText(m.wear, { in.x1 - 170.f, y, in.x1 - 102.f, y + 16.f });
 		if (canSell && sellButton(ShopItem::Kind::Weapon, i, true)) return;
-		stats(p, in.x0 + 32.f, y + 17.f, in.x1, weaponStats(m.weapon, m.tier));
+		stats(p, in.x0 + 32.f, y + 17.f, in.x1, weaponStats(m.weapon, m.tier, systems));
 		y += 38.f;
 	}
 	y += 6.f;
@@ -1339,7 +1376,14 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text({ in.x0 + 32.f, y, in.x1 - 170.f, y + 16.f }, std::string(moduleName(m.kind)) + " " + tierName(m.tier), ui::text, fx::Align::Left, true);
 		wearText(m.wear, { in.x1 - 170.f, y, in.x1 - 102.f, y + 16.f });
 		if (canSell && sellButton(ShopItem::Kind::Module, i, true)) return;
-		p.text({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, moduleEffect(m.kind, m.tier), ui::dim, fx::Align::Left, true);
+		const std::string effect = moduleEffect(m.kind, m.tier);
+		p.text({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, effect, ui::dim, fx::Align::Left, true);
+		if (systems < 1.f && m.kind != ModuleKind::DataSiphon) {	// every module but the siphon drives a system
+			const float ex = in.x0 + 32.f + p.textWidth(effect, true) + 8.f;
+			std::snprintf(buf, sizeof buf, "-%d%% corrupted", int(std::lround((1.f - systems) * 100.f)));
+			p.text({ ex, y + 17.f, in.x1, y + 33.f }, buf, ui::corrupt, fx::Align::Left, true);
+			tip({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, "Corruption cuts what this module drives by the same share as every other system");
+		}
 		y += 38.f;
 	}
 	y += 6.f;
@@ -1355,6 +1399,11 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text({ in.x0 + 32.f, y, in.x1 - 102.f, y + 16.f }, relicName(r), ui::warn, fx::Align::Left, true);
 		if (canSell && sellButton(ShopItem::Kind::Relic, i, s.kind == ServerKind::Darknet)) return;
 		p.text({ in.x0 + 32.f, y + 17.f, in.x1, y + 33.f }, relicEffect(r), ui::dim, fx::Align::Left, true);
+		if (systems < 1.f && (r == Relic::PayloadAmp || r == Relic::GhostHandshake)) {	// damage and evasion
+			const float ex = in.x0 + 32.f + p.textWidth(relicEffect(r), true) + 8.f;
+			std::snprintf(buf, sizeof buf, "-%d%% corrupted", int(std::lround((1.f - systems) * 100.f)));
+			p.text({ ex, y + 17.f, in.x1, y + 33.f }, buf, ui::corrupt, fx::Align::Left, true);
+		}
 		y += 38.f;
 	}
 	if (!canSell) {
@@ -1708,8 +1757,9 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 	{
 		char sp[16];
 		std::snprintf(sp, sizeof sp, "%.1f", me.speed);
-		stats(p, in.x0, y, in.x1, { { Icon::Speed, sp, "Speed: how far you move in a round" },
-			{ Icon::Daemon, std::to_string(int(me.evasion * 100.f + 0.5f)) + "%", "Evasion" } });
+		const bool sick = me.targeting < 1.f;	// corruption has cut both
+		stats(p, in.x0, y, in.x1, { { Icon::Speed, sp, sick ? "Speed: how far you move in a round, after corruption's cut" : "Speed: how far you move in a round", sick },
+			{ Icon::Daemon, std::to_string(int(me.evasion * 100.f + 0.5f)) + "%", sick ? "Evasion, after corruption's cut" : "Evasion", sick } });
 	}
 	y += 26.f;
 	if (me.corruption > 0.f) {
@@ -1739,7 +1789,9 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 		{
 			char rg[16];
 			std::snprintf(rg, sizeof rg, "%.0f", s.range);
-			std::vector<HudStat> st{ { Icon::Damage, std::to_string(int(std::lround(float(weaponDamage(mount)) * me.damage))), "Damage per hit" },
+			const bool hit = me.targeting < 1.f;
+			std::vector<HudStat> st{ { Icon::Damage, std::to_string(int(std::lround(float(weaponDamage(mount)) * me.damage))),
+										 hit ? "Damage per hit, after corruption's cut" : "Damage per hit", hit },
 				{ Icon::Range, rg, "Range" } };
 			if (s.splash > 0.f) st.push_back({ Icon::Splash, "", "Splash: hits everything near the target" });
 			if (s.homing) st.push_back({ Icon::Homing, "", "Homing" });
