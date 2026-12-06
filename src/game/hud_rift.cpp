@@ -59,9 +59,10 @@ float Hud::riftBox(fx::Painter& p, const fx::Box& in, float y)
 	p.text({ t.x0, t.y0 + 34.f, t.x1, t.y0 + 50.f }, buf, carrier ? ui::carrierCore : ui::dim, fx::Align::Left, true);
 	if (carrier)
 		tip({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 50.f },
-			"A Carrier daemon waits behind its escorts: a mothership whose shield soaks every hit and reboots after a break, and "
-			"whose bay launches drones until it falls. Logic-bombs hit its shield twice as hard. It pays half the shards of a "
-			"standard rift, and its bay holds carrier cores for an R&D Sandbox's prototype lab.");
+			"A Carrier daemon waits behind its escorts: a mothership behind two shield layers that reboot after a break. In turn "
+			"it launches drones, fires a ring of shots, sends out a shockwave with gaps in it and looses homing rockets. Logic-bombs "
+			"hit its shields twice as hard. It pays half the shards of a standard rift, and its bay holds carrier cores for an R&D "
+			"Sandbox's prototype lab.");
 	else
 	tip({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 50.f },
 		"Grades run F to SSS. Higher grades hold tougher daemons and more waves, and pay more shards and a richer cache. "
@@ -195,32 +196,52 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 			const bool last = r.wave >= r.waves;
 			const char* what = last ? (r.kind == RiftKind::Carrier ? ": THE CARRIER" : ": THE BOSS AND ITS HOARD") : r.wave == 4 ? ": THE WARDEN" : "";
 			p.text(mid, "WAVE " + std::to_string(r.wave) + what, ui::withAlpha(kViolet, 1.f - (r.time - r.waveAt) / 1.6f), fx::Align::Center);
-		} else if (std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active() && e.shieldDown > 0.f; }))
-			p.text(mid, "SHIELD DOWN: HIT THE HULL", ui::withAlpha(ui::cyan, 0.65f + 0.35f * std::sin(r.time * 10.f)), fx::Align::Center);
+		} else if (!r.shocks.empty() || std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active() && e.charge > 0.f; }))
+			p.text(mid, "SHOCKWAVE: FLY INTO A GAP", ui::withAlpha(ui::shock, 0.85f + 0.15f * std::sin(r.time * 14.f)), fx::Align::Center);
+		else if (std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active() && e.shielded() && e.shieldLayer() < 0; }))
+			p.text(mid, "SHIELDS DOWN: HIT THE HULL", ui::withAlpha(ui::cyan, 0.65f + 0.35f * std::sin(r.time * 10.f)), fx::Align::Center);
 		else if (r.timeLeft() < 15.f)
 			p.text(mid, "THE RIFT IS COLLAPSING", ui::withAlpha(ui::bad, 0.6f + 0.4f * std::sin(r.time * 8.f)), fx::Align::Center);
 	}
-	// the Warden's bar, and the boss's (a Sentinel in F and E rifts)
+	// the Warden's bar, and the boss's (a Sentinel in F and E rifts); the Carrier
+	// shows its two shield layers over its hull, each on a bar of its own
 	float by = area.y0 + 50.f;
 	for (const RiftEnemy& e : r.enemies) {
 		if (!(e.kind == RiftFoe::Warden || e.boss) || !e.active()) continue;
-		const fx::Box wb{ centre(area).x - 220.f, by, centre(area).x + 220.f, by + 7.f };
-		bar(p, wb, e.hp / e.maxHp, e.boss ? ui::warn : foeColor(e.kind));
 		const bool carrier = e.kind == RiftFoe::Carrier;
 		if (carrier) {
-			// the shield over the hull: cyan while up, a dim reboot count while down
-			const fx::Box sb{ wb.x0, wb.y0 - 7.f, wb.x1, wb.y0 - 3.f };
-			if (e.shieldDown > 0.f) bar(p, sb, 1.f - e.shieldDown / kShieldDown, ui::withAlpha(ui::dim, 0.6f));
-			else bar(p, sb, e.shield / e.maxShield, ui::cyan);
+			by = area.y0 + 46.f;
+			const float x0 = centre(area).x - 220.f, x1 = centre(area).x + 220.f;
+			static const char* const layerNames[kShieldLayers] = { "Outer shield", "Inner shield" };
+			for (int l = 0; l < kShieldLayers; ++l) {
+				const fx::Box sb{ x0, by, x1, by + 6.f };
+				const float sh = e.shield[size_t(l)], top = e.maxShield[size_t(l)];
+				const glm::vec4 c = ui::shieldLayer[l];
+				const bool down = sh <= 0.f;
+				// down: a dim bar filling as the layer reboots
+				bar(p, sb, down ? 1.f - e.shieldDown[size_t(l)] / kShieldDown : sh / top, down ? ui::withAlpha(c, 0.3f) : c);
+				p.text({ x0 - 120.f, by - 5.f, x0 - 8.f, by + 11.f }, layerNames[l], down ? ui::dim : c, fx::Align::Right, true);
+				p.text({ x1 + 8.f, by - 5.f, x1 + 120.f, by + 11.f }, down ? std::string("rebooting") : std::to_string(int(std::ceil(sh))),
+					down ? ui::dim : c, fx::Align::Left, true);
+				by += 15.f;
+			}
+		}
+		const fx::Box wb{ centre(area).x - 220.f, by, centre(area).x + 220.f, by + 7.f };
+		bar(p, wb, e.hp / e.maxHp, e.boss ? ui::warn : foeColor(e.kind));
+		if (carrier) {
+			const glm::vec4 hc = e.shieldLayer() < 0 ? ui::warn : ui::withAlpha(ui::warn, 0.7f);
+			p.text({ wb.x0 - 120.f, wb.y0 - 4.f, wb.x0 - 8.f, wb.y0 + 12.f }, "Hull", hc, fx::Align::Right, true);
+			p.text({ wb.x1 + 8.f, wb.y0 - 4.f, wb.x1 + 120.f, wb.y0 + 12.f }, std::to_string(int(std::ceil(e.hp))), hc, fx::Align::Left, true);
 		}
 		const std::string name = carrier ? "CARRIER DAEMON" : e.kind == RiftFoe::Warden ? "WARDEN DAEMON" : "SENTINEL DAEMON";
 		const std::string holds = carrier ? ": HOLDS THE HOARD AND THE CORES" : ": HOLDS THE HOARD AND THE CACHE";
 		p.text({ wb.x0, wb.y1 + 2.f, wb.x1, wb.y1 + 16.f }, e.boss ? name + holds : name, e.boss ? ui::warn : foeColor(e.kind), fx::Align::Center, true);
 		if (carrier)
-			tip({ wb.x0, wb.y0 - 8.f, wb.x1, wb.y1 + 16.f },
-				"The Carrier's shield (cyan) soaks every hit. Break it and the hull is open for " + std::to_string(int(kShieldDown)) +
-					" seconds before the shield reboots; logic-bombs hit the shield twice as hard. Its bay launches drones until it "
-					"falls, and they drop dead with it. It carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
+			tip({ wb.x0 - 120.f, area.y0 + 38.f, wb.x1 + 120.f, wb.y1 + 16.f },
+				"Two shield layers guard the Carrier: shots land on the outer one first, then the inner one, then the hull. A broken "
+				"layer stays down " + std::to_string(int(kShieldDown)) + " seconds, and both regrow when you stop hitting it; "
+				"logic-bombs hit shields twice as hard. It launches drones, fires a ring of shots, sends out a shockwave (fly into a "
+				"gap) and looses rockets you can shoot down. It carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
 					"% of this rift's shards and its carrier cores.");
 		else if (e.boss)
 			tip({ wb.x0, wb.y0 - 4.f, wb.x1, wb.y1 + 16.f }, "The boss carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +

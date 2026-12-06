@@ -23,9 +23,11 @@
 //     thrown out hurt and without the boss's share. Hull at zero crashes the
 //     rig as usual.
 //
-// Carrier rifts (RiftKind::Carrier) hold a Carrier daemon: a mothership with
-// a strong shield that soaks every hit and regrows when left alone, and a bay
-// that launches drones until it falls. Escort waves come first. A Carrier
+// Carrier rifts (RiftKind::Carrier) hold a Carrier daemon: a mothership behind
+// two shield layers (an outer deflector and an inner barrier) that soak every
+// hit and regrow when left alone. It runs an attack cycle: its bay launches a
+// wave of drones, then it fires a ring of shots, sends out a shockwave and
+// looses homing rockets, and launches again. Escort waves come first. A Carrier
 // rift pays half the shards of a standard one and no relic or module; its
 // cache is carrier cores (riftCores), which the R&D Sandboxes' prototype lab
 // turns into Mk IV blueprints and the Leviathan chassis (prototypes.h).
@@ -54,9 +56,20 @@ constexpr float kRiftBossShare = 0.8f;
 constexpr float kCarrierPay = 0.5f;
 /// The share of new rifts that open as Carrier rifts (never the first one near home).
 constexpr float kCarrierOdds = 0.3f;
-/// The Carrier's shield: seconds it stays down once broken, the share it
-/// reboots with then, and how long it must go unhit before it regrows.
+/// The Carrier's shield layers: 0 the outer deflector, 1 the inner barrier.
+/// A hit lands on the outermost layer still up.
+constexpr int kShieldLayers = 2;
+/// Each layer: seconds it stays down once broken, the share it reboots with
+/// then, and how long the Carrier must go unhit before it regrows.
 constexpr float kShieldDown = 6.f, kShieldReboot = 0.4f, kShieldQuiet = 2.5f;
+/// The Carrier's attack cycle, in order; it starts with a launch.
+enum class CarrierMove : uint8_t { Launch, Radial, Shockwave, Rockets };
+constexpr int kCarrierMoves = 4;
+/// The shockwave: seconds of warning, how fast its ring grows, how far it
+/// reaches, and its gaps: kShockGaps openings, each kShockGapWidth radians across.
+constexpr float kShockCharge = 1.f, kShockSpeed = 11.f, kShockReach = 14.f;
+constexpr int kShockGaps = 3;
+constexpr float kShockGapWidth = 0.6f;
 /// "F", "E", "D", "C", "B", "A", "S", "SS", "SSS".
 const char* gradeName(int grade);
 /// A grade from its name or number ("B", "b", "4"); -1 if none.
@@ -129,12 +142,22 @@ struct RiftEnemy {
 	bool alive = true;
 	bool boss = false;		///< carries the boss's share and the cache
 	bool summoned = false;	///< called in by a Warden or launched by a Carrier: drops nothing
-	// a Carrier's shield and bay
-	float shield = 0.f, maxShield = 0.f;
-	float shieldDown = 0.f;	///< seconds until a broken shield may regrow
+	// a Carrier's shield layers and attack cycle
+	std::array<float, kShieldLayers> shield{}, maxShield{};
+	std::array<float, kShieldLayers> shieldDown{};	///< seconds until a broken layer reboots
 	float sinceHit = 10.f;
-	float launch = 3.f;		///< seconds until the bay launches drones
+	CarrierMove move = CarrierMove::Launch;	///< the next attack, when `cooldown` runs out
+	float charge = 0.f;		///< seconds left of a shockwave's warning
+	float gapAt = 0.f;		///< the charging shockwave's gaps (RiftShock::gapAt)
 	bool active() const { return alive && spawnIn <= 0.f; }
+	bool shielded() const { return maxShield[0] > 0.f; }
+	/// The layer a hit lands on: the outermost one up, or -1 with the hull open.
+	int shieldLayer() const
+	{
+		for (int i = 0; i < kShieldLayers; ++i)
+			if (shield[size_t(i)] > 0.f) return i;
+		return -1;
+	}
 };
 
 struct RiftBullet {
@@ -144,10 +167,25 @@ struct RiftBullet {
 	float radius = 0.2f;
 	float splash = 0.f;
 	bool hostile = false;
-	bool homing = false;
+	bool homing = false;	///< a logic-bomb after a daemon, or a Carrier's rocket after the rig
 	Weapon weapon = Weapon::Icebreaker;
 	int target = -1;		///< homing: enemy id
 };
+
+/// A Carrier's shockwave: a ring that grows from where it went off and hits
+/// the rig once as it passes, unless the rig sits in one of its gaps or out of
+/// its reach. The gaps show while it charges (RiftEnemy::gapAt).
+struct RiftShock {
+	glm::vec2 pos{ 0.f };
+	float radius = 0.f;
+	float damage = 0.f;
+	float gapAt = 0.f;		///< the angle of the first gap; the others share the circle evenly
+	bool hitRig = false;
+};
+/// Whether direction `dir` from a shockwave's centre runs through one of its gaps.
+bool inShockGap(float gapAt, glm::vec2 dir);
+/// The angle of the gap nearest direction `dir`.
+float nearestShockGap(float gapAt, glm::vec2 dir);
 
 struct RiftShard {
 	glm::vec2 pos{ 0.f };
@@ -160,9 +198,13 @@ struct RiftShard {
 
 /// Things that happened in the last step, for the screen's effects.
 struct RiftEvent {
-	enum class Type : uint8_t { Hit, Kill, PlayerHit, Shard, Wave, ExitOpen, Bomb, ShieldHit, ShieldBreak, Launch } type = Type::Hit;
+	enum class Type : uint8_t {
+		Hit, Kill, PlayerHit, Shard, Wave, ExitOpen, Bomb, ShieldHit, ShieldBreak, Launch, Radial, ShockCharge, Shock, Rockets, RocketDown
+	} type = Type::Hit;
 	glm::vec2 pos{ 0.f };
 	RiftFoe foe = RiftFoe::Drone;
+	glm::vec2 from{ 0.f };	///< ShieldHit, ShieldBreak: where the shot met the shield
+	int layer = 0;			///< ShieldHit, ShieldBreak: which shield layer
 };
 
 enum class RiftOutcome : uint8_t { Running, Cleared, Collapsed, Crashed, JackedOut };
@@ -194,6 +236,7 @@ struct RiftRun {
 	std::vector<glm::vec2> callIns;	///< where Wardens called drones in this step
 	std::vector<glm::vec2> launches;	///< where Carriers launched drones this step
 	std::vector<RiftBullet> bullets;
+	std::vector<RiftShock> shocks;
 	std::vector<RiftShard> shards;
 	std::vector<RiftEvent> events;	///< of the last step
 	int wave = 0, waves = 3;

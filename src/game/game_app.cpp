@@ -1,4 +1,5 @@
 #include "game/game_app.h"
+#include "game/hud_style.h"
 
 #include "sim/contracts.h"
 #include "sim/save.h"
@@ -28,6 +29,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <tuple>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -1462,17 +1464,47 @@ void GameApp::frame(float dt, bool capture)
 		const RiftInput in = riftInput();
 		riftAim = in.aim;
 		riftAdvance(r, in, dt);
-		int sparks = 0;
+		int sparks = 0, flares = 0;
+		// a Carrier's shield layers ripple like a battle firewall: the honeycomb shows
+		// where the shot met the layer and runs out from there (the effect's shell is
+		// kFlareShell across at scale 1); the inner layer in its own colour
+		constexpr float kFlareShell = 0.55f;
+		auto shell = [&](const RiftEvent& e) {
+			const RiftEnemy* c = nullptr;
+			for (const RiftEnemy& o : r.enemies)
+				if (o.alive && o.kind == e.foe && glm::length(o.pos - e.pos) < 0.5f) c = &o;
+			RiftEnemy probe;
+			probe.radius = c ? c->radius : 2.6f;
+			const glm::vec2 d = e.from - e.pos;
+			const float yaw = Effects::facing(glm::vec3(d.x, 0.f, d.y));
+			// the effect's cyan shell, turned to ui::shieldLayer[1] for the inner layer
+			const glm::vec4 tint = e.layer == 0 ? glm::vec4(1.f) : glm::vec4(1.55f, 0.59f, 1.f, 1.f);
+			return std::tuple(RiftView::shieldRadius(probe, e.layer) / kFlareShell, yaw, tint);
+		};
 		for (const RiftEvent& e : r.events) {
 			switch (e.type) {
+			case RiftEvent::Type::ShieldHit:
+				if (flares++ < 3) {
+					const auto [scale, yaw, tint] = shell(e);
+					m_effects.spawn("shield_flare", RiftView::toWorld(e.pos), 0.f, tint, scale, yaw);
+				}
+				break;
 			case RiftEvent::Type::Hit:
 				if (sparks++ < 4) m_effects.spawn("hit_spark", RiftView::toWorld(e.pos));
 				break;
 			case RiftEvent::Type::Kill: m_effects.spawn("purge_burst", RiftView::toWorld(e.pos)); break;
 			case RiftEvent::Type::PlayerHit: m_effects.spawn("hit_spark", RiftView::toWorld(e.pos)); break;
 			case RiftEvent::Type::ExitOpen: m_effects.spawn("liberation", RiftView::toWorld(e.pos, 0.f)); break;
-			case RiftEvent::Type::ShieldBreak: m_effects.spawn("firewall_break", RiftView::toWorld(e.pos, 0.3f)); break;
-			case RiftEvent::Type::Launch: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f)); break;
+			case RiftEvent::Type::ShieldBreak: {
+				const auto [scale, yaw, tint] = shell(e);
+				m_effects.spawn("firewall_break", RiftView::toWorld(e.pos), 0.f, tint, scale, yaw);
+				break;
+			}
+			case RiftEvent::Type::Launch: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f), 0.f, glm::vec4(1.f), 1.6f); break;
+			case RiftEvent::Type::Radial: m_effects.spawn("purge_burst", RiftView::toWorld(e.pos, 0.2f), 0.f, ui::shock, 1.2f); break;
+			case RiftEvent::Type::Shock: m_effects.spawn("logic_blast", RiftView::toWorld(e.pos, 0.1f), 0.f, ui::shock, 2.2f); break;
+			case RiftEvent::Type::Rockets: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f), 0.f, ui::shock, 1.2f); break;
+			case RiftEvent::Type::RocketDown: m_effects.spawn("frag_burst", RiftView::toWorld(e.pos), 0.f, ui::shock, 0.5f); break;
 			default: break;
 			}
 		}

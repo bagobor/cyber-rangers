@@ -24,6 +24,8 @@ public:
 	static constexpr float kScale = 0.5f;
 	static constexpr float kHeight = 0.4f;
 	static glm::vec3 toWorld(glm::vec2 p, float h = kHeight) { return { p.x * kScale, h, p.y * kScale }; }
+	/// A Carrier's shield layer as a shell round it, in world units: the outer one wide, the inner one close.
+	static float shieldRadius(const RiftEnemy& e, int layer) { return e.radius * kScale * (layer == 0 ? 1.35f : 1.08f); }
 
 	/// Frames the arena inside `free` (window units) of the view `vp`.
 	void frame(const RiftRun& r, const fx::Box& vp, const fx::Box& free);

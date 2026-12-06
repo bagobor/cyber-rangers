@@ -73,8 +73,10 @@ Saves stay in the browser.
   odds, Mk III modules, credits, and both a relic and a module from S up. The final boss holds
   80% of the shards and the cache. Delete it and every shard flies to your rig; leave early and
   its hoard stays behind. A rift summary waits on the map when you come out.
-- Carrier rifts: three rifts in ten hold a Carrier, a mothership behind a strong shield that
-  regrows when you let it be and a bay that keeps launching drones. They pay half the shards
+- Carrier rifts: three rifts in ten hold a Carrier, a mothership behind two shield layers that
+  reboot after a break and regrow when you let them be. In turn it launches a wave of drones,
+  fires a ring of shots, sends out a shockwave you dodge through one of its gaps, and looses
+  homing rockets you can shoot down. They pay half the shards
   and no relic, but the Carrier's bay holds carrier cores. An R&D Sandbox's prototype lab turns
   cores into blueprints for Mk IV attack suites, energy cores and modules and the six-mount
   Leviathan chassis, which no hub sells; its prototype bay then builds them.
@@ -299,7 +301,7 @@ each blueprint, 63 for all six) set up the prototype lab on an R&D Sandbox's tab
 ./build/game/cyber_rangers --headless --input "dock 19; cores 9; blueprints 7; credits 200000; wait 3; tab rnd; wait 3; shot lab.png"
 ```
 
-![A grade E Carrier with its shield almost down, a logic-bomb bursting on its bow](docs/carrier.png)
+![A grade E Carrier charging a shockwave: its gaps marked, a shot rippling on its inner shield](docs/carrier.png)
 
 ![The prototype lab at Lumvex: three Mk IV suites researched, their prototypes in the bay](docs/prototype_lab.png)
 

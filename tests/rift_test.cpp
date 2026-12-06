@@ -442,62 +442,146 @@ TEST_CASE("a Carrier rift pays half the shards, all but a fifth on the Carrier")
 	CHECK(r.bossShare == int(std::lround(kRiftBossShare * float(r.shardTotal))));
 }
 
-TEST_CASE("the Carrier's shield soaks hits, breaks, reboots and regrows; its bay launches drones")
+namespace {
+
+/// A Carrier rift skipped to its last wave, the Carrier materialised; the rig cannot be hurt.
+RiftRun carrierFight(World& w)
 {
-	World w = withCarrier(5, 0);
 	RiftRun r = startRift(w);
-	// skip the escort waves: the last wave is the Carrier's
-	r.wave = r.waves - 1;
+	r.wave = r.waves - 1;	// skip the escort waves: the last wave is the Carrier's
 	r.enemies.clear();
 	r.waveDelay = 0.f;
+	r.invulnerable = 1e9f;
 	riftStep(r, RiftInput{});
-	const RiftEnemy* c = carrierOf(r);
-	REQUIRE(c);
-	CHECK(c->boss);
-	CHECK(c->shield == c->maxShield);
-	for (int i = 0; i < 120; ++i) riftStep(r, RiftInput{});	// it materialises
+	for (int i = 0; i < 70; ++i) riftStep(r, RiftInput{});	// it materialises
+	return r;
+}
+
+} // namespace
+
+TEST_CASE("the Carrier's two shield layers soak hits in turn, break, reboot and regrow")
+{
+	World w = withCarrier(5, 0);
+	RiftRun r = carrierFight(w);
+	REQUIRE(carrierOf(r));
+	CHECK(carrierOf(r)->boss);
 	// by id: launches grow r.enemies, so a reference into it would dangle
 	const int id = carrierOf(r)->id;
 	auto C = [&]() -> RiftEnemy& { return *std::find_if(r.enemies.begin(), r.enemies.end(), [&](const RiftEnemy& o) { return o.id == id; }); };
+	CHECK(C().shield == C().maxShield);
+	CHECK(C().maxShield[0] > C().maxShield[1]);
 	const float hp = C().hp;
-	// a hit lands on the shield, not the hull
-	r.pos = C().pos + glm::vec2(4.f, 0.f);
 	RiftBullet b;
-	b.pos = C().pos;
 	b.damage = 50.f;
 	b.life = 1.f;
-	b.pos = C().pos;
-	r.bullets.push_back(b);
-	riftStep(r, RiftInput{});
+	auto shoot = [&]() {
+		b.pos = C().pos;
+		r.bullets.push_back(b);
+		riftStep(r, RiftInput{});
+	};
+	// a hit lands on the outer layer, not the inner one or the hull
+	shoot();
 	CHECK(C().hp == hp);
-	CHECK(C().shield == doctest::Approx(C().maxShield - 50.f));
-	// break it: it stays down, then reboots at kShieldReboot
-	C().shield = 1.f;
-	b.pos = C().pos;
-	r.bullets.push_back(b);
-	riftStep(r, RiftInput{});
-	CHECK(C().shield == 0.f);
-	CHECK(C().shieldDown > 0.f);
-	b.pos = C().pos;
-	r.bullets.push_back(b);
-	riftStep(r, RiftInput{});
+	CHECK(C().shield[0] == doctest::Approx(C().maxShield[0] - 50.f));
+	CHECK(C().shield[1] == C().maxShield[1]);
+	// break the outer layer: the inner one takes the next hit
+	C().shield[0] = 1.f;
+	shoot();
+	CHECK(C().shield[0] == 0.f);
+	CHECK(C().shieldDown[0] > 0.f);
+	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::ShieldBreak && ev.layer == 0; }));
+	shoot();
+	CHECK(C().hp == hp);
+	CHECK(C().shield[1] == doctest::Approx(C().maxShield[1] - 50.f));
+	// break the inner one: the hull is open
+	C().shield[1] = 1.f;
+	shoot();
+	CHECK(C().shieldLayer() == -1);
+	shoot();
 	CHECK(C().hp < hp);
+	// both reboot at kShieldReboot once their windows close
 	for (int i = 0; i < int(kShieldDown * 60.f) + 2; ++i) riftStep(r, RiftInput{});
-	CHECK(C().shield >= kShieldReboot * C().maxShield);
-	// the bay launched drones meanwhile (riftStep keeps the events of every step)
-	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::Launch; }));
+	for (int l = 0; l < kShieldLayers; ++l) CHECK(C().shield[size_t(l)] >= kShieldReboot * C().maxShield[size_t(l)]);
 	// the Carrier falls: its drones drop dead, and the rift is won
 	r.launches.push_back(C().pos);
 	riftStep(r, RiftInput{});
 	REQUIRE(std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.summoned; }));
-	C().shield = 0.f;
-	C().shieldDown = kShieldDown;	// just broken: no regrowth this step
+	C().shield = {};
+	C().shieldDown = { kShieldDown, kShieldDown };	// just broken: no regrowth this step
 	C().hp = 1.f;
-	b.pos = C().pos;
-	r.bullets.push_back(b);
-	for (int i = 0; i < 2; ++i) riftStep(r, RiftInput{});
+	b.damage = 50.f;
+	shoot();
+	riftStep(r, RiftInput{});
 	CHECK_FALSE(std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.summoned; }));
 	CHECK(r.killsBy[size_t(RiftFoe::Carrier)] == 1);
+}
+
+TEST_CASE("the Carrier launches drones, then fires a ring, a shockwave and rockets, in turn")
+{
+	World w = withCarrier(7, 3);
+	RiftRun r = carrierFight(w);
+	REQUIRE(carrierOf(r));
+	r.events.clear();
+	std::vector<RiftEvent::Type> order;
+	bool rocketsTurn = false;
+	for (int i = 0; i < 60 * 20 && order.size() < 10; ++i) {
+		const size_t before = r.events.size();
+		riftStep(r, RiftInput{});
+		for (size_t k = before; k < r.events.size(); ++k) {
+			const RiftEvent::Type t = r.events[k].type;
+			if (t == RiftEvent::Type::Launch || t == RiftEvent::Type::Radial || t == RiftEvent::Type::ShockCharge || t == RiftEvent::Type::Shock ||
+				t == RiftEvent::Type::Rockets)
+				order.push_back(t);
+		}
+		// a second after the rockets leave, they all head for the rig
+		if (!rocketsTurn && !order.empty() && order.back() == RiftEvent::Type::Rockets) {
+			for (int k = 0; k < 60; ++k) riftStep(r, RiftInput{});
+			int rockets = 0;
+			for (const RiftBullet& b : r.bullets)
+				if (b.hostile && b.homing) {
+					++rockets;
+					CHECK(glm::dot(b.vel, r.pos - b.pos) > 0.f);
+				}
+			CHECK(rockets >= 2 + r.grade / 3);
+			rocketsTurn = true;
+		}
+	}
+	using T = RiftEvent::Type;
+	const std::vector<T> want{ T::Launch, T::Radial, T::ShockCharge, T::Shock, T::Rockets, T::Launch };
+	REQUIRE(order.size() >= want.size());
+	CHECK(std::equal(want.begin(), want.end(), order.begin()));
+	CHECK(rocketsTurn);
+}
+
+TEST_CASE("a shockwave hits the rig once as it passes, and not beyond its reach; shots bring rockets down")
+{
+	World w = generate(4);
+	w.rifts.clear();
+	openRift(w, w.me().subnet, 0);
+	RiftRun r = startRift(w);
+	r.wave = r.waves;	// no daemons come
+	r.enemies.clear();
+	r.pos = { -8.f, 0.f };	// away from the exit, so the run goes on
+	const float before = r.hull + r.firewall;
+	r.shocks.push_back({ r.pos + glm::vec2(5.f, 0.f), 0.f, 20.f });
+	r.shocks.push_back({ r.pos + glm::vec2(kShockReach + 2.f, 0.f), 0.f, 20.f });
+	for (int i = 0; i < 120; ++i) riftStep(r, RiftInput{});
+	CHECK(r.shocks.empty());
+	CHECK(before - (r.hull + r.firewall) == doctest::Approx(20.f * r.takenMul));
+	// a rocket in the path of the rig's bolt is gone, and so is the bolt
+	RiftBullet rocket;
+	rocket.pos = r.pos + glm::vec2(3.f, 0.f);
+	rocket.hostile = rocket.homing = true;
+	rocket.radius = 0.35f;
+	rocket.life = 5.f;
+	RiftBullet bolt;
+	bolt.pos = rocket.pos;
+	bolt.radius = 0.25f;
+	bolt.life = 1.f;
+	r.bullets = { rocket, bolt };
+	riftStep(r, RiftInput{});
+	CHECK(r.bullets.empty());
+	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::RocketDown; }));
 }
 
 TEST_CASE("clearing a Carrier rift brings out carrier cores and no relic or module")

@@ -1,5 +1,6 @@
 #include "game/rift_view.h"
 #include "game/battle_view.h"
+#include "game/hud_style.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -29,6 +30,26 @@ void circle(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, glm::vec4 
 	}
 }
 
+/// An arc in the ground plane from angle a0 to a1 (arena angles: x along x, y along z).
+void arc(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, float a0, float a1, glm::vec4 col, int segments = 12)
+{
+	for (int i = 0; i < segments; ++i) {
+		const float b0 = a0 + (a1 - a0) * float(i) / float(segments), b1 = a0 + (a1 - a0) * float(i + 1) / float(segments);
+		lines.push_back({ c + glm::vec3(std::cos(b0), 0.f, std::sin(b0)) * r, col });
+		lines.push_back({ c + glm::vec3(std::cos(b1), 0.f, std::sin(b1)) * r, col });
+	}
+}
+
+/// A shockwave's ring with its kShockGaps gaps left open.
+void gappedRing(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, float gapAt, glm::vec4 col)
+{
+	const float step = 2.f * kPi / float(kShockGaps);
+	for (int k = 0; k < kShockGaps; ++k) {
+		const float g = gapAt + step * float(k);
+		arc(lines, c, r, g + 0.5f * kShockGapWidth, g + step - 0.5f * kShockGapWidth, col, 20);
+	}
+}
+
 void diamond(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, glm::vec4 col)
 {
 	const glm::vec3 n{ 0, 0, -r }, e{ r, 0, 0 }, s{ 0, 0, r }, w{ -r, 0, 0 }, up{ 0, r * 1.4f, 0 };
@@ -45,7 +66,6 @@ const glm::vec4 kShard{ 0.7f, 1.f, 0.35f, 1.f };
 const glm::vec4 kHoard{ 1.f, 0.8f, 0.25f, 1.f };	///< the boss's share
 const glm::vec4 kCache{ 0.35f, 1.f, 1.f, 1.f };
 const glm::vec4 kCores{ 1.f, 0.5f, 0.85f, 1.f };	///< a Carrier's cache: carrier cores
-const glm::vec4 kShield{ 0.3f, 0.85f, 1.f, 1.f };
 
 } // namespace
 
@@ -208,21 +228,44 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		put(list, enemyId(e.id), *shape, m, trim, glow, e.flash > 0.f ? glm::vec4(2.f) : glm::vec4(1.f));
 		if (e.kind == RiftFoe::Warden || e.kind == RiftFoe::Sentinel)
 			circle(lines, glm::vec3(at.x, -0.05f, at.z), e.radius * kScale * 1.3f, col * glm::vec4(1, 1, 1, 0.4f), 32, -m_time, true);
-		if (e.maxShield > 0.f) {
-			// the Carrier's shield: a dome of rings, brighter when struck; broken, a few dim arcs
-			const float k = e.shield / e.maxShield;
-			const float struck = e.sinceHit < 0.12f && e.shield > 0.f ? 1.f : 0.f;
-			const float rad = e.radius * kScale * 1.35f;
-			if (e.shield > 0.f) {
-				for (int i = 0; i < 4; ++i) {
-					const float hgt = 0.1f + 0.28f * float(i);
-					const float rr = rad * std::sqrt(std::max(0.f, 1.f - (hgt / (rad * 1.1f)) * (hgt / (rad * 1.1f))));
-					circle(lines, glm::vec3(at.x, hgt, at.z), rr, kShield * glm::vec4(1, 1, 1, (0.15f + 0.45f * k) * (1.f + 1.5f * struck)), 40,
-						m_time * (i % 2 ? -0.7f : 0.7f));
+		if (e.shielded()) {
+			// the Carrier's two shield layers: a faint shell of rings each while up (the
+			// battles' firewall ripple shows where a shot meets one); a broken layer
+			// leaves a dashed ring that fills in as it reboots
+			const int up = e.shieldLayer();
+			for (int l = 0; l < kShieldLayers; ++l) {
+				const glm::vec4 c = ui::shieldLayer[l];
+				const float rad = shieldRadius(e, l);
+				const float sh = e.shield[size_t(l)], top = e.maxShield[size_t(l)];
+				if (sh > 0.f) {
+					const float struck = l == up && e.sinceHit < 0.12f ? 1.f : 0.f;
+					const float a = (l == up ? 0.12f + 0.3f * sh / top : 0.08f) * (1.f + 1.5f * struck);
+					for (int i = 0; i < 3; ++i) {
+						const float hgt = 0.05f + 0.3f * float(i) * rad / 1.75f;
+						const float rr = rad * std::sqrt(std::max(0.f, 1.f - (hgt / (rad * 1.1f)) * (hgt / (rad * 1.1f))));
+						circle(lines, glm::vec3(at.x, hgt, at.z), rr, c * glm::vec4(1, 1, 1, a), 40, m_time * (i % 2 ? -0.7f : 0.7f) * (l ? -1.f : 1.f));
+					}
+				} else {
+					const float back = 1.f - e.shieldDown[size_t(l)] / kShieldDown;	// the reboot, filling in
+					circle(lines, glm::vec3(at.x, 0.1f, at.z), rad, c * glm::vec4(1, 1, 1, 0.12f), 40, m_time * 3.f, true);
+					arc(lines, glm::vec3(at.x, 0.1f, at.z), rad, -0.5f * kPi, -0.5f * kPi + 2.f * kPi * back, c * glm::vec4(1, 1, 1, 0.45f), 32);
 				}
-			} else {
-				circle(lines, glm::vec3(at.x, 0.15f, at.z), rad, kShield * glm::vec4(1, 1, 1, 0.18f), 40, m_time * 3.f, true);
 			}
+		}
+		// a shockwave charging: its reach and its gaps, closing in as it builds
+		if (e.charge > 0.f) {
+			const float k = 1.f - e.charge / kShockCharge;
+			const glm::vec3 c{ at.x, 0.05f, at.z };
+			gappedRing(lines, c, kShockReach * kScale, e.gapAt, ui::shock * glm::vec4(1, 1, 1, 0.2f + 0.3f * k));
+			gappedRing(lines, c, e.radius * kScale * (1.f + 2.f * (1.f - k)), e.gapAt, ui::shock * glm::vec4(1, 1, 1, 0.5f + 0.5f * pulse));
+			const float step = 2.f * kPi / float(kShockGaps);
+			for (int g = 0; g < kShockGaps; ++g)	// a lane out through each gap
+				for (const float side : { -0.5f, 0.5f }) {
+					const float a = e.gapAt + step * float(g) + side * kShockGapWidth;
+					const glm::vec3 dir{ std::cos(a), 0.f, std::sin(a) };
+					segment(lines, c + dir * (e.radius * kScale * 1.2f), c + dir * (kShockReach * kScale), ui::shock * glm::vec4(1, 1, 1, 0.5f * k),
+						ui::shock * glm::vec4(1, 1, 1, 0.f));
+				}
 		}
 		// the boss: a gold ring, its hoard
 		if (e.boss)
@@ -230,10 +273,30 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 				true);
 	}
 
+	// shockwaves on their way out, fading as they near their reach
+	for (const RiftShock& s : r.shocks) {
+		const float fade = 1.f - std::clamp(s.radius / kShockReach, 0.f, 1.f);
+		const glm::vec3 c = toWorld(s.pos, 0.08f);
+		gappedRing(lines, c, s.radius * kScale, s.gapAt, ui::shock * glm::vec4(1.4f, 1.4f, 1.4f, 0.3f + 0.7f * fade));
+		gappedRing(lines, c, std::max(0.f, s.radius - 0.5f) * kScale, s.gapAt, ui::shock * glm::vec4(1, 1, 1, 0.35f * fade));
+		gappedRing(lines, c + glm::vec3(0.f, 0.15f, 0.f), s.radius * kScale, s.gapAt, ui::shock * glm::vec4(1, 1, 1, 0.25f * fade));
+	}
+
 	// shots
 	for (const RiftBullet& b : r.bullets) {
 		const glm::vec3 p = toWorld(b.pos);
-		if (b.hostile) {
+		if (b.hostile && b.homing) {
+			// a Carrier's rocket: an arrowhead and a long smoke trail of pixels
+			const glm::vec2 f = glm::length(b.vel) > 0.f ? glm::normalize(b.vel) : glm::vec2(1.f, 0.f);
+			const glm::vec2 side{ -f.y, f.x };
+			const glm::vec4 c = ui::shock * glm::vec4(1.4f, 1.4f, 1.4f, 1.f);
+			const glm::vec3 nose = toWorld(b.pos + f * 0.7f), l = toWorld(b.pos - f * 0.4f + side * 0.42f), rr = toWorld(b.pos - f * 0.4f - side * 0.42f);
+			segment(lines, nose, l, c, c);
+			segment(lines, l, rr, c, c);
+			segment(lines, rr, nose, c, c);
+			segment(lines, toWorld(b.pos - f * 0.4f), toWorld(b.pos - b.vel * 0.25f), c * glm::vec4(1, 1, 1, 0.8f), c * glm::vec4(1, 1, 1, 0.f));
+			circle(lines, p, 0.38f, c * glm::vec4(1, 1, 1, 0.45f + 0.35f * std::sin(m_time * 20.f)), 10);
+		} else if (b.hostile) {
 			const glm::vec3 tail = toWorld(b.pos - b.vel * 0.035f);
 			segment(lines, tail, p, kHostileShot * glm::vec4(1, 1, 1, 0.2f), kHostileShot);
 			circle(lines, p, b.radius * kScale, kHostileShot, 8, m_time * 5.f);

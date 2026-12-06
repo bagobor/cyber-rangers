@@ -72,9 +72,9 @@ void addEnemy(RiftRun& r, RiftFoe kind, glm::vec2 pos, float spawnIn)
 	case RiftFoe::Carrier:
 		e.maxHp = 650.f * s;
 		e.radius = 2.6f;
-		e.cooldown = 2.f;
-		e.maxShield = e.shield = 520.f * s;
-		e.launch = 3.f;
+		e.cooldown = 2.5f;	// its first move: a launch
+		e.maxShield = { 260.f * s, 200.f * s };	// the outer deflector, the inner barrier
+		e.shield = e.maxShield;
 		break;
 	}
 	e.hp = e.maxHp;
@@ -225,19 +225,25 @@ void dropHoard(RiftRun& r, const RiftEnemy& e)
 	}
 }
 
-/// `shieldMul`: how hard the hit lands on a shield (logic-bombs' splash overloads it).
-void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true, float shieldMul = 1.f)
+/// `shieldMul`: how hard the hit lands on a shield (logic-bombs' splash overloads it);
+/// `from`: where the shot met the daemon, for the shield's ripple.
+void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true, float shieldMul = 1.f, glm::vec2 from = glm::vec2(1e9f))
 {
 	if (!e.active()) return;
 	e.sinceHit = 0.f;
-	if (e.shield > 0.f) {	// the shield takes it: the dome lights up, the hull does not flash
-		// the shield soaks the whole hit; once broken it stays down a while
-		e.shield -= damage * shieldMul;
-		r.events.push_back({ RiftEvent::Type::ShieldHit, e.pos, e.kind });
-		if (e.shield <= 0.f) {
-			e.shield = 0.f;
-			e.shieldDown = kShieldDown;
-			r.events.push_back({ RiftEvent::Type::ShieldBreak, e.pos, e.kind });
+	if (const int layer = e.shieldLayer(); layer >= 0) {
+		// the outermost layer up soaks the whole hit and ripples where it met it;
+		// once broken it stays down a while, and the next layer takes the hits
+		float& sh = e.shield[size_t(layer)];
+		sh -= damage * shieldMul;
+		const glm::vec2 at = from.x > 1e8f ? e.pos + norm(r.pos - e.pos) * e.radius : from;
+		RiftEvent ev{ RiftEvent::Type::ShieldHit, e.pos, e.kind, at, layer };
+		r.events.push_back(ev);
+		if (sh <= 0.f) {
+			sh = 0.f;
+			e.shieldDown[size_t(layer)] = kShieldDown;
+			ev.type = RiftEvent::Type::ShieldBreak;
+			r.events.push_back(ev);
 		}
 		return;
 	}
@@ -396,29 +402,75 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 		break;
 	}
 	case RiftFoe::Carrier: {
-		// it hangs back at range, turns slowly, and lets its bay do the work
+		// it hangs back at range and turns slowly; it holds still while a shockwave charges
 		const glm::vec2 tangent{ -dir.y, dir.x };
 		const float radial = std::clamp((d - 11.f) * 0.5f, -2.5f, 2.5f);
-		e.vel = glm::mix(e.vel, tangent * 1.2f + dir * radial, std::min(1.f, dt));
+		e.vel = glm::mix(e.vel, e.charge > 0.f ? glm::vec2(0.f) : tangent * 1.2f + dir * radial, std::min(1.f, dt * 2.f));
 		const bool angry = e.hp < e.maxHp * 0.5f;
-		if (e.cooldown <= 0.f) {
-			for (int k = -1; k <= 1; ++k) fireHostile(r, e.pos + dir * e.radius, rotate(toRig, 0.15f * float(k)), 12.f, 10.f);
-			e.cooldown = angry ? 1.6f : 2.4f;
-		}
-		// a broken shield reboots at kShieldReboot once its window closes, and
-		// regrows whenever nothing has hit it for a while
+		// each broken layer reboots at kShieldReboot once its window closes, and
+		// every layer regrows whenever nothing has hit the Carrier for a while
 		e.sinceHit += dt;
-		if (e.shieldDown > 0.f && (e.shieldDown -= dt) <= 0.f) {
-			e.shieldDown = 0.f;
-			e.shield = std::max(e.shield, kShieldReboot * e.maxShield);
+		for (int i = 0; i < kShieldLayers; ++i) {
+			float& down = e.shieldDown[size_t(i)];
+			float& sh = e.shield[size_t(i)];
+			const float top = e.maxShield[size_t(i)];
+			if (down > 0.f && (down -= dt) <= 0.f) {
+				down = 0.f;
+				sh = std::max(sh, kShieldReboot * top);
+			}
+			if (down <= 0.f && e.sinceHit > kShieldQuiet) sh = std::min(top, sh + 0.15f * top * dt);
 		}
-		if (e.shieldDown <= 0.f && e.sinceHit > kShieldQuiet) e.shield = std::min(e.maxShield, e.shield + 0.15f * e.maxShield * dt);
-		// the bay
-		if ((e.launch -= dt) <= 0.f) {
+		// a charged shockwave goes off
+		if (e.charge > 0.f && (e.charge -= dt) <= 0.f) {
+			e.charge = 0.f;
+			r.shocks.push_back({ e.pos, e.radius, 12.f * hitScale(r.grade), e.gapAt });
+			r.events.push_back({ RiftEvent::Type::Shock, e.pos, e.kind });
+		}
+		// the attack cycle: launch drones, a ring of shots, a shockwave, homing rockets
+		if (e.cooldown > 0.f || e.charge > 0.f) break;
+		const float gap = angry ? 1.8f : 2.4f;
+		switch (e.move) {
+		case CarrierMove::Launch: {
 			const int flying = int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.summoned; }));
 			if (flying < 8 + r.grade) r.launches.push_back(e.pos);	// after the daemons' turn, as call-ins
-			e.launch = angry ? 5.f : 7.f;
+			break;
 		}
+		case CarrierMove::Radial: {
+			// a ring of slow shots, and a second, slower one between them once it is hurt
+			const int n = 14 + r.grade;
+			for (int ring = 0; ring < (angry ? 2 : 1); ++ring)
+				for (int k = 0; k < n; ++k) {
+					const float a = e.phase + 6.2832f * (float(k) + 0.5f * float(ring)) / float(n);
+					fireHostile(r, e.pos, { std::cos(a), std::sin(a) }, ring ? 6.5f : 9.f, 6.f);
+				}
+			r.events.push_back({ RiftEvent::Type::Radial, e.pos, e.kind });
+			break;
+		}
+		case CarrierMove::Shockwave:
+			e.charge = kShockCharge;	// a warning first: the rig has a moment to reach a gap
+			e.gapAt = r.rng.range(0.f, 6.2832f);
+			r.events.push_back({ RiftEvent::Type::ShockCharge, e.pos, e.kind });
+			break;
+		case CarrierMove::Rockets: {
+			const int n = 2 + r.grade / 3 + (angry ? 1 : 0);
+			for (int k = 0; k < n; ++k) {
+				RiftBullet b;
+				const glm::vec2 out = rotate(-dir, (float(k) - 0.5f * float(n - 1)) * 0.6f);	// out of the stern, curling round
+				b.pos = e.pos + out * e.radius;
+				b.vel = out * 6.f;
+				b.damage = 12.f * hitScale(r.grade);
+				b.life = 6.f;
+				b.radius = 0.35f;
+				b.hostile = true;
+				b.homing = true;
+				r.bullets.push_back(b);
+			}
+			r.events.push_back({ RiftEvent::Type::Rockets, e.pos, e.kind });
+			break;
+		}
+		}
+		e.move = CarrierMove((int(e.move) + 1) % kCarrierMoves);
+		e.cooldown = gap;
 		break;
 	}
 	}
@@ -429,6 +481,25 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 }
 
 } // namespace
+
+float nearestShockGap(float gapAt, glm::vec2 dir)
+{
+	const float a = std::atan2(dir.y, dir.x);
+	const float step = 6.2832f / float(kShockGaps);
+	float best = gapAt, bestD = 1e9f;
+	for (int k = 0; k < kShockGaps; ++k) {
+		const float g = gapAt + step * float(k);
+		const float d = std::abs(std::remainder(a - g, 6.2832f));
+		if (d < bestD) { bestD = d; best = g; }
+	}
+	return best;
+}
+
+bool inShockGap(float gapAt, glm::vec2 dir)
+{
+	const float a = std::atan2(dir.y, dir.x);
+	return std::abs(std::remainder(a - nearestShockGap(gapAt, dir), 6.2832f)) < 0.5f * kShockGapWidth;
+}
 
 const char* foeName(RiftFoe f)
 {
@@ -569,7 +640,7 @@ RiftRun startRift(World& w)
 	r.bossShare = int(std::lround(bossPot / float(bosses)));
 	const int others = waveValue(r.grade, r.kind) - bosses * shardValue(r.grade, r.bossKind);
 	r.shardScale = others > 0 ? (float(r.shardTotal) - bossPot) / float(others) : 0.f;
-	r.collapseAt = r.kind == RiftKind::Carrier ? 80.f + 12.f * float(r.grade) + (r.waves == 3 ? 10.f : 0.f)
+	r.collapseAt = r.kind == RiftKind::Carrier ? 95.f + 12.f * float(r.grade) + (r.waves == 3 ? 10.f : 0.f)
 											   : 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
 	r.chassis = me.chassis;
 	r.hull = r.hullAtStart = float(me.hull);
@@ -667,11 +738,25 @@ void riftStep(RiftRun& r, const RiftInput& in)
 	}
 	r.launches.clear();
 
+	// shockwaves: a growing ring that hits the rig once as it passes
+	for (RiftShock& s : r.shocks) {
+		s.radius += kShockSpeed * dt;
+		if (!s.hitRig && s.radius <= kShockReach && std::abs(len(r.pos - s.pos) - s.radius) < 0.6f + kShipRadius &&
+			!inShockGap(s.gapAt, r.pos - s.pos)) {
+			s.hitRig = true;
+			hurtRig(r, s.damage);
+		}
+	}
+	r.shocks.erase(std::remove_if(r.shocks.begin(), r.shocks.end(), [](const RiftShock& s) { return s.radius > kShockReach; }), r.shocks.end());
+
 	// shots
 	for (RiftBullet& b : r.bullets) {
 		if (b.life <= 0.f) continue;
 		b.life -= dt;
-		if (b.homing) {
+		if (b.homing && b.hostile) {
+			// a Carrier's rocket: slow, and it turns wide, so the rig can outrun its turn or shoot it down
+			b.vel = glm::mix(b.vel, norm(r.pos - b.pos) * 8.5f, std::min(1.f, dt * 1.3f));
+		} else if (b.homing) {
 			const RiftEnemy* t = enemyById(r, b.target);
 			if (!t) {
 				t = nearest(r, b.pos);
@@ -692,13 +777,21 @@ void riftStep(RiftRun& r, const RiftInput& in)
 			}
 			continue;
 		}
+		// the rig's shots bring rockets down
+		for (RiftBullet& o : r.bullets)
+			if (o.life > 0.f && o.hostile && o.homing && len(o.pos - b.pos) < o.radius + b.radius + 0.15f) {
+				o.life = 0.f;
+				if (b.splash <= 0.f) b.life = 0.f;
+				r.events.push_back({ RiftEvent::Type::RocketDown, o.pos });
+			}
+		if (b.life <= 0.f) continue;
 		for (RiftEnemy& e : r.enemies) {
 			if (!e.active() || len(e.pos - b.pos) > e.radius + b.radius) continue;
 			if (b.splash > 0.f) {
 				for (RiftEnemy& o : r.enemies)
-					if (o.active() && len(o.pos - b.pos) < b.splash + o.radius) hurtEnemy(r, o, b.damage, true, 2.f);
+					if (o.active() && len(o.pos - b.pos) < b.splash + o.radius) hurtEnemy(r, o, b.damage, true, 2.f, b.pos);
 			} else {
-				hurtEnemy(r, e, b.damage);
+				hurtEnemy(r, e, b.damage, true, 1.f, b.pos);
 			}
 			b.life = 0.f;
 			break;
@@ -783,6 +876,12 @@ RiftInput riftAutopilot(const RiftRun& r)
 		const float d = len(target->pos - r.pos);
 		in.aim = target->pos + target->vel * (d / 38.f);
 		in.fire = d < 24.f;
+		// a rocket closing in comes first
+		for (const RiftBullet& b : r.bullets)
+			if (b.hostile && b.homing && len(b.pos - r.pos) < 7.f) {
+				in.aim = b.pos + b.vel * (len(b.pos - r.pos) / 38.f);
+				break;
+			}
 		in.bomb = true;
 		const glm::vec2 away = norm(r.pos - target->pos);
 		const float keep = target->kind == RiftFoe::Drone ? 6.f : target->kind == RiftFoe::Carrier ? 9.f : 8.f;
@@ -811,6 +910,18 @@ RiftInput riftAutopilot(const RiftRun& r)
 		const glm::vec2 side = norm(glm::vec2(-b.vel.y, b.vel.x));
 		move += side * (glm::dot(side, rel) >= 0.f ? 1.f : -1.f) * (2.5f - d) * 0.4f;
 	}
+	// a shockwave charging or on its way: slide round to its nearest gap
+	auto toGap = [&](glm::vec2 centre, float gapAt) {
+		const glm::vec2 rel = r.pos - centre;
+		const float d = std::max(len(rel), 0.1f);
+		const float g = nearestShockGap(gapAt, rel);
+		const glm::vec2 spot = centre + glm::vec2(std::cos(g), std::sin(g)) * std::max(d, 6.f);
+		move = norm(spot - r.pos) * 2.f + move * 0.2f;
+	};
+	for (const RiftEnemy& e : r.enemies)
+		if (e.active() && e.charge > 0.f && len(r.pos - e.pos) < kShockReach + 1.f) toGap(e.pos, e.gapAt);
+	for (const RiftShock& s : r.shocks)
+		if (!s.hitRig && len(r.pos - s.pos) > s.radius - 0.5f && len(r.pos - s.pos) < kShockReach + 1.f) toGap(s.pos, s.gapAt);
 	// walls
 	if (r.pos.x > r.half.x - 2.f) move.x -= 1.f;
 	if (r.pos.x < -r.half.x + 2.f) move.x += 1.f;

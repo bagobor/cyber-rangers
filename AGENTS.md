@@ -34,9 +34,10 @@
   A daemon that spawns others during `thinkEnemy` pushes to `RiftRun::callIns`, never straight
   into `enemies`, which the loop holds references into. `finishRift()` writes
   `World::riftReport` for the summary window.
-- Carrier rifts are `RiftKind::Carrier` in rift.cpp: the Carrier's shield and bay are in
-  `thinkEnemy()` and `hurtEnemy()`, and its launches go through `RiftRun::launches` like
-  `callIns`. The prototype lab (blueprints, the bay, Mk IV and the Leviathan) lives in
+- Carrier rifts are `RiftKind::Carrier` in rift.cpp: the Carrier's two shield layers and its
+  attack cycle (`CarrierMove`: launch, radial ring, shockwave, rockets) are in `thinkEnemy()`
+  and `hurtEnemy()`; its launches go through `RiftRun::launches` like `callIns`, and its
+  shockwaves live in `RiftRun::shocks`. Hostile homing bullets are its rockets. The prototype lab (blueprints, the bay, Mk IV and the Leviathan) lives in
   `src/sim/prototypes.cpp` (`tests/prototypes_test.cpp`); `kTopMark` in fitting.h is the top
   mark anywhere, and shops stop a mark below it. After changing the Carrier, rerun the
   autopilot table in docs/DESIGN.md (Carrier rifts). `carrier GRADE; autopilot` shows a run

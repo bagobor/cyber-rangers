@@ -1066,38 +1066,61 @@ A new rift opens as a Carrier rift three times in ten (`kCarrierOdds`, rolled fr
 stream of seed, cycle and subnet, so the war plays as before; never the first rift near home).
 The map labels it "carrier rift X" and the subnet panel says what it pays.
 
-- **The Carrier** (`RiftFoe::Carrier`) is a mothership: hull 650 and shield 520, both scaled
-  by the grade like every daemon's. The shield soaks every hit until it breaks; then it stays
-  down 6 s (`kShieldDown`) and reboots at 40% (`kShieldReboot`). Left unhit for 2.5 s
-  (`kShieldQuiet`) it regrows 15% a second. Logic-bomb splash hits the shield twice as hard.
-  The bay launches 3 + grade/3 drones every 7 s (5 s below half hull), up to 8 + grade alive;
-  they drop nothing and die with the Carrier. It fires a three-shot aimed burst and holds
-  about 11 units from the rig. Launches go through `RiftRun::launches`, like a Warden's
-  call-ins, so the enemy loop keeps its references.
+- **The Carrier** (`RiftFoe::Carrier`) is a mothership: hull 650 behind two shield layers,
+  an outer deflector of 260 and an inner barrier of 200, all scaled by the grade like every
+  daemon's. A hit lands on the outermost layer still up, which soaks all of it; the hull takes
+  hits only with both layers down. A broken layer stays down 6 s (`kShieldDown`) and reboots
+  at 40% (`kShieldReboot`); left unhit for 2.5 s (`kShieldQuiet`) each layer regrows 15% a
+  second. Logic-bomb splash hits shields twice as hard. It holds about 11 units from the rig.
+- **The attack cycle** (`CarrierMove`), one move every 2.4 s (1.8 s below half hull):
+  1. *Launch*: the bay puts out 3 + grade/3 drones, while fewer than 8 + grade fly. They drop
+     nothing and die with the Carrier. Launches go through `RiftRun::launches`, like a
+     Warden's call-ins, so the enemy loop keeps its references.
+  2. *Radial*: a ring of 14 + grade slow shots (6 damage), and a second, slower ring between
+     them below half hull.
+  3. *Shockwave*: the Carrier stops and charges for 1 s (`kShockCharge`), showing the ring's
+     reach and its three gaps (`kShockGaps`, 0.6 rad each, at a random turn). Then the ring
+     grows at 11 units a second to 14 (`kShockReach`) and hits the rig once as it passes
+     (12 damage), unless the rig sits in a gap or beyond the reach (`RiftRun::shocks`).
+  4. *Rockets*: 2 + grade/3 homing rockets (one more below half hull) leave the stern, turn
+     wide and fly at 8.5 units a second for 6 s (12 damage). The rig's shots bring them down.
+
+  Then it launches again. The autopilot slides round to the nearest gap and shoots rockets
+  that come within 7 units first.
 - **Waves.** Escorts first, then the Carrier with 1 + grade/3 turrets and, from grade 6, a
-  sentinel. Two waves in all, three from grade B (`riftWaves()`). The clock runs 80 + 12 per
+  sentinel. Two waves in all, three from grade B (`riftWaves()`). The clock runs 95 + 12 per
   grade seconds, 10 more with three waves.
 - **Pay.** Half the shards of a standard rift of the grade (`kCarrierPay`), 80% of them in the
   Carrier's hoard. No relic, module or bonus credits: the cache holds `riftCores()` =
   2 + grade/2 carrier cores (`Agent::cores`). Cores take no hold space and a crash loses them,
   like code fragments. AI Rangers dive Carrier rifts a little less often and take
   150 x (grade + 2) credits for a clear.
-- **The screen.** "CARRIER RIFT" in the title, a shield bar over the boss bar, "SHIELD DOWN:
-  HIT THE HULL" while it is broken, a dome of rings round the Carrier, and the cores in the
-  summary. The model is `rift_carrier` from `tools/models/carrier.py`.
+- **The screen.** "CARRIER RIFT" in the title. Three bars at the top, each with its name and
+  value: the outer shield (cyan), the inner shield (violet) and the hull (gold). A broken
+  layer's bar turns dim and fills again as it reboots. Each layer is a shell of rings round
+  the Carrier, and a shot that meets one plays the battles' firewall ripple (`shield_flare`,
+  turned to the shot, the inner layer tinted violet); a breaking layer plays
+  `firewall_break`. Banners: "SHOCKWAVE: FLY INTO A GAP" while one charges or travels,
+  "SHIELDS DOWN: HIT THE HULL" with both layers broken. The shockwave draws as an orange
+  ring with its gaps open, rockets as orange arrowheads with a trail. The model is
+  `rift_carrier` from `tools/models/carrier.py`.
 
 Starting rig, 60 seeds a grade, autopilot (clears, then shards a clear; standard rifts on the
 same seeds beside them):
 
-| Grade | Carrier clears | Shards | Time | Launches | Shield breaks | Standard clears | Shards |
+| Grade | Carrier clears | Shards | Time | Launches | Layer breaks | Standard clears | Shards |
 |---|---|---|---|---|---|---|---|
-| F | 60 | 157 | 41 s | 4.6 | 3.0 | 60 | 328 |
-| E | 59 | 242 | 48 s | 6.1 | 3.2 | 60 | 489 |
-| D | 59 | 654 | 60 s | 7.7 | 3.9 | 51 | 1295 |
-| C | 42 | 817 | 81 s | 9.5 | 4.0 | 42 | 1620 |
-| B | 14 | 1035 | 108 s | 5.5 | 1.9 | 9 | 2118 |
-| A | 2 | 1297 | 126 s | 1.4 | 0.3 | 2 | 2599 |
+| F | 60 | 157 | 43 s | 3.8 | 8.0 | 60 | 328 |
+| E | 60 | 241 | 52 s | 4.9 | 9.7 | 60 | 489 |
+| D | 58 | 655 | 68 s | 6.7 | 11.6 | 51 | 1295 |
+| C | 36 | 816 | 93 s | 7.7 | 12.2 | 42 | 1620 |
+| B | 13 | 1048 | 124 s | 4.8 | 6.9 | 9 | 2118 |
+| A | 1 | 1268 | 162 s | 2.0 | 2.5 | 2 | 2599 |
 | S | 0 | | | | | 0 | |
+
+With the attack cycle the autopilot loses its runs to the radial rings and the drones; it
+dodges almost every shockwave and shoots down almost every rocket, which a person will not.
+A shockwave without gaps, escaped only by distance, took grade D from 58 clears to 9.
 
 **The prototype lab** sits on every R&D Sandbox's tab (`src/sim/prototypes.cpp`). Each
 blueprint is researched once, with cores and credits, and lives in `Agent::blueprints`:
