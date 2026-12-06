@@ -20,9 +20,18 @@ glm::vec2 norm(glm::vec2 v)
 }
 glm::vec2 rotate(glm::vec2 v, float a) { return { v.x * std::cos(a) - v.y * std::sin(a), v.x * std::sin(a) + v.y * std::cos(a) }; }
 
-/// Tougher daemons in higher grades (F 1, D 1.4, B 1.8, SSS 2.6 and 2.2).
-float hpScale(int grade) { return 1.f + 0.2f * float(grade); }
-float hitScale(int grade) { return 1.f + 0.15f * float(grade); }
+/// Past B the grades climb steeply: each one multiplies daemon hull by
+/// kSteepHp and their hits by kSteepHit on top of the straight rise below.
+constexpr int kSteepFrom = 4;	// B
+constexpr float kSteepHp = 1.3f, kSteepHit = 1.08f;
+constexpr float kSteepPay = 1.25f;	///< and its shards and cache credits by this
+constexpr float kSteepSkill = 3.f;	///< rig power that once bought a grade past B buys a third of one
+float steep(int grade, float per) { return std::pow(per, float(std::max(0, grade - kSteepFrom))); }
+
+/// Tougher daemons in higher grades: hull F 1, D 1.4, B 1.8, then A 2.6, S 3.7, SS 5.3,
+/// SSS 7.4; hits F 1, B 1.6, then A 1.89, S 2.2, SS 2.6, SSS 3.
+float hpScale(int grade) { return (1.f + 0.2f * float(grade)) * steep(grade, kSteepHp); }
+float hitScale(int grade) { return (1.f + 0.15f * float(grade)) * steep(grade, kSteepHit); }
 
 /// A rig's damage a second in a rift, roughly, and how much it can take.
 float rawFirepower(const Agent& a)
@@ -116,13 +125,15 @@ std::array<int, kRiftFoes> waveFoes(int g, int wave, RiftKind kind = RiftKind::S
 
 int shardValue(int grade, RiftFoe f)
 {
-	const int k = 2 + grade;	// halves: F 1x, D 2x, B 3x, SSS 5x
+	// halves: F 1x, D 2x, B 3x, then A 4.4x, S 6.3x, SS 8.8x, SSS 12.2x
+	const float k = float(2 + grade) * steep(grade, kSteepPay);
+	auto v = [&](int per) { return int(std::lround(float(per) * k)); };
 	switch (f) {
-	case RiftFoe::Drone: return 4 * k;
-	case RiftFoe::Turret: return 10 * k;
-	case RiftFoe::Sentinel: return 25 * k;
+	case RiftFoe::Drone: return v(4);
+	case RiftFoe::Turret: return v(10);
+	case RiftFoe::Sentinel: return v(25);
 	case RiftFoe::Warden:
-	case RiftFoe::Carrier: return 125 * k;
+	case RiftFoe::Carrier: return v(125);
 	}
 	return 0;
 }
@@ -576,7 +587,8 @@ float riftPower(const Agent& a)
 
 int riftSkill(const Agent& a)
 {
-	const float g = kStartGrade + kGradesPerDoubling * std::log2(riftPower(a));
+	float g = kStartGrade + kGradesPerDoubling * std::log2(riftPower(a));
+	if (g > float(kSteepFrom)) g = float(kSteepFrom) + (g - float(kSteepFrom)) / kSteepSkill;	// the steep grades cost more
 	return std::clamp(int(std::lround(g)), 0, kRiftGrades - 1);
 }
 
@@ -596,7 +608,7 @@ RiftCache riftCache(int grade)
 	RiftCache c;
 	c.relicOdds = std::min(0.95f, 0.4f + 0.125f * float(grade));
 	c.moduleMark = grade >= 2 ? 3 : 2;
-	c.credits = grade >= 3 ? 250 * (grade - 2) : 0;
+	c.credits = grade >= 3 ? int(std::lround(250.f * float(grade - 2) * steep(grade, kSteepPay))) : 0;
 	c.both = grade >= 6;
 	return c;
 }

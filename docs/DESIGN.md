@@ -709,7 +709,8 @@ Play feedback: rifts should have a level from F to SSS, scaled to the player's f
 the game's progress, with more risk paying more.
 
 - **Grades** (`Rift::grade`, 0..8: F E D C B A S SS SSS) replace the marks. A grade sets the
-  daemons' hull (× 1 + 0.2 × grade) and hits (× 1 + 0.15 × grade), drone speed, the waves
+  daemons' hull (× 1 + 0.2 × grade) and hits (× 1 + 0.15 × grade; past B both climb steeply
+  since, see "the steep top grades" below), drone speed, the waves
   (3 up to E, 4 with a Warden from D, 5 from S with a second Warden at SSS), more drones and
   sentinels and wider sentinel spreads at high grades, and the clock (70 + 10 × grade seconds,
   15 more with five waves). F, D and B play as Mk I, II and III did.
@@ -1208,6 +1209,42 @@ with the level.
 **Headless.** `corrupt PCT` sets the player's corruption and refits the rig.
 
 ![A rig at 42% corruption: the battle and the rig tab](corruption.png)
+
+## After milestone 8: the steep top grades
+
+Play feedback: the grades from A to SSS should climb much more steeply. Before, a Mk II
+Bulwark cleared S rifts 22 times in 30 and a Mk III Arbiter cleared SSS 8 times in 30, so the
+top of the ladder came with the first good chassis.
+
+- **Daemons.** Past B (`kSteepFrom`) each grade multiplies daemon hull by 1.3 (`kSteepHp`)
+  and their hits by 1.08 (`kSteepHit`) on top of the straight rise, so the factors compound:
+
+  | Grade | B | A | S | SS | SSS |
+  |---|---|---|---|---|---|
+  | Daemon hull, × | 1.8 | 2.6 | 3.7 | 5.3 | 7.4 |
+  | Daemon hits, × | 1.6 | 1.89 | 2.2 | 2.6 | 3.0 |
+  | Shards, × F's | 3 | 4.4 | 6.3 | 8.8 | 12.2 |
+
+  The Carrier and its shields scale the same way. A steeper rise in hits than 1.08 a grade
+  ends runs in a cliff: with 1.15 a full Mk IV Leviathan cleared SS twice in 30.
+- **Pay** climbs with it: shards and the cache's credits gain × 1.25 a grade past B
+  (`kSteepPay`).
+- **The rig grade.** Past B, rig power that once bought a grade buys a third of one
+  (`kSteepSkill`), so `riftSkill()` still names the grade a rig clears about four times in five
+  and new rifts open within reach.
+
+Autopilot, 30 seeds a grade (Targeting and Evasion 5 and three relics on the last rig):
+
+| Rig | Power | Grade | D | C | B | A | S | SS | SSS |
+|---|---|---|---|---|---|---|---|---|---|
+| starting | 1.00 | D | 28 | 18 | 7 | 0 | 0 | 0 | 0 |
+| Mk II Bulwark | 1.81 | A (was SS) | 30 | 30 | 30 | 30 | 1 (was 22) | 0 (3) | 0 |
+| Mk III Arbiter | 2.40 | S (was SSS) | 30 | 30 | 30 | 30 | 25 (30) | 0 (26) | 0 (8) |
+| Mk IV Leviathan | 3.34 | S (was SSS) | 30 | 30 | 30 | 30 | 30 | 14 (30) | 0 (30) |
+| the same, maxed | 4.55 | SS | 30 | 30 | 30 | 30 | 30 | 30 | 7 |
+
+SSS runs end in the last wave, well inside the clock. `tools/balance/rift_ladder.cpp` makes this
+table; rerun it after touching the daemons or the gear.
 
 ## Later milestones
 

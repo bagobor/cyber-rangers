@@ -55,7 +55,9 @@
   After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
 - Rift grades (F..SSS) live in `src/sim/rift.cpp`: `riftPower()`, `riftSkill()` and
-  `riftRating()` rate the rig, `riftCache()` sets the rewards. After changing the daemons, the
+  `riftRating()` rate the rig, `riftCache()` sets the rewards. Past B the grades compound
+  (`kSteepHp`, `kSteepHit`, `kSteepPay`, `kSteepSkill`; table in docs/DESIGN.md, "the steep
+  top grades"). After changing the daemons, the
   waves or the weapons, rerun the grade calibration (the table in docs/DESIGN.md) and move
   `kGradesPerDoubling` or the starting numbers if the rig grade no longer matches the
   autopilot's clears.

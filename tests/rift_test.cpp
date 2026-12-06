@@ -235,6 +235,42 @@ TEST_CASE("higher grades hold more waves, a longer clock and a richer cache")
 	CHECK_FALSE(riftCache(0).both);
 }
 
+TEST_CASE("past B the grades climb steeply: tougher daemons, richer pay, slower ratings")
+{
+	// daemon hull in a fresh run's first wave, against grade F's
+	auto droneHp = [](int g) {
+		World w = generate(3);
+		w.rifts.clear();
+		openRift(w, w.me().subnet, g, 8);
+		RiftRun r = startRift(w);
+		for (int i = 0; i < 300 && r.enemies.empty(); ++i) riftStep(r, RiftInput{});
+		for (const RiftEnemy& e : r.enemies)
+			if (e.kind == RiftFoe::Drone) return e.maxHp;
+		return 0.f;
+	};
+	const float f = droneHp(0);
+	REQUIRE(f > 0.f);
+	CHECK(droneHp(4) / f == doctest::Approx(1.8f));
+	CHECK(droneHp(5) / f == doctest::Approx(2.0f * 1.3f));
+	CHECK(droneHp(8) / f == doctest::Approx(2.6f * 1.3f * 1.3f * 1.3f * 1.3f));
+	// each grade past B adds more than the one before it did
+	for (int g = 5; g < kRiftGrades; ++g) CHECK(droneHp(g) - droneHp(g - 1) > droneHp(g - 1) - droneHp(g - 2));
+	// the pay keeps up: more shards a grade past B than below it
+	CHECK(float(riftShardTotal(8)) / float(riftShardTotal(4)) > 3.f);
+	CHECK(riftCache(8).credits > 2 * 250 * 6);	// over twice the straight 250 a grade above D
+	// a strong rig no longer rates at the top: past B, power buys grades at a third of the rate
+	World w = generate(1);
+	Agent& me = w.me();
+	me.chassis = kLeviathan;
+	me.core = 4;
+	me.mounts.assign(6, Mount{ Weapon::Icebreaker, 4 });
+	me.modules.assign(5, Module{ ModuleKind::FirewallGen, 4 });
+	refit(me);
+	CHECK(riftPower(me) > 2.5f);
+	CHECK(riftSkill(me) < kRiftGrades - 1);
+	CHECK(riftSkill(me) >= 5);
+}
+
 TEST_CASE("a better rig rates higher, and the starting rig handles D rifts")
 {
 	World w = generate(1);
