@@ -4,6 +4,7 @@
 #include "sim/endgame.h"
 #include "sim/fitting.h"
 #include "sim/skills.h"
+#include "sim/strain.h"
 #include "sim/internal.h"
 
 #include <algorithm>
@@ -33,6 +34,7 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.agent = a.id;
 	c.kind = a.kind;
 	c.side = side;
+	if (a.kind == AgentKind::Purger) c.strain = a.strain;
 	c.hull = a.hull;
 	c.maxHull = a.maxHull;
 	c.firewall = c.maxFirewall = a.maxFirewall;
@@ -234,7 +236,15 @@ void aiPlot(Battle& b, int u)
 		if (score < bestScore) { bestScore = score; best = j; }
 	}
 	// a wingman fires at its leader's target and keeps the range its temper likes
-	float reach = c.side == BattleSide::Purger ? 0.5f : 0.75f;
+	// strains keep their own range: lancers stand off, husks and leeches close in
+	float reach = 0.75f;
+	if (c.side == BattleSide::Purger)
+		switch (c.strain) {
+		case Strain::Lancer: reach = 0.9f; break;
+		case Strain::Husk: reach = 0.35f; break;
+		case Strain::Leech: reach = 0.4f; break;
+		default: reach = 0.5f; break;
+		}
 	if (c.kind == AgentKind::Wingman) {
 		const Combatant& lead = b.units[size_t(b.player)];
 		if (c.temper == Temper::Cautious && c.hull * 4 < c.maxHull) {
@@ -298,6 +308,37 @@ int fireTarget(const Battle& b, int from, int mount)
 		if (d < bestD) { bestD = d; best = j; }
 	}
 	return best;
+}
+
+/// Each Brood in the fight compiles a mite every kMiteEvery rounds, up to
+/// kMitesPerBrood of its own alive at once. Mites join at the end of a round.
+void compileMites(Battle& b)
+{
+	if (b.round % kMiteEvery != 0) return;
+	const int count = int(b.units.size());
+	for (int u = 0; u < count; ++u) {
+		const Combatant& brood = b.units[size_t(u)];
+		if (!brood.active() || brood.side != BattleSide::Purger || brood.strain != Strain::Brood || brood.mite()) continue;
+		int alive = 0;
+		for (const Combatant& o : b.units) alive += o.parent == u && o.active();
+		if (alive >= kMitesPerBrood) continue;
+		Combatant m;
+		m.name = "Mite";
+		m.agent = -1;
+		m.kind = AgentKind::Purger;
+		m.side = BattleSide::Purger;
+		m.parent = u;
+		m.hull = m.maxHull = kMiteHull + brood.maxHull / 20;
+		m.speed = 4.4f;
+		m.evasion = 0.1f;
+		m.mounts = { { Weapon::PurgeSpike } };
+		m.damage = kMiteDamage;
+		m.cooldown.assign(1, 1);	// it fires from the round after
+		const float a = b.rng.range(0.f, 6.2832f);
+		m.pos = m.from = m.plot = brood.pos + glm::vec2(std::cos(a), std::sin(a)) * 0.9f;
+		b.log.push_back("R" + std::to_string(b.round) + ": " + brood.name + " compiles a mite.");
+		b.units.push_back(m);	// `brood` dangles from here on
+	}
 }
 
 void battleRound(Battle& b)
@@ -409,8 +450,10 @@ void battleRound(Battle& b)
 	for (const Hit& h : hits) {
 		Combatant& t = b.units[size_t(h.to)];
 		if (!t.alive || h.damage <= 0) continue;
+		const bool hex = b.shots[size_t(h.shot)].weapon == Weapon::HexSpike;
 		const int soak = std::min(t.firewall, h.damage);
 		t.firewall -= soak;
+		if (hex && !h.splash) t.firewall = std::max(0, t.firewall - kHexStrip);	// hex code eats the firewall behind the hit
 		const int rest = h.damage - soak;
 		t.hull -= rest;
 		b.impacts.push_back({ h.shot, h.to, soak, rest, h.splash });
@@ -427,7 +470,7 @@ void battleRound(Battle& b)
 			wear = std::min(1.f, wear + 0.06f * t.wearMul);
 		}
 		if (rest > 0 && t.agent >= 0 && b.units[size_t(h.from)].side == BattleSide::Purger)
-			t.corruption = std::min(1.f, t.corruption + 0.02f);
+			t.corruption = std::min(1.f, t.corruption + (hex ? kHexCorruption : 0.02f));
 		if (t.firewall == 0 && t.snap && t.hull > 0) {
 			t.snap = false;
 			t.firewall = t.maxFirewall;
@@ -474,6 +517,7 @@ void battleRound(Battle& b)
 		for (int u = 0; u < int(b.units.size()); ++u) foes = foes || (b.units[size_t(u)].active() && b.hostile(b.player, u));
 		if (!foes) b.outcome = BattleOutcome::Won;
 	}
+	if (!b.over()) compileMites(b);
 }
 
 void finishBattle(World& w, Battle& b)
@@ -487,7 +531,7 @@ void finishBattle(World& w, Battle& b)
 
 	for (const Combatant& c : b.units) {
 		if (c.agent < 0) {
-			if (!c.alive && !c.botnet && sn.fleet > 0) {
+			if (!c.alive && !c.botnet && c.side == BattleSide::Coalition && sn.fleet > 0) {
 				--sn.fleet;
 				w.say(NewsKind::War, "A Coalition security daemon fell defending " + where + ".");
 			}

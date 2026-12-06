@@ -37,6 +37,13 @@ inline glm::vec4 gradeColor(int grade)
 		{ 1.f, 0.55f, 0.3f, 1.f }, { 1.f, 0.85f, 0.3f, 1.f } };
 	return c[grade < 0 ? 0 : grade > 8 ? 8 : grade];
 }
+/// A Purger strain's neon (Strain in world.h, by number): Swarm, Leech, Husk, Lancer, Hex, Brood.
+inline glm::vec4 strainColor(int strain)
+{
+	static const glm::vec4 c[6] = { { 1.f, 0.12f, 0.2f, 1.f }, { 1.f, 0.3f, 0.75f, 1.f }, { 0.75f, 0.1f, 0.12f, 1.f },
+		{ 1.f, 0.45f, 0.1f, 1.f }, { 0.55f, 1.f, 0.2f, 1.f }, { 0.75f, 0.25f, 1.f, 1.f } };
+	return c[strain < 0 ? 0 : strain > 5 ? 5 : strain];
+}
 inline const glm::vec4 button{ 0.06f, 0.2f, 0.27f, 1.f };
 inline const glm::vec4 buttonHot{ 0.1f, 0.33f, 0.43f, 1.f };
 inline const glm::vec4 accent{ 0.05f, 0.45f, 0.5f, 1.f };

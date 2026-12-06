@@ -9,6 +9,7 @@
 #include "sim/offensive.h"
 #include "sim/rift.h"
 #include "sim/salvage.h"
+#include "sim/strain.h"
 #include "sim/tech.h"
 
 #include <algorithm>
@@ -18,6 +19,31 @@
 namespace cr {
 
 namespace {
+
+/// The tougher strains among the swarms in a subnet, for its map label: "Brood, 2 Lancers".
+std::string strainMix(const World& w, int subnet)
+{
+	int n[kStrains] = {};
+	for (int id : w.agentsIn(subnet)) {
+		const Agent& a = w.agents[size_t(id)];
+		if (a.kind == AgentKind::Purger && a.id != w.wardenPrime) ++n[int(a.strain)];
+	}
+	std::string out;
+	int shown = 0;
+	for (int k = kStrains - 1; k > 0; --k) {	// the rarer strains first; plain swarms go without saying
+		if (n[k] == 0) continue;
+		if (shown == 2) return out + " +";
+		if (!out.empty()) out += ", ";
+		std::string name = strainName(Strain(k));
+		if (n[k] > 1) {
+			const bool es = name.back() == 'x' || name.back() == 'h';	// leeches, hexes
+			name = std::to_string(n[k]) + " " + name + (es ? "es" : "s");
+		}
+		out += name;
+		++shown;
+	}
+	return out;
+}
 
 Icon newsIcon(NewsKind k)
 {
@@ -310,6 +336,7 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 			if (m_w.wardenPrime >= 0 && m_w.agents[size_t(m_w.wardenPrime)].alive) l.lines.push_back({ "Warden Prime", ui::bad });
 		} else if (swarms > 0) {
 			l.lines.push_back({ std::to_string(swarms) + (swarms > 1 ? " swarms" : " swarm"), ui::bad });
+			if (const std::string mix = strainMix(m_w, i); !mix.empty()) l.lines.push_back({ mix, ui::withAlpha(ui::bad, 0.8f) });
 		} else if (s.quarantined) {
 			l.lines.push_back({ "quarantined", ui::warn });
 		} else if (s.infection > 0.f) {
@@ -745,15 +772,15 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			glm::vec4 c = a.kind == AgentKind::Purger ? ui::bad : a.kind == AgentKind::Pirate ? ui::warn : a.kind == AgentKind::Player ? ui::cyan :
 				a.kind == AgentKind::Wingman ? ui::wing : ui::good;
 			std::string what = a.kind == AgentKind::Player ? "Your rig" : a.kind == AgentKind::Ranger ? "Ranger" : a.kind == AgentKind::Pirate ? "Black-hat" :
-				a.kind == AgentKind::Wingman ? "Your wingman" : "Purger swarm";
+				a.kind == AgentKind::Wingman ? "Your wingman" : a.id == m_w.wardenPrime ? "Warden Prime" : strainSpec(a.strain).role;
 			const Icon icon = a.kind == AgentKind::Purger ? Icon::Swarm : a.kind == AgentKind::Pirate ? Icon::BlackHat :
 				a.kind == AgentKind::Player ? Icon::Player : a.kind == AgentKind::Wingman ? Icon::Wing : Icon::Ranger;
 			const fx::Box r = row(in, y, 18.f);
 			chip(p, r.x0, r.y0, 18.f, icon, a.name, c, c);
 			const float hp = float(std::max(0, a.hull)) / float(std::max(1, a.maxHull));
 			bar(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 11.f }, hp, hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad);
-			std::snprintf(buf, sizeof buf, "%s, hull %d of %d", what.c_str(), std::max(0, a.hull), a.maxHull);
-			tip(r, buf);
+			std::snprintf(buf, sizeof buf, " Hull %d of %d.", std::max(0, a.hull), a.maxHull);
+			tip(r, (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime ? what : what + ".") + buf);
 			y += 20.f;
 		}
 	}
@@ -981,7 +1008,9 @@ Icon weaponIcon(Weapon w)
 	case Weapon::Icebreaker: return Icon::Laser;
 	case Weapon::FragPacket: return Icon::Frag;
 	case Weapon::LogicBomb: return Icon::Bomb;
-	case Weapon::PurgeSpike: return Icon::Infected;
+	case Weapon::PurgeSpike:
+	case Weapon::PurgeLance:
+	case Weapon::HexSpike: return Icon::Infected;
 	}
 	return Icon::Laser;
 }
@@ -1415,13 +1444,23 @@ void Hud::unitsPanel(fx::Painter& p, const fx::Box& b)
 	y += 22.f;
 	p.text(row(in, y, 16.f), bt.raid ? "Black-hat raid" : "Purger incursion", bt.raid ? ui::warn : ui::bad, fx::Align::Left, true);
 	y += 24.f;
+	// a big fight (a late host, a Brood's mites) gets compact rows without the
+	// deleted, so every live unit stays in the list to lock
+	int rows = 0;
+	for (int u = 0; u < int(bt.units.size()); ++u) {
+		const Combatant& c = bt.units[size_t(u)];
+		rows += bt.hostile(bt.player, u) || c.side == BattleSide::Coalition;
+	}
+	const bool compact = float(rows) * 32.f + 70.f > in.y1 - y;
+	const float pitch = compact ? 20.f : 32.f;
 	auto list = [&](const char* title, const char* note, bool hostiles) {
 		y = section(p, in, y, title, note) - 2.f;
 		for (int u = 0; u < int(bt.units.size()); ++u) {
 			const Combatant& c = bt.units[size_t(u)];
 			if (bt.hostile(bt.player, u) != hostiles || (hostiles == false && c.side != BattleSide::Coalition)) continue;
-			if (y + 30.f > in.y1) return;
-			const fx::Box r = row(in, y, 30.f);
+			if (compact && !c.active() && u != bt.player) continue;
+			if (y + pitch - 2.f > in.y1) return;
+			const fx::Box r = row(in, y, pitch - 2.f);
 			const bool locked = bt.units[size_t(bt.player)].target == u;
 			if (locked) p.rect({ r.x0 - 4.f, r.y0, r.x1 + 4.f, r.y1 }, glm::vec4(0.4f, 0.25f, 0.05f, 0.45f));
 			else if (hostiles && c.active() && r.contains(m_in->mouse)) p.rect({ r.x0 - 4.f, r.y0, r.x1 + 4.f, r.y1 }, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
@@ -1438,14 +1477,19 @@ void Hud::unitsPanel(fx::Painter& p, const fx::Box& b)
 			char tipText[96];
 			std::snprintf(tipText, sizeof tipText, "Hull %d of %d, firewall %d of %d%s", std::max(0, c.hull), c.maxHull, c.firewall, c.maxFirewall,
 				hostiles && c.active() ? ". Click to lock" : "");
-			tip(r, tipText);
-			if (c.active()) {
+			if (c.kind == AgentKind::Purger && !c.boss)
+				tip(r, std::string(c.mite() ? "A mite a Brood compiled in the fight." : strainSpec(c.strain).role) + " " + tipText);
+			else
+				tip(r, tipText);
+			if (c.active() && compact) {
+				bar(p, { r.x0 + 20.f, r.y0 + 15.f, r.x1, r.y0 + 17.f }, float(c.hull) / float(std::max(1, c.maxHull)), hostiles ? ui::bad : ui::good);
+			} else if (c.active()) {
 				bar(p, { r.x0, r.y0 + 18.f, r.x1, r.y0 + 22.f }, float(c.hull) / float(std::max(1, c.maxHull)), hostiles ? ui::bad : ui::good);
 				if (c.maxFirewall > 0) bar(p, { r.x0, r.y0 + 23.f, r.x1, r.y0 + 25.f }, float(c.firewall) / float(c.maxFirewall), ui::cyan);
 			}
 			if (hostiles && c.active() && !bt.over() && m_in->released && r.contains(m_in->mouse) && r.contains(m_in->pressAt))
 				plotTarget(bt, bt.player, u);
-			y += 32.f;
+			y += pitch;
 		}
 	};
 	list("Your side", "", false);

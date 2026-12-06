@@ -43,6 +43,7 @@ TEST_CASE("the first offensive musters in the Deep Subnet against a clean neighb
 	CHECK(w.linked(o.from, o.target));
 	CHECK_FALSE(w.subnets[size_t(o.target)].quarantined);
 	CHECK(o.strikeAt == w.cycle - 1 + kMusterCycles);
+	CHECK(o.size <= 3);
 	CHECK(o.size == hostSize(w));
 	CHECK_FALSE(o.launched);
 	CHECK(offensiveOn(w, o.target) != nullptr);
@@ -86,7 +87,7 @@ TEST_CASE("an offensive ends when its host is deleted, and the next one waits a 
 	CHECK(w.nextOffensive >= w.cycle + kOffensiveLull);
 }
 
-TEST_CASE("only a few offensives run at once, more later in the war")
+TEST_CASE("only a few offensives run at once, a second from cycle 30")
 {
 	World w = generate(2, campaignOptions(NetworkSize::Standard, Pressure::Standard));
 	CHECK(offensiveSlots(w) == 1);
@@ -105,9 +106,108 @@ TEST_CASE("only a few offensives run at once, more later in the war")
 	CHECK(most >= 2);
 	World late = w;
 	late.cycle = 200;
-	CHECK(offensiveSlots(late) == 3);
+	CHECK(offensiveSlots(late) == 2);	// late hosts grow instead (hostSize)
 	late.options.pressure = 1.35f;
-	CHECK(offensiveSlots(late) == 4);
+	CHECK(offensiveSlots(late) == 3);
+}
+
+TEST_CASE("hosts grow with the war, to a third of the network's subnets")
+{
+	World w = generate(1, campaignOptions(NetworkSize::Large, Pressure::Standard));
+	REQUIRE(w.subnets.size() >= 36);
+	int last = 0;
+	for (int c : { 0, 35, 70, 140, 210, 300, 600 }) {
+		w.cycle = c;
+		CHECK(hostSize(w) >= last);
+		last = hostSize(w);
+	}
+	w.cycle = 0;
+	CHECK(hostSize(w) == 3);
+	w.cycle = 600;
+	CHECK(hostSize(w) == kMaxHost);
+	World small = generate(1);	// 18 subnets: six at most
+	small.cycle = 600;
+	CHECK(hostSize(small) == 6);
+	// bigger hosts, longer lulls; later, a wider and longer muster
+	small.cycle = 0;
+	const int early = offensiveLull(small);
+	CHECK(musterRange(small) == 1);
+	CHECK(musterCycles(small) == kMusterCycles);
+	small.cycle = 600;
+	CHECK(offensiveLull(small) > early);
+	CHECK(musterRange(small) == 2);
+	CHECK(musterCycles(small) == kWideMusterCycles);
+}
+
+TEST_CASE("late in the war, swarms two jumps away gather for a host")
+{
+	World w = generate(3);
+	w.cycle = kWideMusterFrom;
+	// a chain of fallen ground: far -> mid -> staging -> clean target
+	int staging = -1, mid = -1, far = -1, target = -1;
+	for (int s = 0; s < int(w.subnets.size()) && far < 0; ++s) {
+		if (w.subnets[size_t(s)].deep) continue;
+		for (int m : w.subnets[size_t(s)].links)
+			for (int f : w.subnets[size_t(m)].links)
+				for (int t : w.subnets[size_t(s)].links)
+					if (far < 0 && m != s && f != s && f != m && t != m && t != f && !w.linked(f, s) && !w.subnets[size_t(t)].deep &&
+						!w.subnets[size_t(m)].deep && !w.subnets[size_t(f)].deep) {
+						staging = s;
+						mid = m;
+						far = f;
+						target = t;
+					}
+	}
+	REQUIRE(far >= 0);
+	for (int i : { staging, mid, far }) {
+		w.subnets[size_t(i)].quarantined = true;
+		w.subnets[size_t(i)].infection = 1.f;
+	}
+	w.subnets[size_t(target)].quarantined = false;
+	Offensive o;
+	o.from = staging;
+	o.target = target;
+	o.strikeAt = w.cycle + kWideMusterCycles;
+	o.size = 8;
+	w.offensives = { o };
+	Agent& swarm = w.agents[size_t(std::find_if(w.agents.begin(), w.agents.end(), [&](const Agent& a) {
+		return a.alive && a.kind == AgentKind::Purger && a.id != w.wardenPrime;
+	})->id)];
+	swarm.subnet = far;
+	swarm.destination = -1;
+	CHECK(detail::musterPoint(w, swarm) == mid);
+	swarm.subnet = mid;
+	CHECK(detail::musterPoint(w, swarm) == staging);
+	// early in the war only next door gathers
+	w.cycle = kWideMusterFrom - 1;
+	swarm.subnet = far;
+	CHECK(detail::musterPoint(w, swarm) == -1);
+}
+
+TEST_CASE("the Coalition rushes daemons to the target of a big host")
+{
+	CHECK(rushedDaemons(3) == 0);
+	CHECK(rushedDaemons(5) == 0);
+	CHECK(rushedDaemons(6) == 1);
+	CHECK(rushedDaemons(12) == 4);
+	World w = generate(2, campaignOptions(NetworkSize::Large, Pressure::Standard));
+	bool rushed = false;
+	for (int c = 0; c < 400 && w.ending == Ending::None && !rushed; ++c) {
+		const size_t before = w.offensives.size();
+		std::vector<int> fleets;
+		for (const Subnet& s : w.subnets) fleets.push_back(s.fleet);
+		detail::runOffensives(w);
+		if (w.offensives.size() > before) {
+			const Offensive& o = w.offensives.back();
+			const int want = std::min(rushedDaemons(o.size), kMaxFleet - fleets[size_t(o.target)]);
+			if (want > 0) {
+				CHECK(w.subnets[size_t(o.target)].fleet == fleets[size_t(o.target)] + want);
+				rushed = true;
+			}
+		}
+		endTurn(w);
+	}
+	CHECK(rushed);
 }
 
 TEST_CASE("swarms on fallen ground rarely cross into clean subnets outside an offensive")

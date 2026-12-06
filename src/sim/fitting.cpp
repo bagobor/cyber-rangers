@@ -28,7 +28,7 @@ const ChassisSpec kChassis[kChassisCount] = {
 };
 
 constexpr float kTierPrice[3] = { 1.f, 2.2f, 4.f };
-constexpr int kWeaponBase[kWeapons] = { 600, 700, 1100, 0 };
+constexpr int kWeaponBase[kWeapons] = { 600, 700, 1100, 0, 0, 0 };
 constexpr int kModuleBase[kModuleKinds] = { 800, 900, 1000, 700, 750 };
 constexpr int kRelicPrice[kRelics] = { 4000, 4500, 3500, 3000 };
 constexpr float kDarknetMarkup = 1.35f;

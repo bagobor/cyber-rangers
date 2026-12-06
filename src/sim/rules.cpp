@@ -4,6 +4,7 @@
 #include "sim/salvage.h"
 #include "sim/tech.h"
 #include "sim/offensive.h"
+#include "sim/strain.h"
 #include "sim/skills.h"
 #include "sim/contracts.h"
 #include "sim/endgame.h"
@@ -81,6 +82,8 @@ const WeaponSpec& weaponSpec(Weapon w)
 		{ "Fragmentation packet", 5.f, 11, 0.7f, false, 2.f, 0, 0.02f },
 		{ "Homing logic-bomb", 12.f, 18, 0.9f, true, 0.f, 2, 0.04f },
 		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f },
+		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f },
+		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f },
 	};
 	return specs[int(w)];
 }
@@ -645,7 +648,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 			return;
 		}
 		const bool swarm = t.kind == AgentKind::Purger;
-		const int bounty = swarm ? 150 : 200;
+		const int bounty = swarm ? strainSpec(t.strain).bounty : 200;
 		t.alive = false;
 		detail::dropDebris(w, subnet, t);
 		w.events.push_back({ swarm ? SimEvent::Type::SwarmDeleted : SimEvent::Type::RigCrashed, subnet, t.id });
@@ -671,14 +674,14 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		if (killer && killer->kind == AgentKind::Ranger) detail::addResearch(w, 1);
 		if (killer && killer->kind != AgentKind::Pirate) {
 			++killer->kills;
-			killer->credits += 150;
+			killer->credits += strainSpec(t.strain).bounty;
 			detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
 		}
 		if (killer && killer->kind != AgentKind::Pirate) detail::contractKill(w, *killer, subnet);
 		const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
 		w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
 			(killer && killer->kind == AgentKind::Player ? std::string("You delete ") : who + " deletes ") + t.name + " in " + sn.name +
-				(killer && killer->kind != AgentKind::Pirate ? ". Bounty: 150 credits." : "."));
+				(killer && killer->kind != AgentKind::Pirate ? ". Bounty: " + std::to_string(strainSpec(t.strain).bounty) + " credits." : std::string(".")));
 	} else if (t.kind == AgentKind::Pirate) {
 		t.alive = false;
 		detail::dropDebris(w, subnet, t);
@@ -783,7 +786,11 @@ void spreadAndHeal(World& w)
 		const float rate = infectionRate(s);	// patches and Coalition daemons slow it
 		if (s.patched > 0) --s.patched;
 		if (purgers > 0) {
-			s.infection = std::min(1.f, s.infection + rate * float(purgers));
+			// each strain spreads at its own pace: leeches fast, husks slow
+			float spread = 0.f;
+			for (int id : w.agentsIn(i))
+				if (w.agents[size_t(id)].kind == AgentKind::Purger) spread += strainSpec(w.agents[size_t(id)].strain).infect;
+			s.infection = std::min(1.f, s.infection + rate * spread);
 			if (s.infection >= 1.f && !s.quarantined) {
 				s.quarantined = true;
 				w.events.push_back({ SimEvent::Type::Quarantined, i, -1 });
@@ -848,16 +855,14 @@ void spawn(World& w)
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
 		const Subnet& s = w.subnets[size_t(i)];
 		if (!s.quarantined || purgerCount(w) >= cap) continue;
-		if (!w.rng.chance((s.deep ? 0.35f : 0.08f) * pressure)) continue;
+		// a Brood holding the subnet compiles more
+		bool brood = false;
+		for (int id : w.agentsIn(i)) brood = brood || (w.agents[size_t(id)].kind == AgentKind::Purger && w.agents[size_t(id)].strain == Strain::Brood);
+		if (!w.rng.chance(((s.deep ? 0.35f : 0.08f) + (brood ? 0.1f : 0.f)) * pressure)) continue;
 		Agent a;
 		a.id = int(w.agents.size());
-		a.name = "Swarm #" + std::to_string(w.nextSwarmNumber++);
-		a.kind = AgentKind::Purger;
-		a.faction = Faction::None;
 		a.subnet = i;
-		a.hull = a.maxHull = 60 + std::min(60, w.cycle);
-		a.attack = 10 + std::min(10, w.cycle / 10);
-		outfit(a, w.rng);
+		detail::makePurger(w, a, pickStrain(w.rng, w.cycle));
 		w.agents.push_back(a);
 	}
 	// black-hats come back

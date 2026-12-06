@@ -728,6 +728,65 @@ the game's progress, with more risk paying more.
 - **Save version 10** writes the grade. Older saves read Mk I, II and III as F, D and B.
 - `rift GRADE` (debug) takes a name or a number: `rift S`, `rift 6`.
 
+## After milestone 8: Purger strains and bigger hosts
+
+Play feedback: more kinds of enemy, and bigger groups in the enemy's advances later in the war.
+
+- **Strains** (`Agent::strain`, `src/sim/strain.cpp`): a new swarm draws its strain by weight
+  from those its cycle allows (`pickStrain()`). Each scales the swarm hull of its cycle
+  (60 + cycle, at most 120) and the off-screen attack, and sets speed, evasion, firewall,
+  weapon, infection and bounty:
+
+  | Strain | From cycle | Weight | Hull | Firewall | Weapon | Infects | Bounty | Its part |
+  |---|---|---|---|---|---|---|---|---|
+  | Swarm | 0 | 6 | 1× | 0 | purge spike | 1× | 150 | the plain one |
+  | Leech | 0 | 3 | 0.55× | 0 | purge spike | 2.2× | 120 | quick and frail; kill it before the subnet falls |
+  | Husk | 35 | 2 | 1.7× | 20 | purge spike | 0.6× | 260 | slow and armoured; closes in and soaks fire |
+  | Lancer | 50 | 2 | 0.75× | 0 | purge lance | 0.8× | 200 | stands off at 90% of the lance's range of 9 |
+  | Hex | 80 | 2 | 0.9× | 10 | hex spike | 1× | 220 | each hit strips 12 more firewall, corrupts 3× |
+  | Brood | 110 | 1 | 1.5× | 15 | purge spike | 1× | 300 | compiles mites; spawns swarms where it holds ground |
+
+  The purge lance hits for 20 at 80% and rests a round; the hex spike hits for 9. A Brood
+  compiles a mite every fourth round of a battle, two of its own alive at most: hull
+  16 + the Brood's hull / 20, a purge spike at half damage, gone with the fight. A Brood
+  on fallen ground adds 10% (× pressure) to the spawn chance there. The swarms that open
+  the war stay plain swarms.
+- **Bigger hosts** (`hostSize()`): 3 + cycle / 35 swarms, at most a third of the network's
+  subnets (6 to 12). From cycle 120 (`kWideMusterFrom`) swarms gather from two jumps away
+  through fallen ground and the muster takes 5 cycles instead of 3, so a late host leaves
+  thin garrisons behind it. Planning counts the swarms in reach up to the host size.
+- **Fewer, longer pauses**: the third slot from cycle 140 is gone (two slots, plus pressure
+  and Large network), and after an offensive ends the next waits 3 + host size cycles
+  (`offensiveLull()`). Big hosts strike one place at a time instead of many small ones.
+- **The Coalition answers**: when a host of 6 or more is announced, the target's faction
+  rushes (host − 4) / 2 daemons there, up to 6 (`rushedDaemons()`), and the NetFeed says so.
+- **What the player sees**: each strain has its own neon and shape in battle (pink leeches
+  spin fast, crimson husks turn slowly and big, orange lancers stretch along their heading,
+  green hex code rings the hit, purple broods pulse, mites are small and quick). Map labels
+  list the rarer strains in a subnet ("Husk, 2 Leeches"); the scanner and the battle list
+  tip each strain's part. A crowded battle list drops to compact rows without the deleted.
+- **The pace** (player sitting the war out, `tools/balance/network_size.cpp`, 20 seeds;
+  before → after):
+
+  | Network | Fallen by 100 | 150 | 200 | 250 | Mesh fell |
+  |---|---|---|---|---|---|
+  | default (18) | 38% → 29% | 59% → 49% | 67% → 66% | 70% → 70% | 11/20 at 216 → 12/20 at 255 |
+  | Small (22) | 31% → 25% | 49% → 42% | 61% → 56% | 63% → 68% | 5/20 at 238 → 6/20 at 275 |
+  | Standard (32) | 28% → 23% | 42% → 36% | 54% → 47% | 58% → 56% | 0/20 → 0/20 |
+  | Large (46) | 24% → 20% | 38% → 29% | 46% → 39% | 49% → 45% | 0/20 → 0/20 |
+
+  Before, the hosts that struck on a Standard network shrank from 4.2 swarms at cycle 100
+  to 2.4 by 275; now they grow from 5.2 at 100 to 7 or more from 175 on. The middle war
+  runs slower, and the late war hits harder.
+- **Fights** (200 seeds, Bulwark with four Mk III mounts and three modules, autopilot):
+  seven plain swarms at cycle 200 with two daemons lose to it 1 time in 200; seven of the
+  strain mix 28 times. Swapping two of seven plain swarms: leeches or lancers make it
+  easier, husks or hex harder, two Broods a hard fight (57% won) unless you lock the Brood.
+  A host of ten at cycle 250 beats a lone Mk III rig with three daemons most of the time:
+  bring wingmen.
+- **Save version 11** writes the strain. Older saves load every swarm as a plain swarm.
+- `spawn STRAIN [N]` (debug) puts N swarms of a strain where the rig is.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

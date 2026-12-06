@@ -35,7 +35,9 @@ float rawFirepower(const Agent& a)
 		case Weapon::Icebreaker: f += d * 0.6f / 0.18f; break;
 		case Weapon::FragPacket: f += d * 6.f * 0.45f / 0.7f * 0.6f; break;	// about 60% of the spread lands
 		case Weapon::LogicBomb: f += d * 1.6f / 2.2f * 1.5f; break;			// the splash
-		case Weapon::PurgeSpike: break;
+		case Weapon::PurgeSpike:
+		case Weapon::PurgeLance:
+		case Weapon::HexSpike: break;	// Purger weapons: never on a rig
 		}
 	}
 	return f * rigBonus(a).damage;
@@ -242,7 +244,9 @@ void fireGuns(RiftRun& r, const RiftInput& in)
 			++g.shots;
 			break;
 		}
-		case Weapon::PurgeSpike: break;
+		case Weapon::PurgeSpike:
+		case Weapon::PurgeLance:
+		case Weapon::HexSpike: break;
 		}
 	}
 }

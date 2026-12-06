@@ -72,6 +72,8 @@ add_library(crsim STATIC
 	src/sim/salvage.cpp
 	src/sim/offensive.h
 	src/sim/offensive.cpp
+	src/sim/strain.h
+	src/sim/strain.cpp
 	src/sim/tech.h
 	src/sim/tech.cpp)
 target_include_directories(crsim PUBLIC src)
@@ -90,7 +92,7 @@ if(CR_BUILD_TESTS)
 		SOURCE_SUBDIR  none)
 	FetchContent_MakeAvailable(doctest)
 	enable_testing()
-	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp tests/fitting_test.cpp tests/contracts_test.cpp tests/quest_test.cpp tests/rift_test.cpp tests/endgame_test.cpp tests/skills_test.cpp tests/save_test.cpp tests/route_test.cpp tests/wing_test.cpp tests/finance_test.cpp tests/salvage_test.cpp tests/tech_test.cpp tests/offensive_test.cpp)
+	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp tests/fitting_test.cpp tests/contracts_test.cpp tests/quest_test.cpp tests/rift_test.cpp tests/endgame_test.cpp tests/skills_test.cpp tests/save_test.cpp tests/route_test.cpp tests/wing_test.cpp tests/finance_test.cpp tests/salvage_test.cpp tests/tech_test.cpp tests/offensive_test.cpp tests/strain_test.cpp)
 	target_include_directories(crsim_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
 	target_link_libraries(crsim_tests PRIVATE crsim)
 	target_compile_definitions(crsim_tests PRIVATE CR_QUEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/quests")

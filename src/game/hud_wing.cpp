@@ -21,6 +21,8 @@ const char* shortWeapon(Weapon w)
 	case Weapon::FragPacket: return "Frag packet";
 	case Weapon::LogicBomb: return "Logic-bomb";
 	case Weapon::PurgeSpike: return "Purge spike";
+	case Weapon::PurgeLance: return "Purge lance";
+	case Weapon::HexSpike: return "Hex spike";
 	}
 	return "";
 }

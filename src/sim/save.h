@@ -23,7 +23,8 @@
 // hub projects (Server::feeders, Agent::projectsBuilt); 9 adds Purger
 // offensives and patched subnets (World::offensives, nextOffensive,
 // Subnet::patched); 10 grades rifts F..SSS (Rift::grade in place of its mark:
-// Mk I, II and III load as F, D and B).
+// Mk I, II and III load as F, D and B); 11 adds Purger strains
+// (Agent::strain; older swarms load as plain swarms).
 
 #include "sim/world.h"
 
@@ -32,7 +33,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 10;
+constexpr int kSaveVersion = 11;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

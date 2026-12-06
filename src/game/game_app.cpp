@@ -6,6 +6,9 @@
 #include "sim/finance.h"
 #include "sim/wing.h"
 #include "sim/salvage.h"
+#include "sim/strain.h"
+
+#include <cctype>
 
 #include <core/video.h>
 
@@ -553,7 +556,7 @@ void GameApp::executeRound()
 		const float size = c.boss ? 2.2f : 1.f;
 		if (imp.soaked > 0)
 			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f), size * (0.75f + 0.5f * std::min(1.f, float(imp.soaked) / 20.f)));
-		if (imp.hull > 0) m_effects.spawn(s.weapon == Weapon::PurgeSpike ? "corrupt_hit" : "hull_hit", at, land, glm::vec4(1.f), size);
+		if (imp.hull > 0) m_effects.spawn(s.weapon == Weapon::PurgeSpike || s.weapon == Weapon::PurgeLance || s.weapon == Weapon::HexSpike ? "corrupt_hit" : "hull_hit", at, land, glm::vec4(1.f), size);
 		if (imp.snapback) m_effects.spawn("snapback", at, land + 0.15f, glm::vec4(1.f), size);
 		if (imp.killed) m_effects.spawn(c.kind == AgentKind::Purger ? "purge_burst" : "rig_crash", at, land + 0.05f, glm::vec4(1.f), size);
 	}
@@ -979,6 +982,25 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		detail::syncWing(m_world);
 		m_world.pendingBattle = s;
 		openBattle();
+	} else if (op == "spawn") {	// spawn STRAIN [N]: (debug) N Purgers of a strain (swarm, leech, husk, lancer, hex, brood) where the rig is
+		std::string name;
+		int n = 1;
+		if (!(in >> name)) return false;
+		in >> n;
+		int strain = -1;
+		for (int k = 0; k < kStrains; ++k) {
+			std::string lower = strainName(Strain(k));
+			for (char& ch : lower) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+			if (lower == name) strain = k;
+		}
+		if (strain < 0 || n < 1 || n > 20) return false;
+		for (int k = 0; k < n; ++k) {
+			Agent a;
+			a.id = int(m_world.agents.size());
+			a.subnet = m_world.me().subnet;
+			detail::makePurger(m_world, a, Strain(strain));
+			m_world.agents.push_back(a);
+		}
 	} else if (op == "order") {	// order X Y: battle units, a standing move order
 		glm::vec2 to;
 		if (!m_battle || !(in >> to.x >> to.y)) return false;

@@ -42,11 +42,16 @@ Saves stay in the browser.
 - Jumps along links, one cycle per turn, and routes to any subnet: the rig flies the shortest
   open path jump by jump and stops when hostiles show up on a stop. AI Rangers trade and hunt;
   swarms infect and quarantine subnets; fleets and Rangers liberate them. The NetFeed reports it.
-- Purger offensives: swarms hold the ground they took and mass for a few announced offensives
-  (one at first, two from cycle 30, three late). The map draws an arrow from the staging subnet
-  to the target, a red ring round the target and a countdown, so you pick the fight that
-  matters. A subnet you liberate stays patched for 12 cycles and gains a Coalition daemon;
-  daemons slow infection, so fleets and AI hunters can hold the odd lone raider.
+- Purger offensives: swarms hold the ground they took and mass for one or two announced
+  offensives at a time. Hosts grow with the war, from 3 swarms to as many as 12, and late hosts
+  gather from two jumps away; the Coalition rushes daemons to a big host's target. The map
+  draws an arrow from the staging subnet to the target, a red ring round the target and a
+  countdown, so you pick the fight that matters. A subnet you liberate stays patched for 12
+  cycles and gains a Coalition daemon; daemons slow infection, so fleets and AI hunters can
+  hold the odd lone raider.
+- Purger strains: plain swarms and quick leeches from the start, then armoured husks,
+  long-range lancers, hex swarms that strip firewalls, and broods that compile mites in the
+  middle of a fight. Each has its own look, bounty and way to beat it.
 - Battles: when hostiles engage you in a subnet, the fight plays in rounds on a clock, one
   after another. It opens paused: order a move, lock a target, switch mounts, then resume.
   Pause at any moment to change orders, or step one round at a time. Three attack suites with

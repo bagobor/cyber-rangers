@@ -279,6 +279,7 @@ template <class A> void io(A& a, Agent& x)
 		v(a, x.recovering);
 	}
 	if (a.version >= 8) v(a, x.projectsBuilt);
+	if (a.version >= 11) v(a, x.strain);
 	a.line();
 }
 
@@ -468,7 +469,7 @@ bool sane(const World& w, std::string* why)
 	}
 	// what any agent must hold to be read back: a recruit too, before it has an id
 	auto agentOk = [&](const Agent& a) {
-		if (!enumOk(a.kind, 5) || !enumOk(a.faction, kFactions + 1)) return false;
+		if (!enumOk(a.kind, 5) || !enumOk(a.faction, kFactions + 1) || !enumOk(a.strain, kStrains)) return false;
 		if (!in(a.subnet, subnets, false) || !in(a.destination, subnets, true) || !in(a.docked, servers, true) ||
 			!in(a.goalServer, servers, true) || !in(a.leader, agents, true))
 			return false;

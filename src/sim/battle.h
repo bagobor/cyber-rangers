@@ -32,8 +32,10 @@ enum class BattleSide : uint8_t { Coalition, Purger, Pirate };
 
 struct Combatant {
 	std::string name;
-	int agent = -1;				///< -1: a Coalition security daemon
+	int agent = -1;				///< -1: a Coalition security daemon, or a Brood's mite
 	AgentKind kind = AgentKind::Ranger;
+	Strain strain = Strain::Swarm;	///< a Purger's
+	int parent = -1;			///< a mite: the Brood unit that compiled it
 	BattleSide side = BattleSide::Coalition;
 	glm::vec2 pos{ 0.f };		///< battle units, the arena centred on 0
 	glm::vec2 from{ 0.f };		///< where the last round started (for animation)
@@ -63,6 +65,7 @@ struct Combatant {
 	Temper temper = Temper::Steady;	///< a wingman's: how close it fights, whether it breaks off hurt
 
 	bool active() const { return alive && !escaped; }
+	bool mite() const { return parent >= 0; }
 };
 
 struct Shot {
@@ -130,6 +133,8 @@ float hitChance(const Battle& b, int from, int to, int mount);
 /// Whom `mount` of `from` would fire at now, or -1.
 int fireTarget(const Battle& b, int from, int mount);
 
+/// Broods in the fight compile their mites (battleRound calls it).
+void compileMites(Battle& b);
 /// Plays one round (the AI plots its units first).
 void battleRound(Battle& b);
 

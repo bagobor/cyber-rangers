@@ -1,4 +1,5 @@
 #include "game/battle_view.h"
+#include "game/hud_style.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -37,13 +38,13 @@ void cross(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, glm::vec4 c
 
 glm::vec4 unitColor(const Combatant& c, Faction owner)
 {
-	if (c.agent < 0) return factionColor(owner);
+	if (c.agent < 0 && c.side == BattleSide::Coalition) return factionColor(owner);
 	switch (c.kind) {
 	case AgentKind::Player: return { 0.2f, 0.95f, 1.f, 1.f };
 	case AgentKind::Ranger: return { 0.35f, 1.f, 0.45f, 1.f };
 	case AgentKind::Wingman: return { 0.62f, 0.72f, 1.f, 1.f };
 	case AgentKind::Pirate: return { 1.f, 0.55f, 0.1f, 1.f };
-	case AgentKind::Purger: return { 1.f, 0.12f, 0.2f, 1.f };
+	case AgentKind::Purger: return c.boss ? glm::vec4(1.f, 0.12f, 0.2f, 1.f) : ui::strainColor(int(c.strain));
 	}
 	return glm::vec4(1.f);
 }
@@ -57,6 +58,8 @@ glm::vec4 weaponColor(Weapon w)
 	case Weapon::FragPacket: return { 1.f, 0.7f, 0.2f, 1.f };
 	case Weapon::LogicBomb: return { 0.8f, 0.45f, 1.f, 1.f };
 	case Weapon::PurgeSpike: return { 1.f, 0.15f, 0.25f, 1.f };
+	case Weapon::PurgeLance: return { 1.f, 0.42f, 0.12f, 1.f };
+	case Weapon::HexSpike: return { 0.55f, 1.f, 0.2f, 1.f };
 	}
 	return glm::vec4(1.f);
 }
@@ -68,6 +71,8 @@ float BattleView::flightTime(Weapon w)
 	case Weapon::FragPacket: return 0.32f;
 	case Weapon::LogicBomb: return 0.5f;
 	case Weapon::PurgeSpike: return 0.1f;
+	case Weapon::PurgeLance: return 0.22f;
+	case Weapon::HexSpike: return 0.12f;
 	}
 	return 0.2f;
 }
@@ -247,6 +252,23 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 			sprite(head, 0.11f, white);
 			break;
 		}
+		case Weapon::PurgeLance: {
+			// a long red spear thrown from far off: a bright head and a tapering streak
+			if (t > fly + 0.12f) break;
+			const float q = std::min(1.f, t / fly);
+			const float fade = 1.f - smooth((t - fly) / 0.12f);
+			const glm::vec3 head = glm::mix(a, z, smooth(q));
+			const glm::vec3 tail = glm::mix(a, z, std::max(0.f, smooth(q) - 0.45f));
+			for (int j = 0; j <= 12; ++j) {
+				const float k = float(j) / 12.f;
+				sprite(glm::mix(tail, head, k), 0.05f + 0.16f * k, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.75f * k * fade));
+			}
+			segment(lines, tail, head, col * glm::vec4(0.6f, 0.6f, 0.6f, 0.f), white * glm::vec4(1, 1, 1, fade));
+			sprite(head, 0.22f, white * glm::vec4(1, 1, 1, fade));
+			if (q >= 1.f) sprite(z, 0.55f, col * glm::vec4(1.3f, 1.3f, 1.3f, fade));
+			break;
+		}
+		case Weapon::HexSpike:
 		case Weapon::PurgeSpike: {
 			// a crackling arc that jumps to the target and redraws itself
 			const float life = 0.26f;
@@ -271,6 +293,9 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 				prev = p;
 			}
 			if (reach >= 1.f) sprite(end, 0.4f, col * glm::vec4(1.2f, 1.2f, 1.2f, fade));
+			// hex code: a hexagon of green glyph-light where it lands
+			if (s.weapon == Weapon::HexSpike && reach >= 1.f && s.hit)
+				circle(lines, end + up * 0.05f, 0.35f + 0.25f * (1.f - fade), col * glm::vec4(1.3f, 1.3f, 1.3f, fade), 6);
 			break;
 		}
 		}
@@ -383,8 +408,29 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 				put(list, unitId(u), m_meshes.wardenPrime, glm::scale(m, glm::vec3(7.f)), col, hurt ? 0.6f : 3.f + pulse);
 				break;
 			}
-			m = glm::rotate(m, m_time * 1.3f + float(u), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
-			put(list, unitId(u), m_meshes.swarm, glm::scale(m, glm::vec3(3.2f)), col, hurt ? 0.6f : 2.5f + pulse);
+			{
+				// each strain its own size, spin and shape: small quick leeches and mites,
+				// slow heavy husks and broods, lancers drawn out along their heading
+				float size = 3.2f, spin = 1.3f;
+				glm::vec3 stretch(1.f);
+				if (c.mite()) {
+					size = 1.5f;
+					spin = 3.f;
+				} else {
+					switch (c.strain) {
+					case Strain::Swarm: break;
+					case Strain::Leech: size = 2.5f; spin = 2.4f; break;
+					case Strain::Husk: size = 4.4f; spin = 0.5f; break;
+					case Strain::Lancer: size = 2.8f; spin = 0.f; stretch = { 1.7f, 0.7f, 0.7f }; break;
+					case Strain::Hex: size = 3.f; spin = 1.8f; break;
+					case Strain::Brood: size = 4.f; spin = 0.7f; break;
+					}
+				}
+				if (spin > 0.f) m = glm::rotate(m, m_time * spin + float(u), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
+				else m = glm::rotate(m, yaw, glm::vec3(0, 1, 0));
+				const float beat = c.strain == Strain::Brood && !c.mite() ? 1.f + 0.08f * std::sin(m_time * 3.f + float(u)) : 1.f;
+				put(list, unitId(u), m_meshes.swarm, glm::scale(m, stretch * (size * beat)), col, hurt ? 0.6f : 2.5f + pulse);
+			}
 			break;
 		case AgentKind::Pirate:
 			put(list, unitId(u), m_meshes.pirate, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.boss ? 3.4f : 2.4f)), col,

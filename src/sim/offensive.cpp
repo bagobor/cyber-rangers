@@ -22,14 +22,14 @@ std::vector<int> idleSwarms(const World& w, int subnet)
 void endOffensive(World& w, size_t k)
 {
 	w.offensives.erase(w.offensives.begin() + std::ptrdiff_t(k));
-	w.nextOffensive = std::max(w.nextOffensive, w.cycle + kOffensiveLull);
+	w.nextOffensive = std::max(w.nextOffensive, w.cycle + offensiveLull(w));
 }
 
 } // namespace
 
 int offensiveSlots(const World& w)
 {
-	int n = 1 + (w.cycle >= 30 ? 1 : 0) + (w.cycle >= 140 ? 1 : 0);
+	int n = 1 + (w.cycle >= 30 ? 1 : 0);
 	if (w.options.pressure > 1.2f) ++n;
 	if (w.subnets.size() > 36) ++n;
 	return n;
@@ -55,18 +55,46 @@ float infectionRate(const Subnet& s)
 	return 0.07f * (1.f - kFleetDamp * float(std::clamp(s.fleet, 0, 4)));
 }
 
-int hostSize(const World& w) { return std::min(6, 3 + w.cycle / 50); }
+int hostSize(const World& w)
+{
+	// a small network holds smaller hosts: a third of its subnets, six at least
+	const int most = std::clamp(int(w.subnets.size()) / 3, 6, kMaxHost);
+	return std::min(most, 3 + w.cycle / 35);
+}
+int offensiveLull(const World& w) { return kOffensiveLull + hostSize(w); }
+int rushedDaemons(int host) { return std::max(0, (host - 4) / 2); }
+int musterRange(const World& w) { return w.cycle >= kWideMusterFrom ? 2 : 1; }
+int musterCycles(const World& w) { return musterRange(w) > 1 ? kWideMusterCycles : kMusterCycles; }
 
 bool detail::mustering(const World& w, const Agent& a)
 {
 	return offensiveFrom(w, a.subnet) != nullptr;
 }
 
+namespace {
+/// Whether the offensive mustering in `from` still wants swarms: those there and on the way count.
+bool wantsSwarms(const World& w, int from)
+{
+	const Offensive* o = offensiveFrom(w, from);
+	if (!o) return false;
+	int n = 0;
+	for (const Agent& a : w.agents)
+		if (a.alive && a.kind == AgentKind::Purger && (a.travelling() ? a.destination == from : a.subnet == from)) ++n;
+	return n < o->size;
+}
+} // namespace
+
 int detail::musterPoint(const World& w, const Agent& a)
 {
-	for (int l : w.subnets[size_t(a.subnet)].links) {
-		const Offensive* o = offensiveFrom(w, l);
-		if (o && int(idleSwarms(w, l).size()) < o->size) return l;
+	const Subnet& here = w.subnets[size_t(a.subnet)];
+	for (int l : here.links)
+		if (wantsSwarms(w, l)) return l;
+	if (musterRange(w) < 2) return -1;
+	// two jumps away: through a fallen subnet next door
+	for (int l : here.links) {
+		if (!fallen(w.subnets[size_t(l)])) continue;
+		for (int m : w.subnets[size_t(l)].links)
+			if (m != a.subnet && wantsSwarms(w, m)) return l;
 	}
 	return -1;
 }
@@ -129,10 +157,19 @@ void detail::runOffensives(World& w)
 			// the swarms there and in the fallen subnets around it, which can gather in time
 			int c = int(idleSwarms(w, f).size());
 			if (c == 0) continue;
-			for (int g : w.subnets[size_t(f)].links)
-				if (w.subnets[size_t(g)].quarantined && g != t) c += int(idleSwarms(w, g).size());
+			std::vector<int> near{ f };
+			for (int ring = 0, from = 0; ring < musterRange(w); ++ring) {
+				const int to = int(near.size());
+				for (int k = from; k < to; ++k)
+					for (int g : w.subnets[size_t(near[size_t(k)])].links)
+						if (g != t && w.subnets[size_t(g)].quarantined && std::find(near.begin(), near.end(), g) == near.end()) {
+							near.push_back(g);
+							c += int(idleSwarms(w, g).size());
+						}
+				from = to;
+			}
 			// the most swarms against the weakest defence, with some chance in it
-			const float score = float(std::min(c, 6)) - 0.6f * float(ts.fleet) - (ts.patched > 0 ? 3.f : 0.f) + 2.f * w.rng.uniform();
+			const float score = float(std::min(c, hostSize(w))) - 0.6f * float(ts.fleet) - (ts.patched > 0 ? 3.f : 0.f) + 2.f * w.rng.uniform();
 			if (score > best) {
 				best = score;
 				bestFrom = f;
@@ -145,13 +182,19 @@ void detail::runOffensives(World& w)
 	Offensive o;
 	o.from = bestFrom;
 	o.target = bestTarget;
-	o.strikeAt = w.cycle + kMusterCycles;
+	o.strikeAt = w.cycle + musterCycles(w);
 	o.size = std::clamp(hostSize(w), 1, bestCount);
 	w.offensives.push_back(o);
-	w.nextOffensive = w.cycle + 2;	// stagger them
-	if (w.charted(bestTarget) || w.charted(bestFrom))
+	w.nextOffensive = w.cycle + 2 + hostSize(w) / 4;	// stagger them: bigger hosts take longer to plan
+	Subnet& target = w.subnets[size_t(bestTarget)];
+	const int answer = std::min(rushedDaemons(o.size), kMaxFleet - target.fleet);
+	if (answer > 0) target.fleet += answer;
+	if (w.charted(bestTarget) || w.charted(bestFrom)) {
 		w.say(NewsKind::War, "Purger swarms mass in " + w.subnets[size_t(bestFrom)].name + ". A host of " + std::to_string(o.size) +
-			" will strike " + w.subnets[size_t(bestTarget)].name + " in " + std::to_string(kMusterCycles) + " cycles.");
+			" will strike " + target.name + " in " + std::to_string(musterCycles(w)) + " cycles.");
+		if (answer > 0)
+			w.say(NewsKind::War, "The Coalition rushes " + std::to_string(answer) + " security daemon" + (answer == 1 ? "" : "s") + " to " + target.name + ".");
+	}
 }
 
 } // namespace cr

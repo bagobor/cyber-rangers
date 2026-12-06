@@ -64,8 +64,12 @@ bool goodContraband(Good g);
 using GoodArray = std::array<int, kGoods>;
 
 /// Attack suites. Purger spikes are the swarms' own and never fitted to a rig.
-enum class Weapon : uint8_t { Icebreaker, FragPacket, LogicBomb, PurgeSpike };
-constexpr int kWeapons = 4;
+enum class Weapon : uint8_t { Icebreaker, FragPacket, LogicBomb, PurgeSpike, PurgeLance, HexSpike };
+constexpr int kWeapons = 6;
+
+/// The kinds of Purger swarm (strain.h).
+enum class Strain : uint8_t { Swarm, Leech, Husk, Lancer, Hex, Brood };
+constexpr int kStrains = 6;
 
 struct WeaponSpec {
 	const char* name;
@@ -290,6 +294,7 @@ struct Agent {
 	int questsWon = 0;
 	int riftsCleared = 0;
 	int fragments = 0;			///< Purger code fragments in the hold (no hold space)
+	Strain strain = Strain::Swarm;	///< a Purger's kind (strain.h)
 	int fragmentsDelivered = 0;	///< to R&D Sandbox Servers
 	int projectsBuilt = 0;		///< hub projects it supplied a quarter of (tech.h)
 	bool handshake = false;		///< carries the compiled handshake protocol (endgame.h)
