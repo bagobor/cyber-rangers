@@ -123,9 +123,14 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 		src/game/effects.h src/game/effects.cpp
 		src/game/battle_view.h src/game/battle_view.cpp
 		src/game/rift_view.h src/game/rift_view.cpp
+		web/src/backend.h web/src/backend.cpp
+		web/src/scene_plan.h web/src/scene_plan.cpp
 		web/src/web_gpu.h web/src/web_gpu.cpp
 		web/src/gui_device.h web/src/gui_device.cpp
 		web/src/scene_renderer.h web/src/scene_renderer.cpp web/src/scene_shaders.h
+		web/src/web_gl.h web/src/web_gl.cpp
+		web/src/gui_device_gl.h web/src/gui_device_gl.cpp
+		web/src/scene_renderer_gl.h web/src/scene_renderer_gl.cpp web/src/scene_shaders_gl.h
 		${fxforge_SOURCE_DIR}/src/editor/gui_host.cpp
 		${fxforge_SOURCE_DIR}/src/editor/draw2d.cpp)
 	target_include_directories(cyber_rangers PRIVATE src web/src ${fxforge_SOURCE_DIR}/src)
@@ -143,6 +148,9 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 		-sINITIAL_MEMORY=128MB
 		-sSTACK_SIZE=2MB
 		-sENVIRONMENT=web
+		# WebGL 2 for browsers without WebGPU (web/src/backend.h)
+		-sMIN_WEBGL_VERSION=2
+		-sMAX_WEBGL_VERSION=2
 		-lidbfs.js
 		"SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js"
 		"SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/data@/data/cr"

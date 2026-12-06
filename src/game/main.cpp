@@ -139,13 +139,14 @@ int main(int argc, char** argv)
 		o.saveDir = o.frames > 0 ? (std::filesystem::temp_directory_path() / "cyber-rangers-timed-saves").string() : cr::defaultSaveDir();
 #ifdef __EMSCRIPTEN__
 	// The page's WebGPU device comes in a callback; the game starts there and
-	// keeps running after main() returns. web/index.html shows why it did not.
+	// keeps running after main() returns. Without a device it draws with
+	// WebGL 2 (web/src/backend.h). web/index.html shows why it did not start.
 	static cr::GameOptions options;
 	options = o;
 	cr::web::requestWebGpu([](const std::string& error) {
 		if (!error.empty()) std::cerr << "cyber_rangers: " << error << "\n";
 		static cr::GameApp app;
-		if (!error.empty() || app.run(options) != 0) EM_ASM({ if (Module.gameFailed) Module.gameFailed(); });
+		if (app.run(options) != 0) EM_ASM({ if (Module.gameFailed) Module.gameFailed(); });
 		else EM_ASM({ if (Module.gameStarted) Module.gameStarted(); });
 	});
 	return 0;

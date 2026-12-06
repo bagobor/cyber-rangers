@@ -6,8 +6,9 @@
 // mouse and keyboard, so a script or an agent can play and take pictures.
 //
 // The browser build (__EMSCRIPTEN__, web/) swaps the Vulkan context and
-// renderer for web/src's WebGPU device, scene renderer and gamegui device,
-// and lets the browser call the frame loop (step()) once a display frame.
+// renderer for web/src's backend (WebGPU, or WebGL 2 where the browser has
+// no WebGPU): a scene renderer and a gamegui device. The browser calls the
+// frame loop (step()) once a display frame.
 
 #include "game/battle_view.h"
 #include "game/effects.h"
@@ -39,8 +40,7 @@ struct GLFWwindow;
 namespace cr {
 
 namespace web {
-class GuiDevice;
-class SceneRenderer;
+class Backend;
 }
 
 struct GameOptions {
@@ -179,8 +179,7 @@ private:
 
 	GLFWwindow* m_window = nullptr;
 #ifdef __EMSCRIPTEN__
-	std::unique_ptr<web::SceneRenderer> m_scene;
-	web::GuiDevice* m_guiDevice = nullptr;	///< owned by m_gui
+	std::unique_ptr<web::Backend> m_web;	///< WebGPU, or WebGL 2 without it
 #else
 	fx::vk::Context m_ctx;
 	std::unique_ptr<fx::ViewportRenderer> m_renderer;

@@ -1,5 +1,7 @@
 #include "web_gpu.h"
 
+#include <emscripten/emscripten.h>
+
 #include <iostream>
 #include <memory>
 
@@ -22,6 +24,11 @@ Gpu& gpu() { return gGpu; }
 void requestWebGpu(std::function<void(const std::string& error)> done)
 {
 	auto finish = std::make_shared<std::function<void(const std::string&)>>(std::move(done));
+	// ?renderer=webgl tries the WebGL 2 fallback on a browser that has WebGPU
+	if (EM_ASM_INT({ return new URLSearchParams(location.search).get('renderer') === 'webgl' ? 1 : 0; })) {
+		(*finish)("WebGPU skipped: the page asked for WebGL 2");
+		return;
+	}
 	gGpu.m_instance = wgpu::CreateInstance(nullptr);
 	if (!gGpu.m_instance) {
 		(*finish)("this browser has no WebGPU");

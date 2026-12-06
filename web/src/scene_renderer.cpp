@@ -2,12 +2,9 @@
 
 #include "scene_shaders.h"
 
-#include <glm/gtc/matrix_transform.hpp>
-
 #include <algorithm>
 #include <array>
 #include <cstring>
-#include <numeric>
 
 namespace cr::web {
 
@@ -15,57 +12,10 @@ namespace {
 
 using fx::BlendMode;
 
-struct CameraUBO {
-	glm::mat4 viewProj;
-	glm::vec4 camPos, camRight, camUp, lightDir;
-	glm::vec4 lightPos, lightColor, ambient, fog;
-};
-
-struct MeshPush {
-	glm::mat4 model;
-	glm::vec4 color;
-	glm::vec4 emissive;
-	glm::ivec4 info;
-};
-
-struct ParticlePush {
-	glm::vec4 tint;
-	glm::vec4 params;
-	glm::vec4 up;
-	glm::vec4 atlas;
-	glm::vec4 base;
-	glm::vec4 node[3];
-};
-static_assert(sizeof(ParticlePush) == 128 && sizeof(MeshPush) <= 128);
-
-struct ParticleInstance {
-	glm::vec4 posSize, color, velRot, extra;
-};
-
 /// A draw's push block lives in its own slot of one uniform buffer, bound
 /// with a dynamic offset: WebGPU has no push constants.
 constexpr uint32_t kPushStride = 256;
-constexpr uint32_t kPushSize = 128;
-
-// As the native vsd backend (fxforge's vsd_viewport_renderer.cpp).
-const glm::vec3 kLightDir = glm::normalize(glm::vec3(0.4f, 1.f, 0.6f));
-constexpr float kLightDistance = 14.f;
-const glm::vec3 kLightColor(1.f, 0.96f, 0.9f);
-constexpr float kLightIntensity = 2.6f;
-const glm::vec3 kAmbientColor(0.42f, 0.52f, 0.72f);	// vsd's default
-constexpr float kAmbientIntensity = 0.35f;
-constexpr float kFogDensity = 0.0016f;
-
-glm::vec3 toLinear(const glm::vec3& c)
-{
-	return glm::pow(glm::max(c, glm::vec3(0.f)), glm::vec3(2.2f));
-}
-
-glm::vec3 untonemapped(const glm::vec3& c)
-{
-	const glm::vec3 l = glm::min(toLinear(c), glm::vec3(0.95f));
-	return l / (glm::vec3(1.f) - l);
-}
+constexpr uint32_t kPushSize = sizeof(PushBlock);
 
 bool writesDepth(BlendMode blend)
 {
@@ -132,17 +82,6 @@ struct SceneRenderer::Impl {
 		int32_t baseVertex;
 		uint32_t firstInstance, instances;
 	};
-	struct MeshCmd {
-		Model* model;
-		const fx::ModelPrimitive* prim;
-		MeshPush push;
-		const wgpu::BindGroup* texture;
-		bool body;		///< vsd's: lit by bodyFS
-		bool opaque;
-		BlendMode blend;
-		float depth;
-	};
-
 	Gpu* gpu = nullptr;
 	wgpu::ShaderModule module;
 	wgpu::BindGroupLayout frameLayout, texLayout;
@@ -159,10 +98,11 @@ struct SceneRenderer::Impl {
 
 	std::map<std::string, std::unique_ptr<Texture>> particleTextures;
 	std::map<const fx::Model*, std::unique_ptr<Model>> models;
-	std::map<std::pair<const fx::Model*, int>, std::pair<std::weak_ptr<const fx::Model>, bool>> opaqueImages;
 	uint64_t assetGeneration = 0;
+	ScenePlanner planner;
 
 	// this frame
+	ScenePlan plan;
 	std::vector<Draw> draws;
 	std::vector<uint8_t> pushData;
 	uint32_t lineCount = 0;
@@ -176,9 +116,7 @@ struct SceneRenderer::Impl {
 	std::unique_ptr<Texture> texture(const fx::ModelImage& img, bool srgb);
 	Texture* particleTexture(const std::string& name, fx::AssetCache& assets);
 	Model* model(const std::shared_ptr<const fx::Model>& m);
-	bool opaqueImage(const std::shared_ptr<const fx::Model>& m, int image);
-	bool drawnByVsd(const fx::MeshDraw& md, const fx::MeshNodeDraw& nd);
-	uint32_t push(const void* data, size_t size);
+	const wgpu::RenderPipeline& pipelineFor(const SceneDraw& d) const;
 };
 
 wgpu::Buffer SceneRenderer::Impl::buffer(size_t bytes, wgpu::BufferUsage usage, const char* label)
@@ -396,52 +334,16 @@ SceneRenderer::Impl::Model* SceneRenderer::Impl::model(const std::shared_ptr<con
 	return raw;
 }
 
-bool SceneRenderer::Impl::opaqueImage(const std::shared_ptr<const fx::Model>& m, int image)
+const wgpu::RenderPipeline& SceneRenderer::Impl::pipelineFor(const SceneDraw& d) const
 {
-	const auto key = std::make_pair(m.get(), image);
-	auto it = opaqueImages.find(key);
-	if (it != opaqueImages.end() && !it->second.first.expired()) return it->second.second;
-	bool opaque = true;
-	if (image < int(m->images.size())) {
-		const std::vector<uint8_t>& rgba = m->images[size_t(image)].rgba;
-		for (size_t i = 3; i < rgba.size(); i += 4)
-			if (rgba[i] < 255) {
-				opaque = false;
-				break;
-			}
+	switch (d.shader) {
+	case SceneDraw::Shader::Body: return body;
+	case SceneDraw::Shader::Mesh: return d.blend < 0 ? meshOpaque : meshPipe[size_t(d.blend)];
+	case SceneDraw::Shader::Sprites: return particlePipe[size_t(d.blend)];
+	case SceneDraw::Shader::MeshParticles:
+		return d.depthWrite && BlendMode(d.blend) == BlendMode::Alpha ? particleMeshSolid : particleMeshPipe[size_t(d.blend)];
 	}
-	opaqueImages[key] = { m, opaque };
-	return opaque;
-}
-
-// fxforge's VsdViewportRenderer::drawnByVsd, without glass (drawn here as
-// Renderer3D draws it: see-through by its glass amount).
-bool SceneRenderer::Impl::drawnByVsd(const fx::MeshDraw& md, const fx::MeshNodeDraw& nd)
-{
-	if (!md.model || md.unlit || md.emissive > 0.f || md.glass > 0.f || md.blend != BlendMode::Alpha || md.tint.a < 0.999f)
-		return false;
-	const fx::Model& m = *md.model;
-	if (nd.mesh < 0 || nd.mesh >= int(m.meshes.size()) || nd.jointOffset >= 0) return false;
-	const fx::ModelMesh& mesh = m.meshes[size_t(nd.mesh)];
-	if (mesh.primitives.empty()) return false;
-	for (const fx::ModelPrimitive& p : mesh.primitives) {
-		if (p.skinned || p.indexCount < 3) return false;
-		if (p.material >= 0 && p.material < int(m.materials.size())) {
-			const fx::ModelMaterial& mat = m.materials[size_t(p.material)];
-			if (mat.doubleSided || mat.blend || mat.baseColor.a < 0.999f || glm::any(glm::greaterThan(mat.emissive, glm::vec3(0.f))))
-				return false;
-			if (mat.baseColorImage >= 0 && !opaqueImage(md.model, mat.baseColorImage)) return false;
-		}
-	}
-	return true;
-}
-
-uint32_t SceneRenderer::Impl::push(const void* data, size_t size)
-{
-	const uint32_t offset = uint32_t(pushData.size());
-	pushData.resize(offset + kPushStride, 0);
-	std::memcpy(pushData.data() + offset, data, std::min<size_t>(size, kPushSize));
-	return offset;
+	return meshOpaque;
 }
 
 SceneRenderer::SceneRenderer() : m_impl(std::make_unique<Impl>()) {}
@@ -463,7 +365,6 @@ void SceneRenderer::prepare(const SceneFrame& frame)
 	Impl& r = *m_impl;
 	const fx::RenderList& list = *frame.list;
 	fx::AssetCache& assets = *frame.assets;
-	const fx::OrbitCamera& cam = *frame.camera;
 	const wgpu::Queue& queue = r.gpu->queue();
 	r.draws.clear();
 	r.pushData.clear();
@@ -476,23 +377,9 @@ void SceneRenderer::prepare(const SceneFrame& frame)
 	for (auto it = r.models.begin(); it != r.models.end();)
 		it = it->second->source.expired() ? r.models.erase(it) : std::next(it);
 
-	// camera: fxforge's projection flips Y for Vulkan; WebGPU's clip space is
-	// y-up, as OpenGL's, so it flips back
-	const float aspect = frame.height ? float(frame.width) / float(frame.height) : 1.f;
-	const glm::mat4 view = cam.view();
-	const glm::mat4 flip = glm::scale(glm::mat4(1.f), glm::vec3(1.f, -1.f, 1.f));
-	CameraUBO ubo;
-	ubo.viewProj = flip * cam.projection(aspect) * view;
-	const glm::vec3 eye = cam.position();
-	ubo.camPos = glm::vec4(eye, 1.f);
-	ubo.camRight = glm::vec4(view[0][0], view[1][0], view[2][0], 0.f);
-	ubo.camUp = glm::vec4(view[0][1], view[1][1], view[2][1], 0.f);
-	ubo.lightDir = glm::vec4(kLightDir, 0.f);
-	ubo.lightPos = glm::vec4(cam.target + kLightDir * kLightDistance, kLightIntensity);
-	ubo.lightColor = glm::vec4(kLightColor, 0.f);
-	ubo.ambient = glm::vec4(kAmbientColor, kAmbientIntensity);
-	ubo.fog = glm::vec4(untonemapped(frame.background), kFogDensity);
-	queue.WriteBuffer(r.camera, 0, &ubo, sizeof(ubo));
+	ScenePlan& plan = r.plan;
+	r.planner.plan(frame, plan);
+	queue.WriteBuffer(r.camera, 0, &plan.camera, sizeof(plan.camera));
 
 	const size_t jointBytes = std::max<size_t>(list.joints.size(), 1) * sizeof(glm::mat4);
 	if (!r.joints || r.jointsCapacity < jointBytes) {
@@ -501,162 +388,41 @@ void SceneRenderer::prepare(const SceneFrame& frame)
 	}
 	if (!list.joints.empty()) queue.WriteBuffer(r.joints, 0, list.joints.data(), list.joints.size() * sizeof(glm::mat4));
 
-	// meshes
-	std::vector<Impl::MeshCmd> meshes;
-	for (const fx::MeshDraw& md : list.meshes) {
-		if (!md.model) continue;
-		Impl::Model* g = r.model(md.model);
-		if (!g) continue;
-		const fx::Model& m = *md.model;
-		for (const fx::MeshNodeDraw& nd : md.nodes) {
-			if (nd.mesh < 0 || nd.mesh >= int(m.meshes.size())) continue;
-			const bool body = r.drawnByVsd(md, nd);
-			for (const fx::ModelPrimitive& p : m.meshes[size_t(nd.mesh)].primitives) {
-				Impl::MeshCmd c{};
-				c.model = g;
-				c.prim = &p;
-				const fx::ModelMaterial* mat = p.material >= 0 && p.material < int(m.materials.size()) ? &m.materials[size_t(p.material)] : nullptr;
-				const glm::vec4 base = mat ? mat->baseColor : glm::vec4(1.f);
-				glm::vec4 color = base * md.tint;
-				if (md.blend == BlendMode::Alpha) color.a *= 1.f - md.glass;
-				const glm::vec3 emissive = (mat ? mat->emissive : glm::vec3(0.f)) + glm::vec3(color) * md.emissive;
-				const int jointOffset = p.skinned && nd.jointOffset >= 0 && nd.jointCount > 0 ? nd.jointOffset : -1;
-				// vsd's material colour: the glTF base (linear) times the tint (picked on screen)
-				if (body) color = glm::vec4(glm::vec3(base) * toLinear(glm::vec3(md.tint)), 1.f);
-				c.push = { nd.world, color, glm::vec4(emissive * md.tint.a, md.unlit ? 1.f : 0.f),
-					glm::ivec4(jointOffset, int(md.blend), jointOffset >= 0 ? nd.jointCount : 0, 0) };
-				c.body = body;
-				c.blend = md.blend;
-				c.opaque = body || md.blend == BlendMode::Cutout
-					|| (md.blend == BlendMode::Alpha && color.a >= 0.999f && !(mat && mat->blend));
-				c.texture = &r.white->group;
-				if (mat && mat->baseColorImage >= 0 && mat->baseColorImage < int(g->images.size()) && g->images[size_t(mat->baseColorImage)])
-					c.texture = &g->images[size_t(mat->baseColorImage)]->group;
-				c.depth = (ubo.viewProj * nd.world * glm::vec4((m.boundsMin + m.boundsMax) * 0.5f, 1.f)).w;
-				meshes.push_back(c);
-			}
-		}
-	}
-	// vsd's meshes, then opaque, then transparent back to front
-	std::stable_sort(meshes.begin(), meshes.end(), [](const Impl::MeshCmd& a, const Impl::MeshCmd& b) {
-		if (a.body != b.body) return a.body;
-		if (a.opaque != b.opaque) return a.opaque;
-		if (!a.opaque) return a.depth > b.depth;
-		return false;
-	});
-	r.lineDrawIndex = 0;
-	for (const Impl::MeshCmd& c : meshes) {
+	// the plan's draws with this device's pipelines, buffers and textures
+	std::map<const fx::Model*, Impl::Model*> resolved;
+	for (const std::shared_ptr<const fx::Model>& m : plan.models) resolved[m.get()] = r.model(m);
+	r.pushData.resize(std::max<size_t>(plan.pushes.size(), 1) * kPushStride, 0);
+	for (size_t i = 0; i < plan.pushes.size(); ++i)
+		std::memcpy(r.pushData.data() + i * kPushStride, plan.pushes[i].data(), kPushSize);
+	r.lineDrawIndex = SIZE_MAX;
+	for (size_t i = 0; i < plan.draws.size(); ++i) {
+		const SceneDraw& s = plan.draws[i];
+		if (i == plan.lineDrawIndex) r.lineDrawIndex = r.draws.size();
 		Impl::Draw d{};
-		d.pipeline = c.body ? r.body : c.opaque && c.blend != BlendMode::Cutout ? r.meshOpaque : r.meshPipe[size_t(c.blend)];
-		d.kind = Impl::Kind::Mesh;
-		d.model = c.model;
-		d.texture = c.texture;
-		d.push = r.push(&c.push, sizeof(c.push));
-		d.first = c.prim->firstIndex;
-		d.count = c.prim->indexCount;
-		d.baseVertex = c.prim->vertexOffset;
-		d.instances = 1;
-		r.draws.push_back(d);
-		if (c.body) r.lineDrawIndex = r.draws.size();
-	}
-
-	// particles
-	std::vector<ParticleInstance> inst;
-	inst.reserve(list.particles.size());
-	std::vector<uint32_t> order;
-	std::vector<float> depth;
-	std::vector<glm::mat4> globals;
-	for (const fx::ParticleBatch& b : list.batches) {
-		if (b.count == 0 || b.first + b.count > list.particles.size()) continue;
-		order.resize(b.count);
-		std::iota(order.begin(), order.end(), uint32_t(b.first));
-		if (b.blend == BlendMode::Alpha || b.blend == BlendMode::Premultiplied) {
-			depth.resize(list.particles.size());
-			for (uint32_t i : order) depth[i] = glm::dot(list.particles[i].pos - eye, list.particles[i].pos - eye);
-			std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t c) { return depth[a] > depth[c]; });
-		}
-		ParticlePush pp{};
-		pp.tint = b.tint;
-		pp.params = glm::vec4(b.stretch, float(int(b.blend)), float(int(b.orient)), float(int(b.shading)));
-		pp.up = glm::vec4(b.up, b.emissive);
-		pp.atlas = glm::vec4(float(std::max(b.tilesX, 1)), float(std::max(b.tilesY, 1)), b.softEdge, 0.f);
-		Impl::Model* g = b.mesh ? r.model(b.mesh) : nullptr;
-
-		const uint32_t start = uint32_t(inst.size());
-		auto write = [&](uint32_t i) {
-			const fx::ParticleVisual& v = list.particles[i];
-			glm::vec4 turn(v.vel, v.rotation);
-			if (g) {
-				const glm::quat q = fx::meshParticleRotation(b.orient, v.vel, v.rotation, v.id, b.up);
-				turn = glm::vec4(q.x, q.y, q.z, q.w);
-			}
-			inst.push_back({ glm::vec4(v.pos, v.size), v.color, turn, glm::vec4(v.frame, v.erosion, fx::particleRandom(v.id), 0.f) });
-		};
-
-		if (!g) {
-			for (uint32_t i : order) write(i);
-			Impl::Draw d{};
-			d.pipeline = r.particlePipe[size_t(b.blend)];
+		d.pipeline = r.pipelineFor(s);
+		d.push = s.push * kPushStride;
+		d.first = s.first;
+		d.count = s.count;
+		d.baseVertex = s.baseVertex;
+		d.firstInstance = s.firstInstance;
+		d.instances = s.instances;
+		if (s.shader == SceneDraw::Shader::Sprites) {
 			d.kind = Impl::Kind::Sprites;
-			d.texture = &r.particleTexture(b.texture, assets)->group;
-			d.push = r.push(&pp, sizeof(pp));
-			d.count = 6;
-			d.firstInstance = start;
-			d.instances = uint32_t(inst.size()) - start;
-			r.draws.push_back(d);
-			continue;
+			d.model = nullptr;
+			d.texture = &r.particleTexture(*s.texture, assets)->group;
+		} else {
+			d.kind = s.shader == SceneDraw::Shader::MeshParticles ? Impl::Kind::MeshParticles : Impl::Kind::Mesh;
+			d.model = resolved[s.model];
+			if (!d.model) continue;
+			d.texture = &r.white->group;
+			if (s.image >= 0 && s.image < int(d.model->images.size()) && d.model->images[size_t(s.image)])
+				d.texture = &d.model->images[size_t(s.image)]->group;
 		}
-
-		// Alpha mesh particles at full alpha go first, writing depth; the
-		// fading ones follow, back to front, and only test it.
-		const bool split = b.blend == BlendMode::Alpha && b.shading != fx::ParticleShading::Rim && b.tint.a >= 0.999f;
-		auto solid = [&](uint32_t i) { return list.particles[i].color.a >= 0.999f; };
-		uint32_t solidCount = 0;
-		if (split) {
-			for (uint32_t i : order)
-				if (solid(i)) write(i);
-			solidCount = uint32_t(inst.size()) - start;
-		}
-		for (uint32_t i : order)
-			if (!split || !solid(i)) write(i);
-		const uint32_t total = uint32_t(inst.size()) - start;
-
-		const fx::Model& m = *b.mesh;
-		m.globals(m.restPose(), globals);
-		auto parts = [&](uint32_t first, uint32_t count, bool solidRun) {
-			if (!count) return;
-			for (size_t n = 0; n < m.nodes.size(); ++n) {
-				const fx::ModelNode& node = m.nodes[n];
-				if (node.mesh < 0 || size_t(node.mesh) >= m.meshes.size()) continue;
-				const glm::mat4 rows = glm::transpose(node.skin >= 0 ? glm::mat4(1.f) : globals[n]);
-				for (const fx::ModelPrimitive& p : m.meshes[size_t(node.mesh)].primitives) {
-					const fx::ModelMaterial* mat = p.material >= 0 && p.material < int(m.materials.size()) ? &m.materials[size_t(p.material)] : nullptr;
-					ParticlePush part = pp;
-					part.base = mat ? mat->baseColor : glm::vec4(1.f);
-					part.node[0] = rows[0];
-					part.node[1] = rows[1];
-					part.node[2] = rows[2];
-					const bool seeThrough = part.base.a < 0.999f || (mat && mat->blend);
-					Impl::Draw d{};
-					d.pipeline = solidRun && !seeThrough ? r.particleMeshSolid : r.particleMeshPipe[size_t(b.blend)];
-					d.kind = Impl::Kind::MeshParticles;
-					d.model = g;
-					d.texture = &r.white->group;
-					if (mat && mat->baseColorImage >= 0 && mat->baseColorImage < int(g->images.size()) && g->images[size_t(mat->baseColorImage)])
-						d.texture = &g->images[size_t(mat->baseColorImage)]->group;
-					d.push = r.push(&part, sizeof(part));
-					d.first = p.firstIndex;
-					d.count = p.indexCount;
-					d.baseVertex = p.vertexOffset;
-					d.firstInstance = first;
-					d.instances = count;
-					r.draws.push_back(d);
-				}
-			}
-		};
-		parts(start, solidCount, true);
-		parts(start + solidCount, total - solidCount, false);
+		r.draws.push_back(d);
 	}
+	if (r.lineDrawIndex == SIZE_MAX) r.lineDrawIndex = r.draws.size();
+
+	const std::vector<ParticleInstance>& inst = plan.instances;
 	const size_t instBytes = std::max<size_t>(inst.size(), 1) * sizeof(ParticleInstance);
 	r.ensure(r.instances, r.instancesCapacity, instBytes, wgpu::BufferUsage::Vertex, "particles");
 	if (!inst.empty()) queue.WriteBuffer(r.instances, 0, inst.data(), inst.size() * sizeof(ParticleInstance));
@@ -671,7 +437,6 @@ void SceneRenderer::prepare(const SceneFrame& frame)
 	}
 
 	// push slots, and the frame's bind group over them
-	if (r.pushData.empty()) r.pushData.resize(kPushStride, 0);
 	if (!r.pushes || r.pushesCapacity < r.pushData.size()) {
 		r.ensure(r.pushes, r.pushesCapacity, r.pushData.size(), wgpu::BufferUsage::Uniform, "push slots");
 		r.frameGroupStale = true;

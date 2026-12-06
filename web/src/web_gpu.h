@@ -66,7 +66,8 @@ private:
 Gpu& gpu();
 
 /// Asks the browser for an adapter and a device; calls `done` once, with an
-/// empty string or with why there is no WebGPU.
+/// empty string or with why there is no WebGPU. The page's ?renderer=webgl
+/// skips WebGPU, so the WebGL 2 fallback can be tried anywhere.
 void requestWebGpu(std::function<void(const std::string& error)> done);
 
 /// A shader module from WGSL source; logs compile errors to the console.
