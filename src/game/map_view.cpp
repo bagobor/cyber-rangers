@@ -41,7 +41,7 @@ glm::vec4 agentColor(const Agent& a)
 	case AgentKind::Ranger: return { 0.35f, 1.f, 0.45f, 1.f };
 	case AgentKind::Wingman: return { 0.62f, 0.72f, 1.f, 1.f };
 	case AgentKind::Pirate: return { 1.f, 0.55f, 0.1f, 1.f };
-	case AgentKind::Purger: return { 1.f, 0.12f, 0.2f, 1.f };
+	case AgentKind::Purger: return ui::strainColor(int(a.strain));	// as in a battle
 	}
 	return glm::vec4(1.f);
 }
@@ -689,10 +689,16 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 				put(list, agentId(a.id), m_meshes.wardenPrime, glm::scale(m, glm::vec3(1.5f)), c, 3.f + pulse);
 				break;
 			}
-			// each swarm tumbles at its own rate about its own axis
-			m = glm::rotate(m, m_time * (0.8f + 1.f * hash01(a.id, 10)) + 2.f * kPi * hash01(a.id, 11),
-				glm::normalize(glm::vec3(hash01(a.id, 12) - 0.5f, 1.f, hash01(a.id, 13) - 0.5f)));
-			put(list, agentId(a.id), m_meshes.swarm, m, c, 2.5f + pulse);
+			// each strain in its own shape: a plain swarm tumbles at its own rate about its
+			// own axis, leeches and lancers face where they go, the rest turn about the vertical
+			if (a.strain == Strain::Swarm)
+				m = glm::rotate(m, m_time * (0.8f + 1.f * hash01(a.id, 10)) + 2.f * kPi * hash01(a.id, 11),
+					glm::normalize(glm::vec3(hash01(a.id, 12) - 0.5f, 1.f, hash01(a.id, 13) - 0.5f)));
+			else if (a.strain == Strain::Leech || a.strain == Strain::Lancer)
+				m = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(a.strain == Strain::Lancer ? 0.8f : 0.9f));
+			else
+				m = glm::rotate(m, m_time * (0.4f + 0.6f * hash01(a.id, 10)) + 2.f * kPi * hash01(a.id, 11), glm::vec3(0, 1, 0));
+			put(list, agentId(a.id), m_meshes.purgerShape(int(a.strain), false), m, c, 2.5f + pulse);
 			break;
 		case AgentKind::Pirate:
 			put(list, agentId(a.id), m_meshes.pirate, banked(1.f), c, 2.5f);

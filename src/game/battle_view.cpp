@@ -409,27 +409,31 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 				break;
 			}
 			{
-				// each strain its own size, spin and shape: small quick leeches and mites,
-				// slow heavy husks and broods, lancers drawn out along their heading
-				float size = 3.2f, spin = 1.3f;
-				glm::vec3 stretch(1.f);
+				// each strain its own shape (Meshes::purgerShape), size and motion: the plain
+				// swarm tumbles, leeches, lancers and mites face where they go or aim (the
+				// leech and the mite twitching), husks, hexes and broods turn about the
+				// vertical so the overhead camera keeps their outline: the hex fast as a saw
+				float size = 3.2f, spin = 0.f, twitch = 0.f;
+				bool tumble = false;
 				if (c.mite()) {
-					size = 1.5f;
-					spin = 3.f;
+					size = 2.2f;
+					twitch = 0.25f;
 				} else {
 					switch (c.strain) {
-					case Strain::Swarm: break;
-					case Strain::Leech: size = 2.5f; spin = 2.4f; break;
-					case Strain::Husk: size = 4.4f; spin = 0.5f; break;
-					case Strain::Lancer: size = 2.8f; spin = 0.f; stretch = { 1.7f, 0.7f, 0.7f }; break;
+					case Strain::Swarm: spin = 1.3f; tumble = true; break;
+					case Strain::Leech: size = 2.5f; twitch = 0.15f; break;
+					case Strain::Husk: size = 3.4f; spin = 0.4f; break;
+					case Strain::Lancer: size = 2.8f; break;
 					case Strain::Hex: size = 3.f; spin = 1.8f; break;
-					case Strain::Brood: size = 4.f; spin = 0.7f; break;
+					case Strain::Brood: size = 4.f; spin = 0.5f; break;
 					}
 				}
-				if (spin > 0.f) m = glm::rotate(m, m_time * spin + float(u), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
-				else m = glm::rotate(m, yaw, glm::vec3(0, 1, 0));
+				if (tumble) m = glm::rotate(m, m_time * spin + float(u), glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
+				else if (spin > 0.f) m = glm::rotate(m, m_time * spin + float(u), glm::vec3(0, 1, 0));
+				else m = glm::rotate(m, yaw + twitch * std::sin(m_time * 9.f + 1.7f * float(u)), glm::vec3(0, 1, 0));
 				const float beat = c.strain == Strain::Brood && !c.mite() ? 1.f + 0.08f * std::sin(m_time * 3.f + float(u)) : 1.f;
-				put(list, unitId(u), m_meshes.swarm, glm::scale(m, stretch * (size * beat)), col, hurt ? 0.6f : 2.5f + pulse);
+				put(list, unitId(u), m_meshes.purgerShape(int(c.strain), c.mite()), glm::scale(m, glm::vec3(size * beat)), col,
+					hurt ? 0.6f : 2.5f + pulse);
 			}
 			break;
 		case AgentKind::Pirate:

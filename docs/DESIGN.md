@@ -760,9 +760,17 @@ Play feedback: more kinds of enemy, and bigger groups in the enemy's advances la
   (`offensiveLull()`). Big hosts strike one place at a time instead of many small ones.
 - **The Coalition answers**: when a host of 6 or more is announced, the target's faction
   rushes (host − 4) / 2 daemons there, up to 6 (`rushedDaemons()`), and the NetFeed says so.
-- **What the player sees**: each strain has its own neon and shape in battle (pink leeches
-  spin fast, crimson husks turn slowly and big, orange lancers stretch along their heading,
-  green hex code rings the hit, purple broods pulse, mites are small and quick). Map labels
+- **What the player sees**: each strain has its own neon colour, on the map and in battle,
+  and a model drawn from how it fights (`data/models/purger_<name>.glb`, built by
+  `tools/models/purgers.py` in `assets/models.blend`): the plain swarm stays an urchin of
+  purge spikes and tumbles; the pink leech is a lamprey with a hooked sucker mouth and ringed
+  body that faces where it goes and twitches; the crimson husk is a squat shell of armour
+  plates with glowing seams that turns slowly; the orange lancer is a needle with a long
+  lance, swept fins and a charge line, pointed at where it moves or aims; the green hex is a
+  hexagonal core with a spike at each corner that spins like a saw; the purple brood is a
+  sac ringed with egg pods, a nucleus glowing in each, that turns slowly and pulses; its
+  mites are small ticks with six legs. Husks, hexes and broods turn about the vertical so
+  the overhead camera keeps their outline. Map labels
   list the rarer strains in a subnet ("Husk, 2 Leeches"); the scanner and the battle list
   tip each strain's part. A crowded battle list drops to compact rows without the deleted.
 - **The pace** (player sitting the war out, `tools/balance/network_size.cpp`, 20 seeds;

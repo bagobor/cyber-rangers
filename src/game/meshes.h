@@ -35,6 +35,17 @@ struct Meshes {
 	}
 	Shape pirate;
 	Shape swarm;
+	/// One shape a Purger strain (world.h's Strain order: Swarm, Leech, Husk, Lancer,
+	/// Hex, Brood), each drawn from how it fights; data/models/purger_<name>.glb, or
+	/// the plain swarm where a file is missing. A Brood's mites have their own.
+	static constexpr int kStrainShapes = 6;
+	Shape strains[kStrainShapes];
+	Shape mite;
+	const Shape& purgerShape(int strain, bool isMite) const
+	{
+		if (isMite) return mite.body ? mite : swarm;
+		return strain >= 0 && strain < kStrainShapes && strains[strain].body ? strains[strain] : swarm;
+	}
 	/// Rogue daemons in a Zero-Day Rift, about 0.12 across their middle
 	Shape riftDrone, riftTurret, riftSentinel, riftWarden;
 	Shape wardenPrime;	///< the Purger hive kernel (the rift Warden until its own model exists)

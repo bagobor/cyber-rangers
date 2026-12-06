@@ -46,7 +46,8 @@
   Battle parts (lancer range, hex strip, Brood mites in `compileMites()`) are in battle.cpp.
   After changing a strain, rerun `tools/balance/network_size.cpp` and the fights in
   docs/DESIGN.md (Purger strains). `spawn STRAIN N; battle` shows one headless. Strain
-  colours are `ui::strainColor()` in hud_style.h.
+  colours are `ui::strainColor()` in hud_style.h; strain models come from
+  `tools/models/purgers.py` (run inside Blender) and `Meshes::purgerShape()` picks them.
 - Tech tiers and hub development live in `src/sim/tech.cpp` (`tests/tech_test.cpp`): the
   tiers, the development tree (`projectSpec`), `detail::develop()` once a cycle after the
   economy, the builders' shares (player and AI Rangers) through `detail::noteSale()`,

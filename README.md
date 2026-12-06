@@ -347,9 +347,12 @@ script never touches your own:
   other models, with `fx_glow.png` packed in (re-export them after changing the ramp);
   change those scripts and rerun them rather than the files they write.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
-  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-one
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-seven
   shapes have one: `rig` (the Pathfinder, and the stand-in for any rig), the other chassis
   `rig_courier`, `rig_hauler`, `rig_bulwark`, `rig_wraith` and `rig_arbiter`, `pirate`, `swarm`,
+  the other Purger strains `purger_leech`, `purger_husk`, `purger_lancer`, `purger_hex`,
+  `purger_brood` and the Brood's `purger_mite` (built by `tools/models/purgers.py`, which runs
+  inside Blender),
   `platform`, `deep`, `hub`, `ranger_node`, `rnd`, `exchange`, `clinic`, `darknet`, the rift
   daemons `rift_drone`, `rift_turret`, `rift_sentinel`, `rift_warden`, and `warden_prime`, the
   Purger hive kernel. A shape without a file falls back to a stand-in built in
