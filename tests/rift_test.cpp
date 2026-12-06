@@ -553,6 +553,60 @@ TEST_CASE("the Carrier launches drones, then fires a ring, a shockwave and rocke
 	CHECK(rocketsTurn);
 }
 
+TEST_CASE("each broken shield layer raises the Carrier's fury: it hits back and attacks harder")
+{
+	World w = withCarrier(9, 2);
+	RiftRun r = carrierFight(w);
+	REQUIRE(carrierOf(r));
+	const int id = carrierOf(r)->id;
+	auto C = [&]() -> RiftEnemy& { return *std::find_if(r.enemies.begin(), r.enemies.end(), [&](const RiftEnemy& o) { return o.id == id; }); };
+	CHECK(C().fury == 0);
+	auto hostileShots = [&] {
+		return int(std::count_if(r.bullets.begin(), r.bullets.end(), [](const RiftBullet& b) { return b.hostile && !b.homing && b.life > 0.f; }));
+	};
+	auto breakLayer = [&](int layer) {
+		C().shield[size_t(layer)] = 1.f;
+		for (int l = 0; l < layer; ++l) C().shield[size_t(l)] = 0.f;
+		RiftBullet b;
+		b.damage = 5.f;
+		b.life = 1.f;
+		b.pos = C().pos;
+		r.bullets.push_back(b);
+		r.events.clear();
+		riftStep(r, RiftInput{});
+	};
+	// the first break: fury 1, a Fury event, and a ring of shots at once
+	const int before = hostileShots();
+	breakLayer(0);
+	CHECK(C().fury == 1);
+	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::Fury && ev.layer == 1; }));
+	riftStep(r, RiftInput{});
+	CHECK(hostileShots() >= before + 8 + r.grade + 2);
+	CHECK(C().cooldown <= 0.8f);
+	// every break counts, up to kCarrierFury; past it the Carrier holds its fire
+	breakLayer(1);
+	CHECK(C().fury == 2);
+	for (int k = 0; k < 4; ++k) breakLayer(0);
+	CHECK(C().fury == kCarrierFury);
+	CHECK(std::none_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::Fury; }));
+	CHECK_FALSE(C().lashOut);
+
+	// at full fury a shockwave comes in a pair, the second's gaps turned away from the first's
+	C().move = CarrierMove::Shockwave;
+	C().cooldown = 0.f;
+	C().charge = 0.f;
+	int shocks = 0;
+	float firstGap = 0.f, secondGap = 0.f;
+	for (int i = 0; i < 60 * 4 && shocks < 2; ++i) {
+		r.events.clear();
+		riftStep(r, RiftInput{});
+		for (const RiftEvent& ev : r.events)
+			if (ev.type == RiftEvent::Type::Shock) (shocks++ == 0 ? firstGap : secondGap) = r.shocks.back().gapAt;
+	}
+	CHECK(shocks == 2);
+	CHECK(std::abs(std::remainder(secondGap - firstGap, 6.2832f / float(kShockGaps))) > 0.1f);
+}
+
 TEST_CASE("a shockwave hits the rig once as it passes, and not beyond its reach; shots bring rockets down")
 {
 	World w = generate(4);

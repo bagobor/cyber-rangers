@@ -224,8 +224,12 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		}
 		glm::mat4 m = glm::translate(glm::mat4(1.f), at + glm::vec3(0.f, 0.05f * std::sin(m_time * 3.f + e.phase), 0.f));
 		m = glm::scale(glm::rotate(m, spin, glm::vec3(0, 1, 0)), glm::vec3(size));
-		const glm::vec4 trim = e.flash > 0.f ? glm::vec4(1.f) : col;
-		const float glow = e.flash > 0.f ? 4.f : e.kind == RiftFoe::Warden ? 1.2f + 0.6f * pulse : 2.f + pulse;
+		// a Carrier's fury runs hot: its trim reddens, glows harder and throbs faster
+		const float fury = float(e.fury) / float(kCarrierFury);
+		const float throb = e.fury > 0 ? 0.5f + 0.5f * std::sin(m_time * (4.f + 8.f * fury)) : 0.f;
+		const glm::vec4 hot = e.fury > 0 ? glm::mix(col, ui::bad, 0.6f * fury) : col;
+		const glm::vec4 trim = e.flash > 0.f ? glm::vec4(1.f) : hot;
+		const float glow = e.flash > 0.f ? 4.f : e.kind == RiftFoe::Warden ? 1.2f + 0.6f * pulse : 2.f + pulse + fury * (1.f + 1.5f * throb);
 		put(list, enemyId(e.id), *shape, m, trim, glow, e.flash > 0.f ? glm::vec4(2.f) : glm::vec4(1.f));
 		if (e.kind == RiftFoe::Warden || e.kind == RiftFoe::Sentinel)
 			circle(lines, glm::vec3(at.x, -0.05f, at.z), e.radius * kScale * 1.3f, col * glm::vec4(1, 1, 1, 0.4f), 32, -m_time, true);

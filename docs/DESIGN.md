@@ -1087,6 +1087,26 @@ The map labels it "carrier rift X" and the subnet panel says what it pays.
 
   Then it launches again. The autopilot slides round to the nearest gap and shoots rockets
   that come within 7 units first.
+- **Fury.** Each shield layer the rig breaks raises the Carrier's fury by one, up to 4
+  (`kCarrierFury`, `RiftEnemy::fury`). A rise hits back at once: a ring of 8 + grade +
+  2 x fury shots (6 damage), and the next attack comes within 0.8 s. A break past full
+  fury adds nothing. Each level then steps up the cycle:
+
+  | Fury | Gap between attacks | Radial | Rockets | Shockwave |
+  |---|---|---|---|---|
+  | 0 | 2.4 s | 1 ring of 14 + grade | 2 + grade/3 | 12 damage |
+  | 1 | 2.26 s | 15 + grade | +1 | 13.2 |
+  | 2 | 2.11 s | two rings of 16 + grade | +1 | 14.4 |
+  | 3 | 1.97 s | two of 17 + grade | +2 | 15.6, and a second one 0.9 s later |
+  | 4 | 1.82 s | two of 18 + grade | +2 | 16.8, paired |
+
+  Damage and gaps scale with the grade as before; below half hull the gaps shrink by a further
+  quarter and the rockets add one. The second shockwave of a pair opens its gaps half a gap
+  turned from the first's, so the rig has to move between them. Drones stay as they were:
+  doubling the launches with fury took grade D to 20 clears in 60.
+  On screen: a row of four fury pips under the Carrier's name, a banner for 1.8 s on each
+  rise ("CARRIER FURY 2: DOUBLE RINGS"), a blast at the Carrier that grows with the level,
+  and a trim that reddens, glows harder and throbs faster as the fury climbs.
 - **Waves.** Escorts first, then the Carrier with 1 + grade/3 turrets and, from grade 6, a
   sentinel. Two waves in all, three from grade B (`riftWaves()`). The clock runs 95 + 12 per
   grade seconds, 10 more with three waves.
@@ -1110,14 +1130,16 @@ same seeds beside them):
 
 | Grade | Carrier clears | Shards | Time | Launches | Layer breaks | Standard clears | Shards |
 |---|---|---|---|---|---|---|---|
-| F | 60 | 157 | 43 s | 3.8 | 8.0 | 60 | 328 |
-| E | 60 | 241 | 52 s | 4.9 | 9.7 | 60 | 489 |
-| D | 58 | 655 | 68 s | 6.7 | 11.6 | 51 | 1295 |
-| C | 36 | 816 | 93 s | 7.7 | 12.2 | 42 | 1620 |
-| B | 13 | 1048 | 124 s | 4.8 | 6.9 | 9 | 2118 |
-| A | 1 | 1268 | 162 s | 2.0 | 2.5 | 2 | 2599 |
+| F | 60 | 157 | 41 s | 4.3 | 7.6 | 60 | 328 |
+| E | 57 | 241 | 50 s | 5.4 | 8.9 | 60 | 489 |
+| D | 55 | 653 | 68 s | 7.7 | 11.8 | 51 | 1295 |
+| C | 16 | 818 | 100 s | 6.7 | 8.9 | 42 | 1620 |
+| B | 4 | 1055 | 119 s | 3.5 | 3.8 | 9 | 2118 |
+| A | 0 | | | 1.3 | 1.1 | 2 | 2599 |
 | S | 0 | | | | | 0 | |
 
+Before fury the Carrier clears ran 60, 60, 58, 36, 13, 1, 0: fury costs most at C and B,
+where the rig breaks the layers several times and meets the paired shockwaves.
 With the attack cycle the autopilot loses its runs to the radial rings and the drones; it
 dodges almost every shockwave and shoots down almost every rocket, which a person will not.
 A shockwave without gaps, escaped only by distance, took grade D from 58 clears to 9.

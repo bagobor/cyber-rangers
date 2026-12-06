@@ -62,6 +62,11 @@ constexpr int kShieldLayers = 2;
 /// Each layer: seconds it stays down once broken, the share it reboots with
 /// then, and how long the Carrier must go unhit before it regrows.
 constexpr float kShieldDown = 6.f, kShieldReboot = 0.4f, kShieldQuiet = 2.5f;
+/// Each shield layer the rig breaks raises the Carrier's fury by one, up to
+/// kCarrierFury. Every level hits back at once with a ring of shots and steps up
+/// the attack cycle: a shorter gap between attacks, denser rings, more rockets
+/// and drones, harder shockwaves, and from level 3 a second shockwave after each.
+constexpr int kCarrierFury = 4;
 /// The Carrier's attack cycle, in order; it starts with a launch.
 enum class CarrierMove : uint8_t { Launch, Radial, Shockwave, Rockets };
 constexpr int kCarrierMoves = 4;
@@ -149,6 +154,10 @@ struct RiftEnemy {
 	CarrierMove move = CarrierMove::Launch;	///< the next attack, when `cooldown` runs out
 	float charge = 0.f;		///< seconds left of a shockwave's warning
 	float gapAt = 0.f;		///< the charging shockwave's gaps (RiftShock::gapAt)
+	int fury = 0;			///< 0..kCarrierFury: one level for each shield layer broken
+	float furyAt = -10.f;	///< RiftRun::time the fury last rose, for the banner
+	bool lashOut = false;	///< a layer just broke: fire the retaliation ring this step
+	bool echo = false;		///< the charging shockwave is the second of a pair
 	bool active() const { return alive && spawnIn <= 0.f; }
 	bool shielded() const { return maxShield[0] > 0.f; }
 	/// The layer a hit lands on: the outermost one up, or -1 with the hull open.
@@ -199,7 +208,8 @@ struct RiftShard {
 /// Things that happened in the last step, for the screen's effects.
 struct RiftEvent {
 	enum class Type : uint8_t {
-		Hit, Kill, PlayerHit, Shard, Wave, ExitOpen, Bomb, ShieldHit, ShieldBreak, Launch, Radial, ShockCharge, Shock, Rockets, RocketDown
+		Hit, Kill, PlayerHit, Shard, Wave, ExitOpen, Bomb, ShieldHit, ShieldBreak, Launch, Radial, ShockCharge, Shock, Rockets, RocketDown,
+		Fury	///< a broken layer raised the Carrier's fury: `layer` holds the new level
 	} type = Type::Hit;
 	glm::vec2 pos{ 0.f };
 	RiftFoe foe = RiftFoe::Drone;

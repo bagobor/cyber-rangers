@@ -244,6 +244,14 @@ void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true, float 
 			e.shieldDown[size_t(layer)] = kShieldDown;
 			ev.type = RiftEvent::Type::ShieldBreak;
 			r.events.push_back(ev);
+			// the Carrier's fury rises; it hits back on its own turn (a shot from
+			// here could land in r.bullets while the caller walks it)
+			if (e.fury < kCarrierFury) {
+				++e.fury;
+				e.furyAt = r.time;
+				e.lashOut = true;
+				r.events.push_back({ RiftEvent::Type::Fury, e.pos, e.kind, e.pos, e.fury });
+			}
 		}
 		return;
 	}
@@ -420,15 +428,33 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 			}
 			if (down <= 0.f && e.sinceHit > kShieldQuiet) sh = std::min(top, sh + 0.15f * top * dt);
 		}
-		// a charged shockwave goes off
+		const int fury = e.fury;
+		// a layer just broke: a ring of shots at once, and the next attack comes sooner
+		if (e.lashOut) {
+			e.lashOut = false;
+			const int n = 8 + r.grade + 2 * fury;
+			for (int k = 0; k < n; ++k) {
+				const float a = e.phase + 1.3f + 6.2832f * float(k) / float(n);
+				fireHostile(r, e.pos, { std::cos(a), std::sin(a) }, 8.f, 6.f);
+			}
+			r.events.push_back({ RiftEvent::Type::Radial, e.pos, e.kind });
+			e.cooldown = std::min(e.cooldown, 0.8f);
+		}
+		// a charged shockwave goes off; from fury 3 a second one follows, its gaps elsewhere
 		if (e.charge > 0.f && (e.charge -= dt) <= 0.f) {
 			e.charge = 0.f;
-			r.shocks.push_back({ e.pos, e.radius, 12.f * hitScale(r.grade), e.gapAt });
+			r.shocks.push_back({ e.pos, e.radius, 12.f * hitScale(r.grade) * (1.f + 0.1f * float(fury)), e.gapAt });
 			r.events.push_back({ RiftEvent::Type::Shock, e.pos, e.kind });
+			if (fury >= 3 && !e.echo) {
+				e.echo = true;
+				e.charge = 0.9f;
+				e.gapAt += 3.1416f / float(kShockGaps) + r.rng.range(-0.4f, 0.4f);
+				r.events.push_back({ RiftEvent::Type::ShockCharge, e.pos, e.kind });
+			} else e.echo = false;
 		}
 		// the attack cycle: launch drones, a ring of shots, a shockwave, homing rockets
 		if (e.cooldown > 0.f || e.charge > 0.f) break;
-		const float gap = angry ? 1.8f : 2.4f;
+		const float gap = (angry ? 1.8f : 2.4f) * (1.f - 0.06f * float(fury));
 		switch (e.move) {
 		case CarrierMove::Launch: {
 			const int flying = int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.summoned; }));
@@ -437,8 +463,9 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 		}
 		case CarrierMove::Radial: {
 			// a ring of slow shots, and a second, slower one between them once it is hurt
-			const int n = 14 + r.grade;
-			for (int ring = 0; ring < (angry ? 2 : 1); ++ring)
+			// or at fury 2; fury packs the rings tighter
+			const int n = 14 + r.grade + fury;
+			for (int ring = 0; ring < (angry || fury >= 2 ? 2 : 1); ++ring)
 				for (int k = 0; k < n; ++k) {
 					const float a = e.phase + 6.2832f * (float(k) + 0.5f * float(ring)) / float(n);
 					fireHostile(r, e.pos, { std::cos(a), std::sin(a) }, ring ? 6.5f : 9.f, 6.f);
@@ -452,7 +479,7 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 			r.events.push_back({ RiftEvent::Type::ShockCharge, e.pos, e.kind });
 			break;
 		case CarrierMove::Rockets: {
-			const int n = 2 + r.grade / 3 + (angry ? 1 : 0);
+			const int n = 2 + r.grade / 3 + (angry ? 1 : 0) + (fury + 1) / 2;
 			for (int k = 0; k < n; ++k) {
 				RiftBullet b;
 				const glm::vec2 out = rotate(-dir, (float(k) - 0.5f * float(n - 1)) * 0.6f);	// out of the stern, curling round

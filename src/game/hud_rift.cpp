@@ -193,7 +193,9 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 	}
 
 	// banners
-	const fx::Box mid{ area.x0, area.y0 + 96.f, area.x1, area.y0 + 132.f };
+	// below the boss bars; a Carrier's stack (two shields, hull, fury) runs deeper
+	const float midY = area.y0 + (r.kind == RiftKind::Carrier && r.wave >= r.waves ? 112.f : 96.f);
+	const fx::Box mid{ area.x0, midY, area.x1, midY + 36.f };
 	if (!r.over()) {
 		if (r.won && !r.shards.empty())
 			p.text(mid, "RIFT WON: PULLING IN THE HOARD", ui::withAlpha(ui::warn, 0.7f + 0.3f * std::sin(r.time * 6.f)), fx::Align::Center);
@@ -206,7 +208,15 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 			p.text(mid, "WAVE " + std::to_string(r.wave) + what, ui::withAlpha(kViolet, 1.f - (r.time - r.waveAt) / 1.6f), fx::Align::Center);
 		} else if (!r.shocks.empty() || std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active() && e.charge > 0.f; }))
 			p.text(mid, "SHOCKWAVE: FLY INTO A GAP", ui::withAlpha(ui::shock, 0.85f + 0.15f * std::sin(r.time * 14.f)), fx::Align::Center);
-		else if (std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active() && e.shielded() && e.shieldLayer() < 0; }))
+		else if (const auto fury = std::find_if(r.enemies.begin(), r.enemies.end(),
+					 [&](const RiftEnemy& e) { return e.active() && e.fury > 0 && r.time - e.furyAt < 1.8f; });
+				 fury != r.enemies.end()) {
+			static const char* const what[kCarrierFury + 1] = { "", "ITS ATTACKS QUICKEN", "DOUBLE RINGS", "TWIN SHOCKWAVES", "FULL FURY" };
+			const float t = (r.time - fury->furyAt) / 1.8f;
+			p.text(mid, "CARRIER FURY " + std::to_string(fury->fury) + ": " + what[fury->fury],
+				ui::withAlpha(glm::mix(ui::shock, ui::bad, float(fury->fury) / float(kCarrierFury)), (1.f - t) * (0.75f + 0.25f * std::sin(r.time * 20.f))),
+				fx::Align::Center);
+		} else if (std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active() && e.shielded() && e.shieldLayer() < 0; }))
 			p.text(mid, "SHIELDS DOWN: HIT THE HULL", ui::withAlpha(ui::cyan, 0.65f + 0.35f * std::sin(r.time * 10.f)), fx::Align::Center);
 		else if (r.timeLeft() < 15.f)
 			p.text(mid, "THE RIFT IS COLLAPSING", ui::withAlpha(ui::bad, 0.6f + 0.4f * std::sin(r.time * 8.f)), fx::Align::Center);
@@ -244,12 +254,33 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		const std::string name = carrier ? "CARRIER DAEMON" : e.kind == RiftFoe::Warden ? "WARDEN DAEMON" : "SENTINEL DAEMON";
 		const std::string holds = carrier ? ": HOLDS THE HOARD AND THE CORES" : ": HOLDS THE HOARD AND THE CACHE";
 		p.text({ wb.x0, wb.y1 + 2.f, wb.x1, wb.y1 + 16.f }, e.boss ? name + holds : name, e.boss ? ui::warn : foeColor(e.kind), fx::Align::Center, true);
+		if (carrier) {
+			// fury: a pip for each level, lit as broken layers raise it
+			const float pw = 26.f, gapW = 5.f, py = wb.y1 + 20.f;
+			const float total = float(kCarrierFury) * pw + float(kCarrierFury - 1) * gapW;
+			const float px = centre(area).x - total * 0.5f;
+			const glm::vec4 hot = glm::mix(ui::shock, ui::bad, float(e.fury) / float(kCarrierFury));
+			const float flare = std::max(0.f, 1.f - (r.time - e.furyAt) / 0.6f);
+			p.text({ px - 120.f, py - 5.f, px - 8.f, py + 11.f }, "Fury", e.fury > 0 ? hot : ui::dim, fx::Align::Right, true);
+			for (int k = 0; k < kCarrierFury; ++k) {
+				const fx::Box pb{ px + float(k) * (pw + gapW), py, px + float(k) * (pw + gapW) + pw, py + 5.f };
+				const bool lit = k < e.fury;
+				p.rect(pb, lit ? ui::withAlpha(hot, 0.85f + 0.15f * (k == e.fury - 1 ? flare : 0.f)) : glm::vec4(0.08f, 0.1f, 0.13f, 0.9f));
+				if (lit && k == e.fury - 1 && flare > 0.f)
+					p.rect({ pb.x0 - 3.f * flare, pb.y0 - 3.f * flare, pb.x1 + 3.f * flare, pb.y1 + 3.f * flare }, ui::withAlpha(glm::vec4(1.f), 0.5f * flare));
+			}
+			std::snprintf(buf, sizeof buf, "%d / %d", e.fury, kCarrierFury);
+			p.text({ px + total + 8.f, py - 5.f, px + total + 120.f, py + 11.f }, buf, e.fury > 0 ? hot : ui::dim, fx::Align::Left, true);
+			by += 16.f;
+		}
 		if (carrier)
-			tip({ wb.x0 - 120.f, area.y0 + 38.f, wb.x1 + 120.f, wb.y1 + 16.f },
+			tip({ wb.x0 - 120.f, area.y0 + 38.f, wb.x1 + 120.f, wb.y1 + 30.f },
 				"Two shield layers guard the Carrier: shots land on the outer one first, then the inner one, then the hull. A broken "
 				"layer stays down " + std::to_string(int(kShieldDown)) + " seconds, and both regrow when you stop hitting it; "
 				"logic-bombs hit shields twice as hard. It launches drones, fires a ring of shots, sends out a shockwave (fly into a "
-				"gap) and looses rockets you can shoot down. It carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
+				"gap) and looses rockets you can shoot down. Each layer you break raises its fury, up to " + std::to_string(kCarrierFury) +
+				": it hits back with a ring of shots at once, attacks sooner, fires denser rings and more rockets, and from fury 3 "
+				"sends its shockwaves in pairs. It carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
 					"% of this rift's shards and its carrier cores.");
 		else if (e.boss)
 			tip({ wb.x0, wb.y0 - 4.f, wb.x1, wb.y1 + 16.f }, "The boss carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
