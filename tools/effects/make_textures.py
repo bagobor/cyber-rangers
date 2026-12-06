@@ -3,14 +3,20 @@
 #   fx_bits.png  2x2 atlas: a pixel, a hollow pixel, a 0 and a 1
 #   fx_scan.png  2x2 atlas: broken scanline dashes, for glitch lines
 #   fx_hex.png   one hexagon cell, for the firewall's honeycomb
+#   fx_glow.png  a ramp from a cell's centre (both ends) to its edge (the middle): a soft
+#                glow that ends in a bright line, for the honeycomb rings' models; mirrored
+#                so a renderer that wraps the texture never blends the edge with a centre
 # Usage: python3 tools/effects/make_textures.py data/effects/textures
 import math, os, struct, sys, zlib
 
 OUT = sys.argv[1]
 T = 32  # tile size in pixels
 
-def png(path, w, h, alpha):
-    raw = b''.join(b'\x00' + b''.join(bytes((255, 255, 255, max(0, min(255, int(alpha[y][x] * 255 + 0.5)))))
+def png(path, w, h, alpha, grey=False):
+    # grey: the value goes in the colour on an opaque texel, for additive and screen
+    # blends, which would square it if it were in the alpha as well
+    q = lambda a: max(0, min(255, int(a * 255 + 0.5)))
+    raw = b''.join(b'\x00' + b''.join(bytes((q(alpha[y][x]),) * 3 + (255,) if grey else (255, 255, 255, q(alpha[y][x])))
                                       for x in range(w)) for y in range(h))
     def chunk(tag, data):
         return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
@@ -77,3 +83,13 @@ for y in range(H):
         fill = 0.18 if d < 1 else 0.0
         hexa[y][x] = max(min(1.0, edge * 1.2), fill)
 png(os.path.join(OUT, 'fx_hex.png'), H, H, hexa)
+
+# the honeycomb's glow: the models map a cell's centre to u = 0 and its edge to u = 0.5
+G = 128
+def glow(u):
+    d = 1.0 - u	# 0 on the edge
+    lin = min(1.0, math.exp(-(d / 0.07) ** 2) + 0.55 * math.exp(-d / 0.3) + 0.04)
+    return lin ** (1 / 2.2)	# a model's base colour is sRGB: the renderer decodes it back to lin
+ramp = [[glow(1 - abs(2 * (x + 0.5) / G - 1)) for x in range(G)] for _ in range(4)]
+png(os.path.join(OUT, 'fx_glow.png'), G, 4, ramp, grey=True)
+

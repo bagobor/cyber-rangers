@@ -190,8 +190,10 @@ effect('hex_hit', 'Hex hit', 0.6, [blink(GREEN), bits(GREEN, 5),
 RINGS = 5
 HIT = [0.421, 0.354, 0.0]	# where the shot meets the shell, in the effect's frame
 
-def ripple(rgb, peak=0.75, step=0.045, hold=0.09, bulge=1.07, decay=0.55):
-    r, g, b = rgb
+def ripple(rgb, peak=1.0, step=0.045, hold=0.09, bulge=1.07, decay=0.55, gain=1.8):
+    # gain over 1 drives the cell edges past white to a hot core, while the soft ramp
+    # inside each cell (fx_glow.png) stays tinted: the honeycomb glows
+    r, g, b = (c * gain for c in rgb)
     tracks = []
     for k in range(RINGS):
         t = 0.02 + step * k

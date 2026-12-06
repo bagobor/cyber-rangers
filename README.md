@@ -341,9 +341,10 @@ script never touches your own:
   or with `fxtool set`. `tools/effects/battle_effects.py` builds the fourteen battle effects
   (muzzle flash, frag and logic blasts, snapback, a hull hit for each weapon, the firewall's
   ripple, break and strip, and the short of a worn system) with fxtool, and
-  `tools/effects/make_textures.py` the pixel, scanline and hex-cell textures the hits use;
-  the firewall's honeycomb rings `data/effects/shield_ripple_0.glb` to `_4.glb` come from
-  `assets/models.blend` like the other models;
+  `tools/effects/make_textures.py` the pixel, scanline and hex-cell textures the hits use and
+  the glow ramp of the firewall's honeycomb; the honeycomb rings
+  `data/effects/shield_ripple_0.glb` to `_4.glb` come from `assets/models.blend` like the
+  other models, with `fx_glow.png` packed in (re-export them after changing the ramp);
   change those scripts and rerun them rather than the files they write.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
   body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-one

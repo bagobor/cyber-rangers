@@ -837,8 +837,13 @@ own terms, and stay quiet enough that a full round still reads.
 - The firewall is a honeycomb energy shield that shows only where a shot meets it. The
   honeycomb is five rings of hex cells (`data/effects/shield_ripple_0.glb` to `_4.glb`,
   source collection `shield_ripple` in `assets/models.blend`): one cell at the point of
-  impact, then bands of 6, 11, 16 and 16 cells out to 68° across the shell, bright edges and
-  a dim fill, drawn additive and unlit. The point of impact sits on the effect's +X side, 40°
+  impact, then bands of 6, 11, 16 and 16 cells out to 68° across the shell, drawn additive
+  and unlit so they glow. Each cell is a fan round its centre that maps the centre to u = 0
+  and the edge to u = 0.5 of `fx_glow.png`, a ramp that rises from a faint fill through a
+  soft halo to a bright line on the edge; the ramp is stored sRGB, as glTF base colours are.
+  The effect tints the rings 1.8 times over the shield colour, so the edges burn near white
+  while the halo keeps the colour. Screen blending looked the same on the dark arena and
+  clips less over a bright rig, but glows less, so the rings stay additive. The point of impact sits on the effect's +X side, 40°
   up the shell so the overhead camera looks into it, and `Effects::spawn()` turns the effect
   (its `yaw`) so +X faces the shooter. The rings light one after another, 45 ms apart, each
   swelling and settling back as it passes and each fainter than the last, so a ripple runs
@@ -848,7 +853,8 @@ own terms, and stay quiet enough that a full round still reads.
   inward (`firewall_strip`). The shield keeps the unit's size on splash hits. A worn weapon
   or module flickers white for a moment (`system_short`). Splash hull hits play at three
   quarters size.
-- The textures (`data/effects/textures/fx_bits.png`, `fx_scan.png`, `fx_hex.png`) come from
+- The textures (`data/effects/textures/fx_bits.png`, `fx_scan.png`, `fx_hex.png`,
+  `fx_glow.png`) come from
   `tools/effects/make_textures.py`; the effects from `tools/effects/battle_effects.py`.
   `hit NAME X Y [DEG]` (debug) plays one in the arena, turned DEG; run with `--frames N` so waits count fixed
   60 Hz frames.
