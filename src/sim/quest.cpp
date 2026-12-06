@@ -464,30 +464,60 @@ void jackOut(QuestRun& r)
 	if (!r.over()) r.outcome = -1;
 }
 
+namespace {
+
+int questIssuer(const World& w, const QuestRun& r)
+{
+	const int index = findContract(w, r.contract);
+	return index >= 0 ? w.contracts[size_t(index)].issuer : -1;
+}
+
+int questVar(const QuestRun& r, const char* name)
+{
+	const auto it = r.vars.find(name);
+	return it == r.vars.end() ? 0 : it->second;
+}
+
+} // namespace
+
+int questCredits(const World& w, const QuestRun& r)
+{
+	const Agent& me = w.me();
+	if (r.outcome <= 0) return -std::min(me.credits, r.def->penalty);
+	const int issuer = questIssuer(w, r);
+	const int base = std::max(0, r.def->reward + questVar(r, "pay"));
+	return int(std::lround(float(base) * rewardFactor(me) * (issuer >= 0 ? jobPayFactor(w, issuer) : 1.f)));
+}
+
+QuestStanding questStanding(const World& w, const QuestRun& r)
+{
+	const int issuer = questIssuer(w, r);
+	if (issuer < 0 || issuer >= int(w.servers.size())) return {};
+	const Server& s = w.servers[size_t(issuer)];
+	const int extra = questVar(r, "standing");
+	if (s.kind == ServerKind::Hub) return { serverFaction(w, issuer), (r.outcome > 0 ? kStandQuestWon : kStandQuestLost) + extra };
+	// a relay answers to nobody, but the subnet's owner hears what you did there
+	return { s.subnet >= 0 ? w.subnets[size_t(s.subnet)].owner : Faction::None, extra };
+}
+
 void finishQuest(World& w, QuestRun& r)
 {
 	jackOut(r);
+	const int credits = questCredits(w, r);
+	const QuestStanding standing = questStanding(w, r);
 	const int index = findContract(w, r.contract);
-	const int issuer = index >= 0 ? w.contracts[size_t(index)].issuer : -1;
 	if (index >= 0) w.contracts.erase(w.contracts.begin() + index);
 	if (std::find(w.questsDone.begin(), w.questsDone.end(), r.def->id) == w.questsDone.end()) w.questsDone.push_back(r.def->id);
 	Agent& me = w.me();
+	me.credits += credits;
 	if (r.outcome > 0) {
-		const auto pay = r.vars.find("pay");
-		const int base = std::max(0, r.def->reward + (pay == r.vars.end() ? 0 : pay->second));
-		const int credits = int(std::lround(float(base) * rewardFactor(me) * (issuer >= 0 ? jobPayFactor(w, issuer) : 1.f)));
-		me.credits += credits;
 		++me.questsWon;
 		detail::gainXp(w, me, r.def->where == ServerKind::Darknet ? XpSource::Darknet : XpSource::Contracts, 120);
 		w.say(NewsKind::Player, "Console job done: " + r.def->title + ". " + std::to_string(credits) + " credits paid.");
-		const auto standing = r.vars.find("standing");
-		detail::shiftStandingAt(w, issuer, kStandQuestWon + (standing == r.vars.end() ? 0 : standing->second));
 	} else {
-		const int fine = std::min(me.credits, r.def->penalty);
-		me.credits -= fine;
-		w.say(NewsKind::Player, "Console job failed: " + r.def->title + "." + (fine > 0 ? " It costs you " + std::to_string(fine) + " credits." : ""));
-		detail::shiftStandingAt(w, issuer, kStandQuestLost);
+		w.say(NewsKind::Player, "Console job failed: " + r.def->title + "." + (credits < 0 ? " It costs you " + std::to_string(-credits) + " credits." : ""));
 	}
+	detail::shiftStanding(w, standing.faction, standing.delta);
 	r.contract = -1;
 }
 

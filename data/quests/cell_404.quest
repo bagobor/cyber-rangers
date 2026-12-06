@@ -46,7 +46,7 @@ node yard
 The exercise yard. Inmate processes do push-ups to keep their memory allocation. Above them a guard tower sweeps a searchlight across the yard, and the searchlight is a regular expression.
 * Wait until it is busy matching something else | time-1 -> cellblock
 * [noise <= 1] Walk straight through it: it can't match what it doesn't expect -> cellblock
-* Pay an inmate to start a riot as cover | noise+2 pay-300 -> cellblock
+* Pay an inmate to start a riot as cover | noise+2 pay-300 standing-2 -> cellblock
 
 node cellblock
 Cell 404. Mothwick looks up from a bunk drawn in sixteen colours. "Oh good. A person."
@@ -72,11 +72,11 @@ Under the mat is a note in the vendor's handwriting: NICE TRY.
 node cell_open
 The door swings open. Mothwick steps out and stretches, which inside a sandbox is mostly a formality. "Now, how do we leave?"
 * Back out through the printer driver | time-1 -> exit_printer
-* Out through the release notes: nobody reads them | time-1 -> exit_notes
-* [noise >= 2] Out the front gate, since everyone knows you're here anyway -> exit_gate 50% caught
+* Out through the release notes: nobody reads them | time-1 standing+1 -> exit_notes
+* [noise >= 2] Out the front gate, since everyone knows you're here anyway | standing-3 -> exit_gate 50% caught
 
 node exit_printer
-do noise+2
+do noise+2 standing-1
 The printer driver takes you both, and prints your escape route on four hundred pages in a corporate office. Someone will notice that.
 * Keep going -> freedom
 

@@ -69,7 +69,7 @@ HELPDESK-7 pauses for three hundred milliseconds, which for it is a long weekend
 "Nobody has asked me that. I answer eleven thousand tickets a cycle. Every one ends with please rate your experience."
 
 It sends you a five-star rating, unprompted.
-* Rate it five stars back | trust+1 -> rapport
+* Rate it five stars back | trust+1 standing+1 -> rapport
 * Tell it you know the feeling -> rapport
 
 node migration
@@ -82,7 +82,7 @@ node approval
 
 The manager of record is a mailbox the hub forgot to delete when its owner left three years ago. It approves everything, instantly, forever.
 * Wait for the approval | minutes-2 -> token
-* Spoof the empty mailbox and approve it yourself | suspicion+1 minutes-1 -> token
+* Spoof the empty mailbox and approve it yourself | suspicion+1 minutes-1 standing-2 -> token
 
 node token
 The root token scrolls onto your console: forty characters that open every door at {server}.

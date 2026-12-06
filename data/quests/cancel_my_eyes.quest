@@ -34,7 +34,7 @@ node human
 node form
 The cancellation form needs Juno's original retina, scanned and signed in triplicate, posted to an address that turns out to be a car park.
 * Fill it in with her current retina | patience-1 -> form_reject
-* Put forty thousand characters in the "reason for leaving" box | patience-1 -> form_crash 50% form_reject
+* Put forty thousand characters in the "reason for leaving" box | patience-1 standing-1 -> form_crash 50% form_reject
 
 node form_reject
 "Error: retina not recognised. Have you tried upgrading?"
@@ -63,7 +63,7 @@ Juno, on the other line, makes a small sound.
 node retention_three
 "Final offer: we pay you to stay! In VisionPlus loyalty points, redeemable for VisionPlus."
 * Decline | patience-1 -> confirmed_later
-* [offers >= 2] Read it the Federated Mesh consumer code, section 404: three refused offers end any contract -> cancelled
+* [offers >= 2] Read it the Federated Mesh consumer code, section 404: three refused offers end any contract | standing+3 -> cancelled
 
 node confirmed_later
 "Cancellation confirmed! It takes effect in thirty-six billing cycles. Until then, enjoy your adverts."

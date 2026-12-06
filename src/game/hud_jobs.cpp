@@ -7,6 +7,7 @@
 #include "sim/contracts.h"
 #include "sim/standing.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace cr {
@@ -217,10 +218,18 @@ void Hud::consolePanel(fx::Painter& p, const fx::Box& area)
 
 	if (r.over()) {
 		const bool won = r.outcome > 0;
-		const auto pay = r.vars.find("pay");
-		const int credits = won ? std::max(0, r.def->reward + (pay == r.vars.end() ? 0 : pay->second)) : std::min(m_w.me().credits, r.def->penalty);
-		std::string result = won ? "JOB DONE.  +" + thousands(credits) + " credits" : "JOB FAILED." + (credits > 0 ? "  -" + thousands(credits) + " credits" : std::string());
+		const int credits = questCredits(m_w, r);
+		std::string result = won ? "JOB DONE.  +" + thousands(credits) + " credits" : "JOB FAILED." + (credits < 0 ? "  -" + thousands(-credits) + " credits" : std::string());
 		p.text(row(in, y, 20.f), result, won ? ui::good : ui::bad, fx::Align::Left, false);
+		// what the faction makes of it, the same numbers finishQuest() applies
+		if (const QuestStanding st = questStanding(m_w, r); st.faction != Faction::None && st.delta != 0) {
+			const int after = std::clamp(standingValue(m_w, st.faction) + st.delta, kStandingMin, kStandingMax);
+			const fx::Box sb{ in.x0, y + 26.f, in.x1, y + 44.f };
+			p.text(sb, std::string(factionName(st.faction)) + (st.delta > 0 ? " +" : " ") + std::to_string(st.delta) + " standing, now " +
+				standingName(standingTier(after)), st.delta > 0 ? ui::good : ui::bad, fx::Align::Left, true);
+			tip(sb, r.def->where == ServerKind::Darknet ? std::string("The relay answers to nobody, but ") + factionName(st.faction) +
+				" own this subnet and hear what you did here." : std::string("The hub's faction remembers how the job went and what you chose on the way."));
+		}
 		if (button(p, { in.x1 - 230.f, in.y1 - 30.f, in.x1, in.y1 }, "CLOSE CONSOLE  [Enter]", true, true) && onCloseQuest) onCloseQuest();
 		return;
 	}

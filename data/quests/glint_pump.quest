@@ -12,6 +12,7 @@ var lots 0 Lots
 var hype 0 Hype
 var day 1 Cycle
 hidden pay 0
+hidden warned 0
 rule day >= 6 & cash > 1000 -> closing_up
 rule day >= 6 -> closing_down
 
@@ -27,7 +28,7 @@ Cycle {day} of 5. $GLINT trades at 200 a lot. The chart is flat. The ferret look
 * [lots > 0] Sell a lot for 200 | cash+200 pay+200 lots-1 -> low
 * [hype < 2] Wait a cycle | day+1 -> mid 40% low
 * [hype >= 2] Wait a cycle | day+1 -> mid 70% low
-* Shill it on the NetFeed | hype+1 day+1 -> low
+* Shill it on the NetFeed | hype+1 day+1 standing-1 -> low
 * [cash > 1000] Close your books early -> closing_up
 
 node mid
@@ -36,7 +37,7 @@ Cycle {day} of 5. $GLINT trades at 400 a lot. Somebody has made a video about it
 * [lots > 0] Sell a lot for 400 | cash+400 pay+400 lots-1 -> mid
 * [hype < 2] Wait a cycle | day+1 -> high 35% low
 * [hype >= 2] Wait a cycle | day+1 -> high 60% mid
-* Shill it on the NetFeed | hype+1 day+1 -> mid
+* Shill it on the NetFeed | hype+1 day+1 standing-1 -> mid
 * [cash > 1000] Close your books early -> closing_up
 
 node high
@@ -45,7 +46,8 @@ Cycle {day} of 5. $GLINT trades at 700 a lot. Your hub's cleaning bot has asked 
 * [lots > 0] Sell a lot for 700 | cash+700 pay+700 lots-1 -> high
 * [hype < 3] Wait a cycle | day+1 -> moon 25% crash
 * [hype >= 3] Wait a cycle | day+1 -> moon 50% crash
-* Shill it on the NetFeed | hype+1 day+1 -> high 70% crash
+* Shill it on the NetFeed | hype+1 day+1 standing-1 -> high 70% crash
+* [warned == 0] Tell the cleaning bot to keep its savings in something with a floor | warned+1 standing+2 -> high
 * [cash > 1000] Close your books early -> closing_up
 
 node moon
@@ -53,7 +55,7 @@ Cycle {day} of 5. $GLINT trades at 1200 a lot. The ferret has its own NetFeed sh
 * [cash >= 1200 & lots < 3] Buy a lot for 1200 | cash-1200 pay-1200 lots+1 -> moon
 * [lots > 0] Sell a lot for 1200 | cash+1200 pay+1200 lots-1 -> moon
 * Wait a cycle | day+1 -> crash
-* Shill it on the NetFeed | hype+1 day+1 -> crash
+* Shill it on the NetFeed | hype+1 day+1 standing-1 -> crash
 * [cash > 1000] Close your books early -> closing_up
 
 node crash

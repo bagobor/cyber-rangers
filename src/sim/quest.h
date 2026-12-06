@@ -8,7 +8,8 @@
 //   where hub                        hub or darknet: which boards post it
 //   reward 1500                      credits for a win (plus the var `pay`, if any)
 //                                    the var `standing` adds to the faction standing
-//                                    a win earns at a hub (standing.h)
+//                                    the outcome moves, won or lost; at a darknet
+//                                    relay it goes to the subnet's owner (standing.h)
 //   penalty 200                      credits lost on a loss (optional)
 //   blurb One line for the job board.
 //   var trust 0 Trust                a counter shown on the console
@@ -132,7 +133,19 @@ std::string questStatus(const QuestRun& r);
 bool chooseQuest(QuestRun& r, int choice);
 /// Gives up: the quest is lost.
 void jackOut(QuestRun& r);
-/// Pays or charges the outcome, records the quest as done and closes the contract.
+/// What the run's outcome pays the player in credits, or costs as a negative
+/// number (a run not yet over counts as lost).
+int questCredits(const World& w, const QuestRun& r);
+struct QuestStanding {
+	Faction faction = Faction::None;
+	int delta = 0;
+};
+/// How the run's outcome moves the player's standing. At a hub the hub's
+/// faction gives kStandQuestWon or kStandQuestLost plus the var `standing`;
+/// at a darknet relay the owner of its subnet hears only of the var.
+QuestStanding questStanding(const World& w, const QuestRun& r);
+/// Pays or charges the outcome, moves standing, records the quest as done and
+/// closes the contract.
 void finishQuest(World& w, QuestRun& r);
 
 } // namespace cr

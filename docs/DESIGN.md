@@ -995,8 +995,14 @@ five tiers. The faction that owns a hub's subnet applies its tier at that hub:
   buy (`goodTech()`). The cap is the lower of the hub's tier and the tier's perk
   (`gearCap()`, `goodsCap()`), so no standing sells above the hub. Selling stays open.
   Darknet relays and unowned subnets answer to no faction.
-- **What moves it.** A console quest won +10, plus the quest's own `standing` counter
-  (`helpdesk_con` uses it: a threat costs 3, the truth earns 5); a quest lost -4. A delivery
+- **What moves it.** A console quest won +10, lost -4, plus the quest's own `standing`
+  counter either way (`questStanding()`). Every quest file sets it from its choices:
+  `helpdesk_con` (a threat -3, a forged approval -2, five stars +1, the truth +5),
+  `glint_pump` (each NetFeed shill -1, warning the cleaning bot +2), `cell_404` (a riot -2,
+  printing the escape route in an office -1, the front gate -3, the release notes +1),
+  `cancel_my_eyes` (crashing the form -1, citing the Mesh consumer code +3). A darknet relay
+  answers to no faction, so its quests give no +10 or -4, but the owner of the relay's subnet
+  hears of the counter. The console's closing screen shows the change. A delivery
   +3, a bounty +4, a contract failed or dropped -3. Smuggling costs 3 with the faction whose hub
   took the contraband, getting caught 6 with the faction whose security scanned it.
   Liberating a subnet +8 with its new owner, a builder's share of a hub project +5, a swarm or

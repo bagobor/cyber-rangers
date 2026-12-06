@@ -97,7 +97,8 @@
 - Faction standing lives in `src/sim/standing.cpp` (`tests/standing_test.cpp`). Move it only
   through `detail::shiftStanding()` or `shiftStandingAt()`, and read its effects through
   `gearCap()`, `goodsCap()`, `unlockNeed()`, `jobPay()` and `patchDiscount()`. It is the
-  player's alone; AI Rangers keep none. A quest raises or lowers it with its `standing` var.
+  player's alone; AI Rangers keep none. A quest raises or lowers it with its `standing` var, won or lost (at a relay, with the
+  subnet's owner); give new quests a choice or two that moves it.
   The HUD parts are in `src/game/hud_standing.cpp`; `dock 4; tab shop` on the default seed
   shows locked Mk III gear.
 - Wingmen live in `src/sim/wing.cpp` (`tests/wing_test.cpp`), the Wing tab in

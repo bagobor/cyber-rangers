@@ -1,5 +1,6 @@
 #include "sim/contracts.h"
 #include "sim/quest.h"
+#include "sim/standing.h"
 
 #include <doctest/doctest.h>
 
@@ -201,4 +202,62 @@ TEST_CASE("the pump: profit is added to the fee")
 		}
 	}
 	CHECK(won);
+}
+
+TEST_CASE("a quest's choices move standing, won or lost, and a relay reports to the subnet's owner")
+{
+	World w = generate(1);
+	w.standing.fill(0);
+	{	// a hub quest lost after a threat: the loss and the threat both count
+		QuestRun r = begin(w, quest("helpdesk_con"));
+		const Faction home = serverFaction(w, w.me().docked);
+		REQUIRE(home != Faction::None);
+		pick(r, "Pose as an auditor");
+		pick(r, "Threaten it");
+		pick(r, "Ask for the token");
+		REQUIRE(r.outcome == -1);
+		const QuestStanding st = questStanding(w, r);
+		CHECK(st.faction == home);
+		CHECK(st.delta == kStandQuestLost - 3);
+		CHECK(questCredits(w, r) == -std::min(w.me().credits, r.def->penalty));
+		finishQuest(w, r);
+		CHECK(standingValue(w, home) == kStandQuestLost - 3);
+	}
+	{	// a darknet quest: no fee for the faction, only what it heard
+		int relay = -1;
+		for (int i = 0; i < int(w.servers.size()) && relay < 0; ++i)
+			if (w.servers[size_t(i)].kind == ServerKind::Darknet && w.subnets[size_t(w.servers[size_t(i)].subnet)].owner != Faction::None) relay = i;
+		REQUIRE(relay >= 0);
+		const Faction owner = w.subnets[size_t(w.servers[size_t(relay)].subnet)].owner;
+		const int before = standingValue(w, owner);
+		QuestRun r = begin(w, quest("cell_404"));
+		w.contracts.back().issuer = relay;
+		pick(r, "Walk down the main corridor");
+		pick(r, "Show it the printer driver");
+		pick(r, "Pay an inmate");
+		jackOut(r);
+		const QuestStanding st = questStanding(w, r);
+		CHECK(st.faction == owner);
+		CHECK(st.delta == -2);
+		finishQuest(w, r);
+		CHECK(standingValue(w, owner) == before - 2);
+	}
+}
+
+TEST_CASE("the console's payout matches what finishQuest pays")
+{
+	World w = generate(1);	// Friendly with the home hub's faction: jobs pay 10% more
+	QuestRun r = begin(w, quest("helpdesk_con"));
+	pick(r, "Open a ticket");
+	pick(r, "Complain");
+	pick(r, "Ask it to reset the root token");
+	pick(r, "Give it the number");
+	pick(r, "Wait for the approval");
+	pick(r, "Rate it five stars");
+	REQUIRE(r.outcome == 1);
+	const int shown = questCredits(w, r);
+	CHECK(shown > r.def->reward);
+	const int credits = w.me().credits;
+	finishQuest(w, r);
+	CHECK(w.me().credits == credits + shown);
 }
