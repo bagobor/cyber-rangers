@@ -140,15 +140,21 @@ Hubs and darknet relays post jobs on a board (`src/sim/contracts.h`). The player
 take them off the same boards, and the boards repost every 15 cycles with the shops.
 
 - **Delivery** (hubs): carry 4 to 12 sealed units to a server 2 to 8 cycles away. The packages
-  take hold space and cannot be sold. Docking at the target pays 120 credits, plus 100 a cycle of
-  travel and 12 a unit. The deadline gives twice the travel time and 5 cycles more.
-- **Smuggling** (darknet relays): the same with contraband to a hub, for twice the pay and 200
+  take hold space and cannot be sold. Docking at the target pays 200 credits, plus 180 a cycle of
+  travel and 20 a unit. The deadline gives twice the travel time and 5 cycles more.
+- **Smuggling** (darknet relays): the same with contraband to a hub, for twice the pay and 400
   more. Each turn the smuggler ends in a subnet Coalition security guards, outside a relay,
   security may scan the hold: 12% per daemon, at most 40%. A scan seizes the packages and fines
   half the reward.
-- **Bounty** (hubs): delete 2 to 4 swarms anywhere for 300 credits each, or 1 or 2 in a named
-  subnet nearby for 500 each, on top of the usual 150 a kill.
+- **Bounty** (hubs): delete 2 to 4 swarms anywhere for 600 credits each, or 1 or 2 in a named
+  subnet nearby for 1,000 each, on top of the usual 150 a kill.
+- **Tier pay.** A job posted at a tier 2 server pays 1.6 times the numbers above, at tier 3
+  2.5 times (`tierPay()`), so late jobs keep up with late prices. A finished contract gives 100
+  experience, a smuggling run 130.
 - **Console quests**: a text quest the server's admin (or the relay's broker) hands out.
+- **Payout.** A delivery completes the moment the rig docks at its target, a bounty when its
+  last swarm goes down. A "Contract complete" panel confirms each payout with its credits and
+  experience (`World::paid`), several at once with a total; Enter, Space or Esc closes it.
 - **Rules.** Three contracts at a time. A missed deadline or a crash that wipes the hold fails
   a contract, and dropping one does the same. AI Rangers take bounties when they hunt and
   deliveries to a linked subnet when they trade, so a job you leave may be gone when you come
@@ -174,7 +180,9 @@ The first four, one in each of the GDD's styles:
 | Cancel My Eyes | darknet | a parody: cancel an implant subscription that shows ads | 52% |
 
 A careful reader wins the con, the prison break and the cancellation every time; the pump stays
-a gamble. Contracts and quests count toward the leaderboard (15 and
+a gamble. The rewards are 2,800 (the con), 3,600 (the prison break), 3,000 (the
+cancellation) and 800 plus the profit (the pump), twice what they paid before the contract
+pay rise. Contracts and quests count toward the leaderboard (15 and
 30 points) and the score (50 and 300).
 
 The screens: a JOBS tab in the docked panel lists the board and your contracts; the subnet
@@ -297,8 +305,8 @@ point a level on six skills.
   |---|---|
   | Combat | 60 a swarm or black-hat deleted, 300 for Vex Corrin |
   | Trade | a twenty-fifth of the profit on each sale |
-  | Contracts | 60 a contract, 120 a console quest won |
-  | Darknet | 80 a smuggling run, 120 a darknet console quest won |
+  | Contracts | 100 a contract, 120 a console quest won |
+  | Darknet | 130 a smuggling run, 120 a darknet console quest won |
   | Rifts | 100 × the rift's mark when cleared |
   | The war | 150 a liberation, 5 a fragment delivered, 500 for Warden Prime, 500 for ending the war |
 
@@ -928,6 +936,15 @@ module added to it, and each weapon fired as often as its reload allowed.
   (65 projects).
 - **Save version 12** writes the core. Older saves give every rig a Mk I and refit it, and
   their hubs start selling cores.
+
+## After milestone 8: richer contracts
+
+Jobs paid too little next to the 2.5x price tiers, and a finished delivery showed only a
+NetFeed line. The pay rise and the "Contract complete" panel are in Milestone 4 above. The war
+without the player (`tools/balance/network_size.cpp`, 20 games each) barely moves: on the
+18-subnet test network the Mesh falls in 10 games of 20 (12 before), mean cycle
+242 (253); on Small 3 (7); Standard and Large stay at 0, and the fallen shares move by 6 points
+or less. AI Rangers reach level 5.2 by cycle 200 (5.0 before).
 
 ## After milestone 8: dock snapshots
 

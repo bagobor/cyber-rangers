@@ -369,6 +369,15 @@ struct DockSnapshot {
 	float corruption = 0.f;
 };
 
+/// A contract the player just finished, for the screen's confirmation. Not saved.
+struct ContractNotice {
+	std::string title;			///< "Delivery to Lumvex Hub"
+	ContractKind kind = ContractKind::Delivery;
+	int credits = 0;			///< paid, skills included
+	int xp = 0;
+	int server = -1;			///< where it was paid: the dock, or -1 out in a subnet
+};
+
 /// What the last restore cost, for the screen's alert. Not saved.
 struct RestoreNotice {
 	bool pending = false;		///< the player has not read it yet
@@ -474,6 +483,8 @@ struct World {
 	std::vector<DockSnapshot> snapshots;
 	/// The last restore, until the player reads the alert.
 	RestoreNotice restore;
+	/// Contracts the player finished that the screen has not confirmed yet.
+	std::vector<ContractNotice> paid;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }

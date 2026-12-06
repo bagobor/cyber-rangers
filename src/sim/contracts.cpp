@@ -46,6 +46,16 @@ void addOffer(World& w, Contract c)
 	w.contracts.push_back(std::move(c));
 }
 
+/// Contract pay grows with the posting server's tech tier, a gentler step
+/// than the shops' (fitting.cpp, kTierPrice), so late jobs keep up with prices.
+float tierPay(const World& w, int server)
+{
+	constexpr float kTierPay[3] = { 1.f, 1.6f, 2.5f };
+	return kTierPay[std::clamp(w.servers[size_t(server)].tech, 1, 3) - 1];
+}
+
+int roundPay(float credits) { return int(credits) / 10 * 10; }
+
 /// Pays a finished contract and takes it off the list.
 void complete(World& w, size_t index)
 {
@@ -55,12 +65,14 @@ void complete(World& w, size_t index)
 	const int reward = int(std::lround(float(c.reward) * rewardFactor(a)));
 	a.credits += reward;
 	++a.contractsDone;
-	if (c.kind == ContractKind::Smuggle) detail::gainXp(w, a, XpSource::Darknet, 80);
-	else detail::gainXp(w, a, XpSource::Contracts, 60);
+	const int xp = c.kind == ContractKind::Smuggle ? kSmuggleXp : kContractXp;
+	detail::gainXp(w, a, c.kind == ContractKind::Smuggle ? XpSource::Darknet : XpSource::Contracts, xp);
 	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) a.sealed = std::max(0, a.sealed - c.amount);
 	const std::string pay = std::to_string(reward) + " credits";
-	if (a.kind == AgentKind::Player)
+	if (a.kind == AgentKind::Player) {
 		w.say(NewsKind::Player, "Contract done: " + contractTitle(w, c) + ". " + pay + " paid.");
+		w.paid.push_back({ contractTitle(w, c), c.kind, reward, xp, a.docked });
+	}
 	else
 		w.say(NewsKind::Ranger, a.name + " completes a " + contractKindName(c.kind) + " contract for " + pay + ".");
 }
@@ -120,9 +132,9 @@ void postRun(World& w, Rng& rng, int server, bool smuggle)
 	c.issuer = server;
 	c.target = target;
 	c.amount = smuggle ? 3 + rng.below(6) : 4 + rng.below(9);
-	c.reward = 120 + 100 * cycles + 12 * c.amount;
-	if (smuggle) c.reward = c.reward * 2 + 200;
-	c.reward = c.reward / 10 * 10;
+	float pay = float(200 + 180 * cycles + 20 * c.amount);
+	if (smuggle) pay = pay * 2.f + 400.f;
+	c.reward = roundPay(pay * tierPay(w, server));
 	c.deadline = w.cycle + cycles * 2 + 5;
 	addOffer(w, c);
 }
@@ -143,11 +155,11 @@ void postBounty(World& w, Rng& rng, int server)
 	if (!hot.empty() && rng.chance(0.6f)) {
 		c.target = hot[size_t(rng.below(int(hot.size())))];
 		c.amount = 1 + rng.below(2);
-		c.reward = 500 * c.amount;
+		c.reward = roundPay(1000.f * float(c.amount) * tierPay(w, server));
 		c.deadline = w.cycle + 12;
 	} else {
 		c.amount = 2 + rng.below(3);
-		c.reward = 300 * c.amount;
+		c.reward = roundPay(600.f * float(c.amount) * tierPay(w, server));
 		c.deadline = w.cycle + 25;
 	}
 	addOffer(w, c);

@@ -110,6 +110,33 @@ TEST_CASE("a delivery loads sealed packages and pays at the target")
 	CHECK(me.credits == credits + c.reward);
 	CHECK(me.sealed == 0);
 	CHECK(me.contractsDone == 1);
+	// docking finished it: the screen gets a confirmation to show
+	REQUIRE(w.paid.size() == 1);
+	CHECK(w.paid[0].title == contractTitle(w, c));
+	CHECK(w.paid[0].credits == c.reward);
+	CHECK(w.paid[0].xp == kContractXp);
+	CHECK(w.paid[0].server == c.target);
+}
+
+TEST_CASE("contract pay grows with the posting server's tech tier")
+{
+	// the same boards posted at tier 1 and tier 3 hubs: tier 3 pays 2.5 times as much
+	World lo = generate(1), hi = generate(1);
+	const int hub = lo.me().docked;
+	lo.servers[size_t(hub)].tech = 1;
+	hi.servers[size_t(hub)].tech = 3;
+	Rng a(7), b(7);
+	postContracts(lo, a, hub);
+	postContracts(hi, b, hub);
+	const std::vector<int> l = offersAt(lo, hub), h = offersAt(hi, hub);
+	REQUIRE(l.size() == h.size());
+	for (size_t i = 0; i < l.size(); ++i) {
+		const Contract& x = lo.contracts[size_t(l[i])];
+		const Contract& y = hi.contracts[size_t(h[i])];
+		if (x.kind == ContractKind::Quest) continue;
+		CHECK(y.reward >= x.reward * 2);
+		CHECK(y.reward <= x.reward * 3);
+	}
 }
 
 TEST_CASE("a missed deadline fails the contract and frees the hold")

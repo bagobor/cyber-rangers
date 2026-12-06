@@ -3,7 +3,7 @@
 quest cell_404
 title Cell 404
 where darknet
-reward 1800
+reward 3600
 penalty 300
 blurb A black-hat informant is locked in a corporate sandbox. Break them out.
 var noise 0 Noise

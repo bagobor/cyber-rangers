@@ -207,7 +207,7 @@ TEST_CASE("Social Engineering raises contract pay")
 		me.subnet = w.servers[size_t(target)].subnet;
 		const int before = me.credits;
 		REQUIRE(orderDock(w, w.player, target));
-		CHECK(me.xpFrom[size_t(XpSource::Contracts)] == 60);
+		CHECK(me.xpFrom[size_t(XpSource::Contracts)] == kContractXp);
 		return std::pair{ me.credits - before, reward };
 	};
 	const auto [plain, reward] = payout(0);

@@ -913,6 +913,10 @@ void GameApp::onKey(int key, bool down)
 		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closeRestore();
 		return;
 	}
+	if (m_hud.paidOpen()) {
+		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closePaid();
+		return;
+	}
 	if (m_world.ending != Ending::None) {
 		if (key == GLFW_KEY_N) openNewGame(m_seed + 1);
 		else if (key == GLFW_KEY_ESCAPE) m_hud.openMenu(Hud::Menu::Pause);

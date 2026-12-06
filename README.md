@@ -60,7 +60,8 @@ Saves stay in the browser.
   and every shot), attack suites and core modules in three marks, Zero-Day Relics.
   Hub shops sell their faction's tech, darknet relays run a black market, and Cyber-Clinics
   purge the corruption Purgers leave, sell combat stims and recompile your OS.
-- Contracts: deliveries, smuggling runs and bounties on job boards that AI Rangers use too, and
+- Contracts: deliveries, smuggling runs and bounties on job boards that AI Rangers use too, paid
+  more at higher-tier hubs and confirmed on screen the moment they complete, and
   console text quests: branching text adventures written as plain-text files in `data/quests`.
 - Zero-Day Rifts: unstable pockets that open in subnets for a few cycles. Dive in and the game
   turns into a real-time top-down arena shooter: waves of rogue security daemons, a Warden in

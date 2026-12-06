@@ -4,7 +4,7 @@
 quest glint_pump
 title Number Go Up
 where hub
-reward 400
+reward 800
 penalty 200
 blurb Stress-test the hub's new exchange module by trading its test coin for five cycles. Keep the profit.
 var cash 1000 Cash

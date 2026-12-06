@@ -3,7 +3,7 @@
 quest cancel_my_eyes
 title Cancel My Eyes
 where darknet
-reward 1500
+reward 3000
 blurb A client's eye implant shows ads. Get her subscription cancelled, by any means.
 var patience 7 Patience
 hidden offers 0

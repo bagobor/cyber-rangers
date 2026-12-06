@@ -155,11 +155,16 @@ public:
 	{
 		m_toastTime = std::max(0.f, m_toastTime - dt);
 		m_restoreAge = m_w.restore.pending ? m_restoreAge + dt : 0.f;
+		m_paidAge = m_w.paid.empty() ? 0.f : m_paidAge + dt;
 	}
 	/// The restore alert is up: the player has not dismissed it yet.
 	bool restoreOpen() const { return m_w.restore.pending; }
 	/// Dismisses the restore alert.
 	void closeRestore() { m_w.restore.pending = false; }
+	/// Finished contracts wait for the player to confirm them.
+	bool paidOpen() const { return !m_w.paid.empty() && !m_w.restore.pending; }
+	/// Confirms them: the panel closes.
+	void closePaid() { m_w.paid.clear(); }
 
 private:
 	bool button(fx::Painter& p, const fx::Box& b, const std::string& label, bool enabled = true, bool accent = false);
@@ -249,6 +254,7 @@ private:
 	void endingPanel(fx::Painter& p, const fx::Box& area);
 	/// The rig crashed and came back from a snapshot: what it cost. Modal.
 	void restorePanel(fx::Painter& p, const fx::Box& area);
+	void paidPanel(fx::Painter& p, const fx::Box& area);
 
 	void drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
@@ -272,6 +278,7 @@ private:
 	bool m_toastBanner = false;	///< the toast did not fit the top bar this frame
 	float m_toastTime = 0.f;
 	float m_restoreAge = 0.f;	///< seconds the restore alert has been up
+	float m_paidAge = 0.f;		///< seconds the contract confirmation has been up
 	std::string m_tab;			///< the docked panel's tab
 	int m_tabServer = -1;		///< the server the tab belongs to
 	float m_scroll = 0.f;

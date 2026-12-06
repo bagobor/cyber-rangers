@@ -3,7 +3,7 @@
 quest helpdesk_con
 title The Auditor Who Wasn't
 where hub
-reward 1400
+reward 2800
 blurb The admin wants proof its help desk can be talked out of anything. Get the root token.
 var trust 0 Trust
 var suspicion 0 Suspicion

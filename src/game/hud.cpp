@@ -265,7 +265,8 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	const bool ended = m_w.ending != Ending::None;
 	const bool deciding = !ended && m_w.handshakeSent;
 	const bool restoring = m_w.restore.pending && !quest && !ended && !deciding;
-	if (quest || ended || deciding || rangerOpen || restoring || menu != Menu::None) m_in = &blocked;
+	const bool confirming = !m_w.paid.empty() && !quest && !ended && !deciding && !restoring;
+	if (quest || ended || deciding || rangerOpen || restoring || confirming || menu != Menu::None) m_in = &blocked;
 
 	labels(p, area);
 	youTag(p, area);
@@ -303,6 +304,9 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	} else if (restoring) {
 		m_in = &in;
 		restorePanel(p, area);
+	} else if (confirming) {
+		m_in = &in;
+		paidPanel(p, area);
 	} else if (rangerOpen && !quest) {
 		m_in = &in;
 		rangerPanel(p, area);
@@ -1773,6 +1777,62 @@ void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
 	if (lines == 0) lost(Icon::Info, n.fallback ? "Nothing else: the rig came back as it was" : "Nothing else: the snapshot was fresh");
 	const fx::Box btn{ c.x - 120.f, b.y1 - 52.f, c.x + 120.f, b.y1 - 18.f };
 	if (button(p, btn, "RESUME  [Enter]", done >= 1.f, true)) closeRestore();
+}
+
+
+void Hud::paidPanel(fx::Painter& p, const fx::Box& area)
+{
+	const std::vector<ContractNotice>& paid = m_w.paid;
+	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
+	m_panels.push_back(area);	// the map behind takes no clicks
+	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
+	const bool many = paid.size() > 1;
+	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (150.f + 46.f * float(paid.size()) + (many ? 30.f : 0.f)));
+	const fx::Box b{ c.x - 270.f, c.y - half, c.x + 270.f, c.y + half };
+	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
+	panel(p, b, many ? "Contracts complete" : "Contract complete");
+	const fx::Box in = b.inset(18.f);
+	float y = b.y0 + 38.f;
+	p.text(row(in, y, 26.f), "Payment received", ui::good);
+	y += 34.f;
+
+	// the payout counts up once, then holds
+	const float t = std::clamp(m_paidAge / 0.7f, 0.f, 1.f);
+	const float shown = 1.f - (1.f - t) * (1.f - t);
+	auto count = [&](int v) { return int(std::lround(float(v) * shown)); };
+	auto kindIcon = [](ContractKind k) {
+		switch (k) {
+		case ContractKind::Delivery: return Icon::Hold;
+		case ContractKind::Smuggle: return Icon::Darknet;
+		case ContractKind::Bounty: return Icon::Swarm;
+		case ContractKind::Quest: return Icon::Jobs;
+		}
+		return Icon::Jobs;
+	};
+	int credits = 0, xp = 0;
+	for (const ContractNotice& n : paid) {
+		credits += n.credits;
+		xp += n.xp;
+		drawIcon(p, kindIcon(n.kind), { in.x0 + 9.f, y + 10.f }, 16.f, ui::cyan);
+		p.text({ in.x0 + 26.f, y, in.x1 - 190.f, y + 20.f }, n.title, ui::text, fx::Align::Left, false);
+		drawIcon(p, Icon::Credits, { in.x1 - 176.f, y + 10.f }, 14.f, ui::warn);
+		p.text({ in.x1 - 166.f, y, in.x1 - 80.f, y + 20.f }, "+" + thousands(count(n.credits)), ui::warn, fx::Align::Left, false);
+		drawIcon(p, Icon::Level, { in.x1 - 70.f, y + 10.f }, 14.f, ui::cyan);
+		p.text({ in.x1 - 60.f, y, in.x1, y + 20.f }, "+" + std::to_string(count(n.xp)), ui::cyan, fx::Align::Left, false);
+		const std::string where = n.server >= 0 ? "Paid on docking at " + m_w.servers[size_t(n.server)].name
+			: n.kind == ContractKind::Bounty ? "Paid when the last swarm went down" : "Paid on the spot";
+		p.text({ in.x0 + 26.f, y + 20.f, in.x1, y + 38.f }, where, ui::dim, fx::Align::Left, true);
+		y += 46.f;
+	}
+	if (many) {
+		p.line({ in.x0, y }, { in.x1, y }, ui::plate, 1.f);
+		y += 6.f;
+		p.text({ in.x0 + 26.f, y, in.x1 - 190.f, y + 20.f }, "Total", ui::label, fx::Align::Left, false);
+		p.text({ in.x1 - 166.f, y, in.x1 - 80.f, y + 20.f }, "+" + thousands(count(credits)), ui::warn, fx::Align::Left, false);
+		p.text({ in.x1 - 60.f, y, in.x1, y + 20.f }, "+" + std::to_string(count(xp)), ui::cyan, fx::Align::Left, false);
+	}
+	const fx::Box btn{ c.x - 110.f, b.y1 - 52.f, c.x + 110.f, b.y1 - 18.f };
+	if (button(p, btn, "OK  [Enter]", true, true)) closePaid();
 }
 
 } // namespace cr
