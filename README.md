@@ -70,7 +70,9 @@ Saves stay in the browser.
   near your rig grade (your guns, hull and firewall), and the war pushes them higher as it
   goes on. The subnet panel rates each one easy, fair, hard or deadly for your rig. A higher
   grade means tougher daemons, more waves and Wardens, more shards and a richer cache: relic
-  odds, Mk III modules, credits, and both a relic and a module from S up.
+  odds, Mk III modules, credits, and both a relic and a module from S up. The final boss holds
+  80% of the shards and the cache. Delete it and every shard flies to your rig; leave early and
+  its hoard stays behind. A rift summary waits on the map when you come out.
 - The end of the war: swarms you delete drop Purger code fragments, and R&D Sandboxes buy them,
   publish what they find and overclock your gear. The research compiles a handshake protocol
   for Warden Prime, the Purger hive kernel in the Deep Subnet. Delete it by force, or broadcast
@@ -218,8 +220,8 @@ RIFT in the subnet panel:
 | Left button | Fire laser-icebreakers and fragmentation packets |
 | Right button, Space | Fire logic-bombs |
 | P | Autopilot on or off |
-| Esc | Jack out (keep the shards, lose a tenth of the hull) |
-| Enter | Back to the network when the run is over |
+| Esc | Jack out (keep the shards, lose a tenth of the hull); after the win, leave with everything |
+| Enter | Back to the network at once when the run is over |
 
 Cross the red ring to break off, then jump out before the next turn. `--seed N` (or `--turns
 N`) skips the title screen and starts a Standard campaign on that seed. The game smooths edges

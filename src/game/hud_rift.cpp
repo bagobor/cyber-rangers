@@ -115,7 +115,8 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 	const int left = int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; }));
 	item("Daemons", std::to_string(left), left ? ui::bad : ui::good);
 	item("Shards", thousands(r.shardCredits) + " cr", ui::warn);
-	item("Collapse in", clock(r.timeLeft()), r.timeLeft() < 15.f ? ui::bad : ui::text);
+	if (r.won) item("Rift", "won, stable", ui::good);
+	else item("Collapse in", clock(r.timeLeft()), r.timeLeft() < 15.f ? ui::bad : ui::text);
 	if (riftAutopilot) p.text({ x, top.y0, top.x1 - 16.f, top.y1 }, "AUTOPILOT", ui::cyan, fx::Align::Right);
 
 	// the rig, bottom left
@@ -168,33 +169,41 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 				y += 14.f;
 			}
 		}
-		if (!r.over() && button(p, { in.x0, in.y1 - 24.f, in.x1, in.y1 }, touch ? "JACK OUT" : "JACK OUT  [Esc]") && onLeaveRift) onLeaveRift();
+		const std::string leave = r.won ? "LEAVE THE RIFT" : "JACK OUT";
+		if (!r.over() && button(p, { in.x0, in.y1 - 24.f, in.x1, in.y1 }, touch ? leave : leave + "  [Esc]", true, r.won) && onLeaveRift) onLeaveRift();
 	}
 
 	// banners
 	const fx::Box mid{ area.x0, area.y0 + 96.f, area.x1, area.y0 + 132.f };
 	if (!r.over()) {
-		if (r.exitOpen)
-			p.text(mid, "EXIT OPEN: reach the centre", glm::vec4(0.3f, 1.f, 1.f, 0.6f + 0.4f * std::sin(r.time * 6.f)), fx::Align::Center);
-		else if (r.time - r.waveAt < 1.6f)
-			p.text(mid, "WAVE " + std::to_string(r.wave) + (r.wave == 4 ? ": THE WARDEN" : ""), ui::withAlpha(kViolet, 1.f - (r.time - r.waveAt) / 1.6f),
+		if (r.won && !r.shards.empty())
+			p.text(mid, "RIFT WON: PULLING IN THE HOARD", ui::withAlpha(ui::warn, 0.7f + 0.3f * std::sin(r.time * 6.f)), fx::Align::Center);
+		else if (r.exitOpen)
+			p.text(mid, touch ? "EXIT OPEN: reach the centre" : "EXIT OPEN: reach the centre, or Esc", glm::vec4(0.3f, 1.f, 1.f, 0.6f + 0.4f * std::sin(r.time * 6.f)),
 				fx::Align::Center);
+		else if (r.time - r.waveAt < 1.6f)
+			p.text(mid, "WAVE " + std::to_string(r.wave) + (r.wave >= r.waves ? ": THE BOSS AND ITS HOARD" : r.wave == 4 ? ": THE WARDEN" : ""),
+				ui::withAlpha(kViolet, 1.f - (r.time - r.waveAt) / 1.6f), fx::Align::Center);
 		else if (r.timeLeft() < 15.f)
 			p.text(mid, "THE RIFT IS COLLAPSING", ui::withAlpha(ui::bad, 0.6f + 0.4f * std::sin(r.time * 8.f)), fx::Align::Center);
 	}
-	// the Warden's bar
+	// the Warden's bar, and the boss's (a Sentinel in F and E rifts)
+	float by = area.y0 + 50.f;
 	for (const RiftEnemy& e : r.enemies) {
-		if (e.kind != RiftFoe::Warden || !e.active()) continue;
-		const fx::Box wb{ centre(area).x - 220.f, area.y0 + 50.f, centre(area).x + 220.f, area.y0 + 57.f };
-		bar(p, wb, e.hp / e.maxHp, foeColor(e.kind));
-		p.text({ wb.x0, wb.y1 + 2.f, wb.x1, wb.y1 + 16.f }, "WARDEN DAEMON", foeColor(e.kind), fx::Align::Center, true);
+		if (!(e.kind == RiftFoe::Warden || e.boss) || !e.active()) continue;
+		const fx::Box wb{ centre(area).x - 220.f, by, centre(area).x + 220.f, by + 7.f };
+		bar(p, wb, e.hp / e.maxHp, e.boss ? ui::warn : foeColor(e.kind));
+		const std::string name = e.kind == RiftFoe::Warden ? "WARDEN DAEMON" : "SENTINEL DAEMON";
+		p.text({ wb.x0, wb.y1 + 2.f, wb.x1, wb.y1 + 16.f }, e.boss ? name + ": HOLDS THE HOARD AND THE CACHE" : name, e.boss ? ui::warn : foeColor(e.kind),
+			fx::Align::Center, true);
+		if (e.boss)
+			tip({ wb.x0, wb.y0 - 4.f, wb.x1, wb.y1 + 16.f }, "The boss carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
+				"% of this rift's data shards and its cache. Delete it and win the rift: every shard flies to your rig.");
+		by += 30.f;
 	}
 
-	// the end
+	// the end: a word while the rig drops out to the net, where the summary waits
 	if (r.over()) {
-		const fx::Box eb{ centre(area).x - 260.f, centre(area).y - 110.f, centre(area).x + 260.f, centre(area).y + 110.f };
-		panel(p, eb);
-		const fx::Box in = eb.inset(16.f);
 		const char* what = "";
 		glm::vec4 c = ui::text;
 		switch (r.outcome) {
@@ -204,16 +213,104 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		case RiftOutcome::JackedOut: what = "JACKED OUT"; c = ui::warn; break;
 		case RiftOutcome::Running: break;
 		}
-		float y = in.y0;
-		p.text(row(in, y, 28.f), what, c, fx::Align::Center);
-		y += 34.f;
-		std::snprintf(buf, sizeof buf, "%d daemons deleted in %s", r.kills, clock(r.time).c_str());
-		p.text(row(in, y, 16.f), buf, ui::dim, fx::Align::Center, true);
-		y += 22.f;
-		if (!riftSummary.empty()) paragraph(p, in, y, riftSummary, ui::text, true, 16.f);
-		if (button(p, { in.x0 + 80.f, in.y1 - 34.f, in.x1 - 80.f, in.y1 }, "BACK TO THE NET  [Enter]", true, true) && onLeaveRift)
-			onLeaveRift();
+		p.text({ area.x0, centre(area).y - 20.f, area.x1, centre(area).y + 20.f }, what, c, fx::Align::Center);
 	}
+}
+
+namespace {
+
+const char* foePlural(RiftFoe f, int n)
+{
+	switch (f) {
+	case RiftFoe::Drone: return n == 1 ? "drone" : "drones";
+	case RiftFoe::Turret: return n == 1 ? "turret" : "turrets";
+	case RiftFoe::Sentinel: return n == 1 ? "sentinel" : "sentinels";
+	case RiftFoe::Warden: return n == 1 ? "Warden" : "Wardens";
+	}
+	return "";
+}
+
+} // namespace
+
+void Hud::riftReportPanel(fx::Painter& p, const fx::Box& area)
+{
+	const RiftReport& rep = m_w.riftReport;
+	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
+	m_panels.push_back(area);	// the map behind takes no clicks
+	const glm::vec2 c = centre(area);
+	const bool crashed = RiftOutcome(rep.outcome) == RiftOutcome::Crashed;
+	const float rows = 2.f + (rep.bossCredits > 0 ? 1.f : 0.f) + (rep.leftBehind > 0 ? 1.f : 0.f) + 1.55f * float(rep.cache.size()) +
+					   (rep.keys > 0 ? 1.f : 0.f) + (rep.xp > 0 ? 1.f : 0.f) + (crashed ? 0.f : 1.f);
+	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (144.f + 26.f * rows));
+	const fx::Box b{ c.x - 290.f, c.y - half, c.x + 290.f, c.y + half };
+	p.roundRect(b, glm::vec4(0.02f, 0.01f, 0.035f, 1.f), 6.f, ui::withAlpha(kViolet, 0.6f), 1.f);
+	panel(p, b, "Rift summary");
+	const fx::Box in = b.inset(18.f);
+	float y = b.y0 + 36.f;
+
+	// what happened
+	const RiftOutcome out = RiftOutcome(rep.outcome);
+	const std::string where = rep.subnet >= 0 ? m_w.subnets[size_t(rep.subnet)].name : std::string("?");
+	p.text(row(in, y, 22.f), std::string("Grade ") + gradeName(rep.grade) + " rift at " + where, ui::gradeColor(rep.grade));
+	y += 26.f;
+	std::string verdict;
+	glm::vec4 vc = ui::text;
+	switch (out) {
+	case RiftOutcome::Cleared: verdict = "Cleared in " + clock(rep.seconds) + ": the boss fell and its hoard came with you"; vc = ui::good; break;
+	case RiftOutcome::Collapsed: verdict = "The rift collapsed before the boss fell: its hoard is gone"; vc = ui::warn; break;
+	case RiftOutcome::JackedOut: verdict = "You jacked out before the boss fell: its hoard stays behind"; vc = ui::warn; break;
+	case RiftOutcome::Crashed: verdict = "Your rig crashed: the shards went down with it"; vc = ui::bad; break;
+	case RiftOutcome::Running: break;
+	}
+	p.text(row(in, y, 16.f), verdict, vc, fx::Align::Left, true);
+	y += 26.f;
+
+	// the numbers count up once, then hold
+	const float t = std::clamp(m_riftReportAge / 0.8f, 0.f, 1.f);
+	const float shown = 1.f - (1.f - t) * (1.f - t);
+	auto count = [&](int v) { return int(std::lround(float(v) * shown)); };
+	auto line = [&](Icon icon, glm::vec4 ic, const std::string& label, const std::string& value, glm::vec4 vcol, const std::string& note = {}) {
+		drawIcon(p, icon, { in.x0 + 9.f, y + 10.f }, 15.f, ic);
+		p.text({ in.x0 + 26.f, y, in.x1 - 150.f, y + 20.f }, label, ui::text, fx::Align::Left, false);
+		p.text({ in.x1 - 150.f, y, in.x1, y + 20.f }, value, vcol, fx::Align::Right, false);
+		if (!note.empty()) tip({ in.x0, y, in.x1, y + 22.f }, note);
+		y += 26.f;
+	};
+
+	std::string killed;
+	int total = 0;
+	for (int f = 0; f < kRiftFoes; ++f) {
+		const int n = rep.kills[size_t(f)];
+		if (n == 0) continue;
+		total += n;
+		killed += (killed.empty() ? "" : ", ") + std::to_string(n) + " " + foePlural(RiftFoe(f), n);
+	}
+	line(Icon::Kill, ui::bad, "Daemons deleted", std::to_string(total), ui::text, killed.empty() ? std::string("None.") : killed + ".");
+	line(Icon::Credits, ui::warn, "Data shards", "+" + thousands(count(rep.shardCredits)) + " cr", ui::warn,
+		"Every shard the rig picked up. Daemons drop the small ones; the boss carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
+			"% of the rift's shards.");
+	if (rep.bossCredits > 0)
+		line(Icon::Warden, ui::warn, "  of them, the boss's hoard", thousands(count(rep.bossCredits)) + " cr", ui::dim);
+	if (rep.leftBehind > 0)
+		line(Icon::Rift, ui::dim, rep.won ? "Shards that faded first" : "Left in the rift", thousands(rep.leftBehind) + " cr", rep.won ? ui::dim : ui::bad,
+			rep.won ? "Shards from early kills fade after ten seconds unless you pick them up." : "What the rift still held: the boss's hoard and any shards you missed.");
+	// the cache: what it held on one line, what became of it below
+	for (const std::string& item : rep.cache) {
+		const size_t cut = item.find(", ");
+		line(item.rfind("Zero-Day", 0) == 0 ? Icon::Relic : Icon::Module, ui::cyan, item.substr(0, cut), "cache", ui::cyan);
+		if (cut != std::string::npos) {
+			p.text({ in.x0 + 26.f, y - 6.f, in.x1, y + 10.f }, item.substr(cut + 2), ui::dim, fx::Align::Left, true);
+			y += 14.f;
+		}
+	}
+	if (rep.keys > 0) line(Icon::Credits, ui::warn, "Keys in the cache", "+" + thousands(count(rep.keys)) + " cr", ui::warn);
+	if (rep.xp > 0) line(Icon::Level, ui::cyan, "Experience", "+" + std::to_string(count(rep.xp)), ui::cyan);
+	if (!crashed)
+		line(Icon::Hull, rep.hullLost > 0 ? ui::bad : ui::good, "Hull lost", rep.hullLost > 0 ? "-" + std::to_string(rep.hullLost) : std::string("none"),
+			rep.hullLost > 0 ? ui::bad : ui::good);
+
+	const fx::Box btn{ c.x - 110.f, b.y1 - 52.f, c.x + 110.f, b.y1 - 18.f };
+	if (button(p, btn, "OK  [Enter]", true, true)) closeRiftReport();
 }
 
 } // namespace cr

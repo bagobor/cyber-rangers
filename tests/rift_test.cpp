@@ -325,3 +325,85 @@ TEST_CASE("version-9 saves load rifts by mark: I, II and III as F, D and B")
 	CHECK(back.rifts[1].grade == 2);	// C has no mark: Mk II, read as D
 	CHECK(w.rifts[1].grade == 3);		// the save leaves the world alone
 }
+
+TEST_CASE("the final boss carries 80% of the rift's shards and the cache")
+{
+	for (int grade = 0; grade < kRiftGrades; ++grade) {
+		World w = generate(1);
+		w.rifts.clear();
+		openRift(w, w.me().subnet, grade, 8);
+		RiftRun r = startRift(w);
+		CHECK(r.shardTotal == riftShardTotal(grade));
+		CHECK(r.bossKind == (grade >= 2 ? RiftFoe::Warden : RiftFoe::Sentinel));
+		const int bosses = grade >= 8 ? 2 : 1;
+		CHECK(std::abs(r.bossShare * bosses - int(0.8f * float(r.shardTotal))) <= bosses);
+		CHECK(r.shardScale < 1.f);
+	}
+	// a won run: the hoard and the cache come in with the rest
+	for (uint64_t seed = 1; seed <= 20; ++seed) {
+		World w = withRift(seed, 1);
+		RiftRun r = startRift(w);
+		autopilot(r);
+		if (r.outcome != RiftOutcome::Cleared) continue;
+		CHECK(r.won);
+		CHECK(r.cacheTaken);
+		CHECK(r.bossCredits == r.bossShare);
+		CHECK(r.shardCredits >= int(0.8f * float(r.shardTotal)));
+		CHECK(r.shardCredits <= r.shardTotal);
+		return;
+	}
+	FAIL("no seed cleared a grade F rift");
+}
+
+TEST_CASE("winning pulls every shard in and stops the clock; leaving then keeps it all")
+{
+	for (uint64_t seed = 1; seed <= 20; ++seed) {
+		World w = withRift(seed, 2);
+		RiftRun r = startRift(w);
+		while (!r.won && !r.over()) riftStep(r, riftAutopilot(r));
+		if (!r.won) continue;
+		REQUIRE_FALSE(r.shards.empty());	// the hoard is still on its way
+		// the rig stands still far from the hoard: the magnet still brings it all
+		r.time = r.collapseAt + 5.f;	// past the clock: a won rift no longer collapses
+		r.wonAt = r.time;
+		for (int i = 0; i < 60 * 4 && !r.shards.empty(); ++i) riftStep(r, RiftInput{});
+		CHECK(r.shards.empty());
+		CHECK_FALSE(r.over());
+		CHECK(r.cacheTaken);
+		// leaving with Esc counts as the exit
+		const float hull = r.hull;
+		jackOutRift(r);
+		CHECK(r.outcome == RiftOutcome::Cleared);
+		CHECK(r.hull == hull);
+		const int credits = w.me().credits;
+		finishRift(w, r);
+		CHECK(w.me().riftsCleared == 1);
+		CHECK(w.me().credits >= credits + r.shardCredits);
+		const RiftReport& rep = w.riftReport;
+		CHECK(rep.pending);
+		CHECK(rep.won);
+		CHECK(rep.shardCredits == r.shardCredits);
+		CHECK(rep.bossCredits == r.bossShare);
+		CHECK_FALSE(rep.cache.empty());
+		CHECK(rep.xp > 0);
+		CHECK(rep.kills[size_t(RiftFoe::Warden)] == 1);
+		return;
+	}
+	FAIL("no seed won a grade D rift");
+}
+
+TEST_CASE("leaving before the boss falls leaves its share behind")
+{
+	World w = withRift(4, 1);
+	RiftRun r = startRift(w);
+	autopilot(r, 8.f);
+	REQUIRE_FALSE(r.won);
+	jackOutRift(r);
+	finishRift(w, r);
+	const RiftReport& rep = w.riftReport;
+	CHECK(rep.pending);
+	CHECK_FALSE(rep.won);
+	CHECK(rep.bossCredits == 0);
+	CHECK(rep.leftBehind >= int(0.8f * float(r.shardTotal)));
+	CHECK(rep.cache.empty());
+}

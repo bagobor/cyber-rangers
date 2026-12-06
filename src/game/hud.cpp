@@ -266,8 +266,9 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	const bool ended = m_w.ending != Ending::None;
 	const bool deciding = !ended && m_w.handshakeSent;
 	const bool restoring = m_w.restore.pending && !quest && !ended && !deciding;
-	const bool confirming = !m_w.paid.empty() && !quest && !ended && !deciding && !restoring;
-	if (quest || ended || deciding || rangerOpen || restoring || confirming || menu != Menu::None) m_in = &blocked;
+	const bool reporting = m_w.riftReport.pending && !quest && !ended && !deciding && !restoring;
+	const bool confirming = !m_w.paid.empty() && !quest && !ended && !deciding && !restoring && !reporting;
+	if (quest || ended || deciding || rangerOpen || restoring || reporting || confirming || menu != Menu::None) m_in = &blocked;
 
 	labels(p, area);
 	youTag(p, area);
@@ -305,6 +306,9 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	} else if (restoring) {
 		m_in = &in;
 		restorePanel(p, area);
+	} else if (reporting) {
+		m_in = &in;
+		riftReportPanel(p, area);
 	} else if (confirming) {
 		m_in = &in;
 		paidPanel(p, area);

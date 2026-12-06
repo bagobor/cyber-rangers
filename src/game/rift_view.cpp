@@ -42,6 +42,8 @@ void diamond(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, glm::vec4
 const glm::vec4 kViolet{ 0.75f, 0.25f, 1.f, 1.f };
 const glm::vec4 kHostileShot{ 1.f, 0.35f, 0.2f, 1.f };
 const glm::vec4 kShard{ 0.7f, 1.f, 0.35f, 1.f };
+const glm::vec4 kHoard{ 1.f, 0.8f, 0.25f, 1.f };	///< the boss's share
+const glm::vec4 kCache{ 0.35f, 1.f, 1.f, 1.f };
 
 } // namespace
 
@@ -153,10 +155,19 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 			2.f + pulse);
 	}
 
-	// shards
+	// shards: green from the daemons, gold from the boss's hoard, the cache as
+	// a big cyan crystal. Once the rift is won a tether pulls each to the rig.
 	for (const RiftShard& s : r.shards) {
-		const float blink = s.life < 2.f && std::fmod(m_time * 8.f, 1.f) < 0.5f ? 0.3f : 1.f;
-		diamond(lines, toWorld(s.pos, 0.25f + 0.05f * std::sin(m_time * 4.f + s.pos.x)), 0.12f, kShard * glm::vec4(1, 1, 1, blink));
+		const float blink = !s.boss && !s.cache && s.life < 2.f && std::fmod(m_time * 8.f, 1.f) < 0.5f ? 0.3f : 1.f;
+		const glm::vec3 at = toWorld(s.pos, 0.25f + 0.05f * std::sin(m_time * 4.f + s.pos.x));
+		const glm::vec4 col = s.cache ? kCache : s.boss ? kHoard : kShard;
+		if (s.cache) {
+			diamond(lines, at + glm::vec3(0.f, 0.1f, 0.f), 0.3f, col);
+			circle(lines, glm::vec3(at.x, 0.02f, at.z), 0.45f + 0.05f * std::sin(m_time * 6.f), col * glm::vec4(1, 1, 1, 0.7f), 24, m_time * 2.f);
+		} else {
+			diamond(lines, at, s.boss ? 0.17f : 0.12f, col * glm::vec4(1, 1, 1, blink));
+		}
+		if (r.won) segment(lines, at, toWorld(r.pos, 0.25f), col * glm::vec4(1, 1, 1, 0.55f), col * glm::vec4(1, 1, 1, 0.f));
 	}
 
 	// daemons
@@ -186,6 +197,10 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		put(list, enemyId(e.id), *shape, m, trim, glow, e.flash > 0.f ? glm::vec4(2.f) : glm::vec4(1.f));
 		if (e.kind == RiftFoe::Warden || e.kind == RiftFoe::Sentinel)
 			circle(lines, glm::vec3(at.x, -0.05f, at.z), e.radius * kScale * 1.3f, col * glm::vec4(1, 1, 1, 0.4f), 32, -m_time, true);
+		// the boss: a gold ring, its hoard
+		if (e.boss)
+			circle(lines, glm::vec3(at.x, -0.04f, at.z), e.radius * kScale * 1.6f, kHoard * glm::vec4(1, 1, 1, 0.55f + 0.25f * pulse), 40, m_time * 0.8f,
+				true);
 	}
 
 	// shots

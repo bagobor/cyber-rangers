@@ -125,8 +125,6 @@ public:
 	bool stickOn = false;
 	static constexpr float kStickReach = 56.f;	///< window units from the base to full speed
 	glm::vec2 stickFrom{ 0.f }, stickAt{ 0.f };
-	/// The NetFeed line finishRift wrote: what the cache held.
-	std::string riftSummary;
 
 	int selected = -1;
 	/// The subnet under the cursor last frame, or -1.
@@ -156,13 +154,18 @@ public:
 		m_toastTime = std::max(0.f, m_toastTime - dt);
 		m_restoreAge = m_w.restore.pending ? m_restoreAge + dt : 0.f;
 		m_paidAge = m_w.paid.empty() ? 0.f : m_paidAge + dt;
+		m_riftReportAge = m_w.riftReport.pending ? m_riftReportAge + dt : 0.f;
 	}
 	/// The restore alert is up: the player has not dismissed it yet.
 	bool restoreOpen() const { return m_w.restore.pending; }
 	/// Dismisses the restore alert.
 	void closeRestore() { m_w.restore.pending = false; }
+	/// The rift summary waits on the map after the rig leaves a rift.
+	bool riftReportOpen() const { return m_w.riftReport.pending && !rift && !m_w.restore.pending; }
+	/// Dismisses it.
+	void closeRiftReport() { m_w.riftReport.pending = false; }
 	/// Finished contracts wait for the player to confirm them.
-	bool paidOpen() const { return !m_w.paid.empty() && !m_w.restore.pending; }
+	bool paidOpen() const { return !m_w.paid.empty() && !m_w.restore.pending && !riftReportOpen(); }
 	/// Confirms them: the panel closes.
 	void closePaid() { m_w.paid.clear(); }
 
@@ -265,6 +268,7 @@ private:
 	/// The rig crashed and came back from a snapshot: what it cost. Modal.
 	void restorePanel(fx::Painter& p, const fx::Box& area);
 	void paidPanel(fx::Painter& p, const fx::Box& area);
+	void riftReportPanel(fx::Painter& p, const fx::Box& area);
 
 	void drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
@@ -288,6 +292,7 @@ private:
 	bool m_toastBanner = false;	///< the toast did not fit the top bar this frame
 	float m_toastTime = 0.f;
 	float m_restoreAge = 0.f;	///< seconds the restore alert has been up
+	float m_riftReportAge = 0.f;	///< seconds the rift summary has been up
 	float m_paidAge = 0.f;		///< seconds the contract confirmation has been up
 	std::string m_tab;			///< the docked panel's tab
 	int m_tabServer = -1;		///< the server the tab belongs to

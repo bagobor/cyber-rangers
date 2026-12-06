@@ -13,16 +13,22 @@
 //   - the rig's own attack suites fire: laser-icebreakers as fast bolts,
 //     fragmentation packets as a spread, logic-bombs as homing missiles on
 //     a separate trigger;
-//   - kills drop data shards (credits); clearing every wave opens the exit,
-//     and the cache behind it holds a Zero-Day Relic or a high-mark module;
-//   - the rift collapses on a timer: still inside, the rig is thrown out
-//     hurt and without the cache. Hull at zero crashes the rig as usual.
+//   - kills drop data shards (credits). The final boss (the last wave's
+//     Warden, or its Sentinel where no Warden comes) carries 80% of the
+//     rift's shards and the cache, a Zero-Day Relic or a high-mark module;
+//     every other daemon shares the other 20%;
+//   - clearing the last wave wins the rift: every shard and the cache fly to
+//     the rig, the clock stops, and the exit opens at the centre;
+//   - the rift collapses on a timer: still inside before the win, the rig is
+//     thrown out hurt and without the boss's share. Hull at zero crashes the
+//     rig as usual.
 //
 // The run steps at a fixed 60 Hz, so the same seed and inputs replay the same
 // run. riftAutopilot() plays it for tests and headless runs.
 
 #include "sim/world.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -33,6 +39,10 @@ namespace cr {
 // ---------------------------------------------------------------------------
 
 constexpr int kRiftGrades = 9;
+enum class RiftFoe : uint8_t { Drone, Turret, Sentinel, Warden };
+constexpr int kRiftFoes = 4;
+/// The share of a run's shard credits the final boss drops.
+constexpr float kRiftBossShare = 0.8f;
 /// "F", "E", "D", "C", "B", "A", "S", "SS", "SSS".
 const char* gradeName(int grade);
 /// A grade from its name or number ("B", "b", "4"); -1 if none.
@@ -53,6 +63,10 @@ struct RiftCache {
 	bool both = false;		///< a relic and a module
 };
 RiftCache riftCache(int grade);
+/// The shard credits a whole run of the grade drops, boss included.
+int riftShardTotal(int grade);
+/// The daemon that carries the boss's share in the grade's last wave.
+RiftFoe riftBossKind(int grade);
 
 /// A rift in a subnet, for some cycles more.
 int riftIn(const World& w, int subnet);
@@ -82,8 +96,6 @@ struct RiftGun {
 	int shots = 0;
 };
 
-enum class RiftFoe : uint8_t { Drone, Turret, Sentinel, Warden };
-
 struct RiftEnemy {
 	RiftFoe kind = RiftFoe::Drone;
 	glm::vec2 pos{ 0.f }, vel{ 0.f };
@@ -95,6 +107,8 @@ struct RiftEnemy {
 	float flash = 0.f;		///< seconds left of the hit flash
 	int id = 0;
 	bool alive = true;
+	bool boss = false;		///< carries the boss's share and the cache
+	bool summoned = false;	///< called in by a Warden: drops nothing
 	bool active() const { return alive && spawnIn <= 0.f; }
 };
 
@@ -112,8 +126,11 @@ struct RiftBullet {
 
 struct RiftShard {
 	glm::vec2 pos{ 0.f };
+	glm::vec2 vel{ 0.f };	///< a boss's hoard bursts out, then slows
 	int value = 0;
 	float life = 10.f;
+	bool boss = false;		///< part of the boss's share: never fades
+	bool cache = false;		///< the cache itself, worth no credits
 };
 
 /// Things that happened in the last step, for the screen's effects.
@@ -148,6 +165,7 @@ struct RiftRun {
 	std::vector<RiftGun> guns;
 
 	std::vector<RiftEnemy> enemies;
+	std::vector<glm::vec2> callIns;	///< where Wardens called drones in this step
 	std::vector<RiftBullet> bullets;
 	std::vector<RiftShard> shards;
 	std::vector<RiftEvent> events;	///< of the last step
@@ -155,8 +173,19 @@ struct RiftRun {
 	float waveDelay = 1.5f;			///< until the next wave comes in
 	float waveAt = -10.f;			///< when the current wave came in
 	bool exitOpen = false;
+	bool won = false;				///< the last wave fell: the shards fly in, the clock stops
+	float wonAt = 0.f;
 	int kills = 0;
+	std::array<int, kRiftFoes> killsBy{};
 	int shardCredits = 0;
+	int bossCredits = 0;			///< of shardCredits, from the boss's hoard
+	int shardTotal = 0;				///< riftShardTotal(grade)
+	float shardScale = 1.f;			///< on every other daemon's shards: they share the rest
+	int bossShare = 0;				///< credits each boss drops
+	RiftFoe bossKind = RiftFoe::Sentinel;
+	bool cacheTaken = false;
+	int faded = 0;	///< credits in shards that faded before the rig reached them
+	float hullAtStart = 0.f;
 	RiftOutcome outcome = RiftOutcome::Running;
 	bool finished = false;			///< written back to the World
 
@@ -176,10 +205,12 @@ void riftStep(RiftRun& r, const RiftInput& in);
 /// Steps as many fixed steps as `dt` holds (events gather across them).
 void riftAdvance(RiftRun& r, const RiftInput& in, float dt);
 /// Gives up: out of the rift with the shards so far and a tenth of the hull.
+/// After the win it leaves with everything, like the exit.
 void jackOutRift(RiftRun& r);
 /// What a good pilot would do now.
 RiftInput riftAutopilot(const RiftRun& r);
-/// Writes hull, wear, shards, the cache and news back to the World. Once.
+/// Writes hull, wear, shards, the cache and news back to the World, and the
+/// run's summary to World::riftReport. Once.
 void finishRift(World& w, RiftRun& r);
 
 const char* foeName(RiftFoe f);

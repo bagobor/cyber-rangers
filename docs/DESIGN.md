@@ -214,7 +214,8 @@ run:
   that circle at range and fire a spread (wider in Mk II and up), and in the fourth wave of a
   Mk II or Mk III rift a Warden that fires rings of shots and calls in drones. Deeper rifts give
   them more hull and harder hits.
-- **Data shards** drop from kills, worth credits, and fly to the rig when it comes close.
+- **Data shards** drop from kills, worth credits, and fly to the rig when it comes close. The
+  final boss carries most of them since; see "the boss's hoard" below.
 - **The exit** opens at the centre once the last wave falls. Reaching it clears the rift: a
   Zero-Day Relic (40%, 65%, 90% by mark) or a module one mark above the rift's, fitted when a slot
   is free and sold for half otherwise.
@@ -230,8 +231,8 @@ The screen: a violet grid inside pulsing walls that turn red in the last fifteen
 rig with a firewall ring and an aim reticle, the daemons (Blender models `rift_drone`,
 `rift_turret`, `rift_sentinel`, `rift_warden`), shots as neon streaks, shards as green
 diamonds. The HUD shows the wave, the daemons left, the shards and the collapse clock at the top,
-hull, firewall and gun reloads at the bottom left, and a summary with the cache at the end. P
-hands the rig to the autopilot.
+hull, firewall and gun reloads at the bottom left. P hands the rig to the autopilot. When the run
+ends the rig drops back to the network and a rift summary waits on the map.
 
 ## Milestone 6: R&D, the handshake, Warden Prime and the endings
 
@@ -741,6 +742,44 @@ the game's progress, with more risk paying more.
   their odds fall 15% a grade above it, and a cleared cache pays 300 × (grade + 2) credits.
 - **Save version 10** writes the grade. Older saves read Mk I, II and III as F, D and B.
 - `rift GRADE` (debug) takes a name or a number: `rift S`, `rift 6`.
+
+## After milestone 8: the boss's hoard
+
+Play feedback: the final boss should drop 80% of a rift's reward, winning should pull every
+reward in with a magnet, and leaving a rift should show a summary.
+
+- **The total** (`riftShardTotal()`) stays what the waves paid before: every daemon's shards at
+  the rift's grade. The final boss (`riftBossKind()`: the last wave's Warden, or its Sentinel in
+  F and E rifts, which have no Warden) carries `kRiftBossShare`, 80% of it, and the cache. Two
+  bosses split the share. The other daemons share the last 20% in proportion to their old
+  values; the drones a Warden calls in drop nothing.
+- **The hoard.** The boss bursts into 14 gold shards, with the cache as a large cyan crystal,
+  and they never fade. The HUD gives the boss a gold bar ("holds the hoard and the cache") and
+  the arena a gold ring under it.
+- **The win.** When the last wave falls the rift is won: the collapse clock stops ("won,
+  stable"), and every shard on the floor, the hoard included, flies to the rig on a tether,
+  faster each second (6 units a second, 30 more a second, at most 45). Once the floor is empty,
+  the exit at the centre clears the rift; Esc leaves as a clear with everything at any point.
+- **Leaving early** costs the boss's share. Jacking out or a collapse before the win keeps only
+  the shards already picked up; a crash keeps none.
+- **The rift summary** (`World::riftReport`, not saved) opens on the map 1.2 seconds after the
+  run ends: the outcome and time, daemons deleted by kind, data shards with the boss's hoard,
+  what faded or stayed behind, the cache and what became of it, experience and hull lost.
+  Enter, Space or Esc closes it. Contracts paid on the same turn wait behind it.
+
+The autopilot with the starting rig over 100 seeds, before and after:
+
+| Grade | F | E | D | C | B | A | S |
+|---|---|---|---|---|---|---|---|
+| Clears before | 100 | 100 | 83 | 47 | 17 | 1 | 0 |
+| Clears after | 100 | 100 | 84 | 62 | 18 | 2 | 0 |
+| Shards a clear, before | 214 | 330 | 1134 | 1519 | 1831 | | |
+| Shards a clear, after | 329 | 488 | 1295 | 1620 | 2105 | | |
+
+C clears rise because the stopped clock gives the rig time to reach the exit and the Warden's
+drones no longer lure the autopilot away. A failed run pays far less: at B, A and S the
+average run fell from 1092, 757 and 628 credits to 610, 245 and 157. The rig grades in the
+table above still hold.
 
 ## After milestone 8: Purger strains and bigger hosts
 

@@ -647,7 +647,7 @@ void GameApp::diveRift()
 	m_hud.rift = &*m_rift;
 	m_hud.riftView = &m_rview;
 	m_hud.riftAutopilot = false;
-	m_hud.riftSummary.clear();
+	m_riftEndAge = 0.f;
 	frameRift();
 }
 
@@ -655,7 +655,7 @@ void GameApp::leaveRift()
 {
 	if (!m_rift) return;
 	if (!m_rift->over()) {
-		jackOutRift(*m_rift);	// the summary stays up until the next call
+		jackOutRift(*m_rift);	// the rig drops out a moment later, to the summary
 		return;
 	}
 	if (!m_rift->finished) finishRift(m_world, *m_rift);
@@ -911,6 +911,10 @@ void GameApp::onKey(int key, bool down)
 	}
 	if (m_hud.restoreOpen()) {
 		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closeRestore();
+		return;
+	}
+	if (m_hud.riftReportOpen()) {
+		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closeRiftReport();
 		return;
 	}
 	if (m_hud.paidOpen()) {
@@ -1466,13 +1470,9 @@ void GameApp::frame(float dt, bool capture)
 			}
 		}
 		if (r.outcome == RiftOutcome::Crashed && !r.finished) m_effects.spawn("rig_crash", RiftView::toWorld(r.pos));
-		if (r.over() && !r.finished) {
-			const size_t before = m_world.news.size();
-			finishRift(m_world, r);
-			m_hud.riftSummary.clear();
-			for (size_t i = before; i < m_world.news.size(); ++i)
-				m_hud.riftSummary += (m_hud.riftSummary.empty() ? "" : " ") + m_world.news[i].text;
-		}
+		if (r.over() && !r.finished) finishRift(m_world, r);
+		// a moment to read the outcome, then back to the net and the rift summary
+		if (r.over() && (m_riftEndAge += dt) > kRiftEndHold) leaveRift();
 	}
 	// hostiles engaged during the turn: fight once the rigs get there
 	if (!m_battle && !m_rift && m_world.pendingBattle >= 0 && !m_map.animating()) openBattle();

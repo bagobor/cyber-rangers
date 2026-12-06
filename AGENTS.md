@@ -29,7 +29,11 @@
 - Zero-Day Rifts live in `src/sim/rift.cpp` (`tests/rift_test.cpp`): the map side, the
   real-time run at a fixed 60 Hz, and `riftAutopilot()`. After a balance change, compare the
   autopilot's clear rates with docs/DESIGN.md, Milestone 5. `rift TIER` and `autopilot` show a
-  run in a headless picture.
+  run in a headless picture. `riftShardTotal()` sets what a rift pays and the boss
+  (`RiftEnemy::boss`) carries `kRiftBossShare` of it; keep the total when you change the waves.
+  A daemon that spawns others during `thinkEnemy` pushes to `RiftRun::callIns`, never straight
+  into `enemies`, which the loop holds references into. `finishRift()` writes
+  `World::riftReport` for the summary window.
 - The endgame lives in `src/sim/endgame.cpp` (`tests/endgame_test.cpp`): code fragments,
   research and its four findings, overclocking, the trace on Vex Corrin, Warden Prime, the
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.

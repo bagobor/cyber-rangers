@@ -88,28 +88,51 @@ glm::vec2 spawnPoint(RiftRun& r)
 	return best;
 }
 
+int riftWaves(int grade) { return grade >= 6 ? 5 : grade >= 2 ? 4 : 3; }
+
+/// The daemons of one wave, by RiftFoe.
+std::array<int, kRiftFoes> waveFoes(int g, int wave)
+{
+	const int more = g / 2;
+	int drones = 0, turrets = 0, sentinels = 0, wardens = 0;
+	if (wave == 1) { drones = 6 + more; turrets = 2 + (g >= 6); }
+	else if (wave == 2) { drones = 5 + more; turrets = 2; sentinels = 1 + (g >= 5); }
+	else if (wave == 3) { drones = 6 + more; turrets = 1 + (g >= 2); sentinels = 1 + (g >= 7); }
+	else if (wave == 4) { drones = 3 + more; turrets = more; wardens = 1; }
+	else { drones = 4 + more; sentinels = 2; wardens = 1 + (g >= 8); }
+	return { drones, turrets, sentinels, wardens };
+}
+
+int shardValue(int grade, RiftFoe f)
+{
+	const int k = 2 + grade;	// halves: F 1x, D 2x, B 3x, SSS 5x
+	switch (f) {
+	case RiftFoe::Drone: return 4 * k;
+	case RiftFoe::Turret: return 10 * k;
+	case RiftFoe::Sentinel: return 25 * k;
+	case RiftFoe::Warden: return 125 * k;
+	}
+	return 0;
+}
+
 void startWave(RiftRun& r)
 {
 	++r.wave;
 	r.waveAt = r.time;
-	const int g = r.grade, more = g / 2;
-	int drones = 0, turrets = 0, sentinels = 0, wardens = 0;
-	if (r.wave == 1) { drones = 6 + more; turrets = 2 + (g >= 6); }
-	else if (r.wave == 2) { drones = 5 + more; turrets = 2; sentinels = 1 + (g >= 5); }
-	else if (r.wave == 3) { drones = 6 + more; turrets = 1 + (g >= 2); sentinels = 1 + (g >= 7); }
-	else if (r.wave == 4) { drones = 3 + more; turrets = more; wardens = 1; }
-	else { drones = 4 + more; sentinels = 2; wardens = 1 + (g >= 8); }
+	const std::array<int, kRiftFoes> n = waveFoes(r.grade, r.wave);
+	const bool last = r.wave >= r.waves;
 	float delay = 0.9f;
-	auto spawn = [&](RiftFoe kind, int n) {
-		for (int i = 0; i < n; ++i) {
+	auto spawn = [&](RiftFoe kind) {
+		for (int i = 0; i < n[size_t(kind)]; ++i) {
 			addEnemy(r, kind, spawnPoint(r), delay);
+			r.enemies.back().boss = last && kind == r.bossKind;
 			delay += 0.12f;
 		}
 	};
-	spawn(RiftFoe::Warden, wardens);
-	spawn(RiftFoe::Sentinel, sentinels);
-	spawn(RiftFoe::Turret, turrets);
-	spawn(RiftFoe::Drone, drones);
+	spawn(RiftFoe::Warden);
+	spawn(RiftFoe::Sentinel);
+	spawn(RiftFoe::Turret);
+	spawn(RiftFoe::Drone);
 	r.events.push_back({ RiftEvent::Type::Wave, glm::vec2(0.f) });
 }
 
@@ -141,16 +164,41 @@ void hurtRig(RiftRun& r, float damage)
 	}
 }
 
-int shardValue(const RiftRun& r, RiftFoe f)
+constexpr float kMagnetRamp = 30.f;	///< units a second the won rift's pull gains each second
+constexpr float kMagnetTop = 45.f;
+
+void collect(RiftRun& r, RiftShard& s)
 {
-	const int k = 2 + r.grade;	// halves: F 1x, D 2x, B 3x, SSS 5x
-	switch (f) {
-	case RiftFoe::Drone: return 4 * k;
-	case RiftFoe::Turret: return 10 * k;
-	case RiftFoe::Sentinel: return 25 * k;
-	case RiftFoe::Warden: return 125 * k;
+	if (s.life <= 0.f) return;
+	r.shardCredits += s.value;
+	if (s.boss) r.bossCredits += s.value;
+	if (s.cache) r.cacheTaken = true;
+	s.life = 0.f;
+}
+
+/// The boss's hoard bursts out of it: its share in a ring of shards, and the
+/// cache with the last boss to fall.
+void dropHoard(RiftRun& r, const RiftEnemy& e)
+{
+	constexpr int kPieces = 14;
+	for (int k = 0; k < kPieces; ++k) {
+		const float a = e.phase + 6.2832f * float(k) / float(kPieces);
+		RiftShard s;
+		s.pos = e.pos;
+		s.vel = glm::vec2(std::cos(a), std::sin(a)) * (7.f + 3.f * float(k % 3));
+		s.value = r.bossShare / kPieces + (k == 0 ? r.bossShare % kPieces : 0);
+		s.life = 1e9f;
+		s.boss = true;
+		r.shards.push_back(s);
 	}
-	return 0;
+	const bool lastBoss = std::none_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.boss; });
+	if (lastBoss) {
+		RiftShard c;
+		c.pos = e.pos;
+		c.life = 1e9f;
+		c.cache = true;
+		r.shards.push_back(c);
+	}
 }
 
 void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true)
@@ -162,8 +210,11 @@ void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true)
 	if (e.hp > 0.f) return;
 	e.alive = false;
 	++r.kills;
+	++r.killsBy[size_t(e.kind)];
 	r.events.push_back({ RiftEvent::Type::Kill, e.pos, e.kind });
-	if (drops) r.shards.push_back({ e.pos, shardValue(r, e.kind), 10.f });
+	if (!drops || e.summoned) return;
+	if (e.boss) dropHoard(r, e);
+	else r.shards.push_back({ e.pos, glm::vec2(0.f), std::max(1, int(std::lround(float(shardValue(r.grade, e.kind)) * r.shardScale))), 10.f });
 }
 
 RiftEnemy* enemyById(RiftRun& r, int id)
@@ -296,8 +347,7 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 		}
 		// it calls drones in now and then
 		if (std::fmod(e.phase, 5.f) < dt) {
-			addEnemy(r, RiftFoe::Drone, e.pos + glm::vec2(2.5f, 0.f), 0.6f);
-			addEnemy(r, RiftFoe::Drone, e.pos - glm::vec2(2.5f, 0.f), 0.6f);
+			r.callIns.push_back(e.pos);	// added after the daemons' turn: `e` lives in r.enemies
 		}
 		break;
 	}
@@ -382,6 +432,18 @@ RiftCache riftCache(int grade)
 	return c;
 }
 
+int riftShardTotal(int grade)
+{
+	int total = 0;
+	for (int wave = 1; wave <= riftWaves(grade); ++wave) {
+		const std::array<int, kRiftFoes> n = waveFoes(grade, wave);
+		for (int f = 0; f < kRiftFoes; ++f) total += n[size_t(f)] * shardValue(grade, RiftFoe(f));
+	}
+	return total;
+}
+
+RiftFoe riftBossKind(int grade) { return waveFoes(grade, riftWaves(grade))[size_t(RiftFoe::Warden)] > 0 ? RiftFoe::Warden : RiftFoe::Sentinel; }
+
 int openRift(World& w, int subnet, int grade, int cycles)
 {
 	const int existing = riftIn(w, subnet);
@@ -416,10 +478,18 @@ RiftRun startRift(World& w)
 	if (index >= 0) w.rifts.erase(w.rifts.begin() + index);
 	detail::leaveDock(w, me);
 	r.rng = Rng(w.rng.next());
-	r.waves = r.grade >= 6 ? 5 : r.grade >= 2 ? 4 : 3;
+	r.waves = riftWaves(r.grade);
+	// the boss carries kRiftBossShare of the run's shards; every other daemon shares the rest
+	r.shardTotal = riftShardTotal(r.grade);
+	r.bossKind = riftBossKind(r.grade);
+	const int bosses = waveFoes(r.grade, r.waves)[size_t(r.bossKind)];
+	const float bossPot = kRiftBossShare * float(r.shardTotal);
+	r.bossShare = int(std::lround(bossPot / float(bosses)));
+	const int others = r.shardTotal - bosses * shardValue(r.grade, r.bossKind);
+	r.shardScale = others > 0 ? (float(r.shardTotal) - bossPot) / float(others) : 0.f;
 	r.collapseAt = 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
 	r.chassis = me.chassis;
-	r.hull = float(me.hull);
+	r.hull = r.hullAtStart = float(me.hull);
 	r.maxHull = float(me.maxHull);
 	r.maxFirewall = r.firewall = float(me.maxFirewall);
 	r.speed = 10.f + 1.2f * me.speed;
@@ -461,6 +531,8 @@ void riftStep(RiftRun& r, const RiftInput& in)
 	if (clear && !r.exitOpen) {
 		if (r.wave >= r.waves) {
 			r.exitOpen = true;
+			r.won = true;
+			r.wonAt = r.time;
 			r.events.push_back({ RiftEvent::Type::ExitOpen, glm::vec2(0.f) });
 		} else if ((r.waveDelay -= dt) <= 0.f) {
 			r.enemies.clear();
@@ -470,8 +542,7 @@ void riftStep(RiftRun& r, const RiftInput& in)
 	}
 
 	// daemons
-	const size_t count = r.enemies.size();	// the Warden may add drones
-	for (size_t i = 0; i < count; ++i) {
+	for (size_t i = 0; i < r.enemies.size(); ++i) {
 		RiftEnemy& e = r.enemies[i];
 		if (!e.alive) continue;
 		e.flash = std::max(0.f, e.flash - dt);
@@ -493,6 +564,14 @@ void riftStep(RiftRun& r, const RiftInput& in)
 			}
 		}
 	}
+
+	// the drones a Warden called in
+	for (const glm::vec2 at : r.callIns)
+		for (const float side : { 1.f, -1.f }) {
+			addEnemy(r, RiftFoe::Drone, at + glm::vec2(2.5f * side, 0.f), 0.6f);
+			r.enemies.back().summoned = true;
+		}
+	r.callIns.clear();
 
 	// shots
 	for (RiftBullet& b : r.bullets) {
@@ -533,23 +612,36 @@ void riftStep(RiftRun& r, const RiftInput& in)
 	}
 	r.bullets.erase(std::remove_if(r.bullets.begin(), r.bullets.end(), [](const RiftBullet& b) { return b.life <= 0.f; }), r.bullets.end());
 
-	// shards fly to the rig
+	// shards fly to the rig: when it comes close, and all of them, faster and
+	// faster, once the rift is won
 	for (RiftShard& s : r.shards) {
 		s.life -= dt;
+		if (s.life <= 0.f) {
+			r.faded += s.value;	// nobody picked it up in time
+			continue;
+		}
+		s.pos += s.vel * dt;
+		s.vel *= std::exp(-3.f * dt);
+		s.pos = glm::clamp(s.pos, -r.half, r.half);
 		const glm::vec2 to = r.pos - s.pos;
 		const float d = len(to);
-		if (d < r.magnet) s.pos += norm(to) * std::min(d, 18.f * dt);
-		if (d < 0.8f) {
-			r.shardCredits += s.value;
+		if (r.won) {
+			const float pull = std::min(kMagnetTop, 6.f + kMagnetRamp * (r.time - r.wonAt));
+			s.pos += norm(to) * std::min(d, pull * dt);
+			s.vel *= std::exp(-6.f * dt);
+		} else if (d < r.magnet) {
+			s.pos += norm(to) * std::min(d, 18.f * dt);
+		}
+		if (len(r.pos - s.pos) < 0.8f) {
+			collect(r, s);
 			r.events.push_back({ RiftEvent::Type::Shard, s.pos });
-			s.life = 0.f;
 		}
 	}
 	r.shards.erase(std::remove_if(r.shards.begin(), r.shards.end(), [](const RiftShard& s) { return s.life <= 0.f; }), r.shards.end());
 
 	if (r.over()) return;
-	if (r.exitOpen && len(r.pos) < 1.4f) r.outcome = RiftOutcome::Cleared;
-	else if (r.time >= r.collapseAt) {
+	if (r.exitOpen && r.shards.empty() && len(r.pos) < 1.4f) r.outcome = RiftOutcome::Cleared;
+	else if (!r.won && r.time >= r.collapseAt) {
 		r.outcome = RiftOutcome::Collapsed;
 		r.hull -= r.maxHull * 0.3f;
 		if (r.hull <= 0.f) {
@@ -572,6 +664,13 @@ void riftAdvance(RiftRun& r, const RiftInput& in, float dt)
 void jackOutRift(RiftRun& r)
 {
 	if (r.over()) return;
+	if (r.won) {
+		// the rift is won and stable: leave with everything still on its way in
+		for (RiftShard& s : r.shards) collect(r, s);
+		r.shards.clear();
+		r.outcome = RiftOutcome::Cleared;
+		return;
+	}
 	r.outcome = RiftOutcome::JackedOut;
 	r.hull = std::max(1.f, r.hull - r.maxHull * 0.1f);
 }
@@ -626,10 +725,24 @@ RiftInput riftAutopilot(const RiftRun& r)
 void finishRift(World& w, RiftRun& r)
 {
 	if (r.finished) return;
-	jackOutRift(r);	// still running: counts as jacking out
+	jackOutRift(r);	// still running: counts as jacking out (or leaving, once won)
 	r.finished = true;
 	Agent& me = w.me();
 	const std::string where = w.subnets[size_t(r.subnet)].name;
+	RiftReport& rep = w.riftReport;
+	rep = RiftReport{};
+	rep.pending = true;
+	rep.grade = r.grade;
+	rep.subnet = r.subnet;
+	rep.outcome = uint8_t(r.outcome);
+	rep.won = r.won;
+	rep.seconds = r.time;
+	for (int f = 0; f < kRiftFoes; ++f) rep.kills[size_t(f)] = r.killsBy[size_t(f)];
+	rep.shardCredits = r.outcome == RiftOutcome::Crashed ? 0 : r.shardCredits;
+	rep.bossCredits = r.outcome == RiftOutcome::Crashed ? 0 : r.bossCredits;
+	// a won rift lost only the shards that faded; any other lost what it still held too
+	rep.leftBehind = r.won && r.outcome != RiftOutcome::Crashed ? r.faded : std::max(0, r.shardTotal - rep.shardCredits);
+	rep.hullLost = std::max(0, int(std::lround(r.hullAtStart - r.hull)));
 	// wear from firing, as in battles
 	for (const RiftGun& g : r.guns)
 		if (g.mount >= 0 && g.mount < int(me.mounts.size()))
@@ -649,9 +762,10 @@ void finishRift(World& w, RiftRun& r)
 		w.say(NewsKind::Player, "You pull out of the rift at " + where + " before it closes." + shards);
 		return;
 	}
-	// cleared: the cache
+	// cleared: the cache, which came out of the boss
 	++me.riftsCleared;
-	detail::gainXp(w, me, XpSource::Rifts, 50 * (r.grade + 2));
+	rep.xp = 50 * (r.grade + 2);
+	detail::gainXp(w, me, XpSource::Rifts, rep.xp);
 	const RiftCache rc = riftCache(r.grade);
 	std::string cache;
 	const bool relicFirst = rc.both || w.rng.chance(rc.relicOdds);
@@ -660,9 +774,11 @@ void finishRift(World& w, RiftRun& r)
 		if (int(me.relics.size()) < kRelicSlots) {
 			me.relics.push_back(relic);
 			cache = std::string("a Zero-Day Relic: ") + relicName(relic) + " (" + relicEffect(relic) + ")";
+			rep.cache.push_back(std::string("Zero-Day Relic: ") + relicName(relic) + ", " + relicEffect(relic));
 		} else {
 			me.credits += relicPrice(relic) / 2;
 			cache = std::string("a ") + relicName(relic) + ", sold on the spot for " + std::to_string(relicPrice(relic) / 2) + " credits";
+			rep.cache.push_back(std::string(relicName(relic)) + ", sold for " + std::to_string(relicPrice(relic) / 2) + " cr (relic slots full)");
 		}
 	}
 	if (!relicFirst || rc.both) {
@@ -674,14 +790,17 @@ void finishRift(World& w, RiftRun& r)
 		if (int(me.modules.size()) < slots) {
 			me.modules.push_back(m);
 			cache += std::string("a ") + moduleName(m.kind) + " " + tierName(m.tier) + ", fitted";
+			rep.cache.push_back(std::string(moduleName(m.kind)) + " " + tierName(m.tier) + ", fitted");
 		} else {
 			const int value = modulePrice(m.kind, m.tier) / 2;
 			me.credits += value;
 			cache += std::string("a ") + moduleName(m.kind) + " " + tierName(m.tier) + ", sold for " + std::to_string(value) + " credits (no free slot)";
+			rep.cache.push_back(std::string(moduleName(m.kind)) + " " + tierName(m.tier) + ", sold for " + std::to_string(value) + " cr (no free slot)");
 		}
 	}
 	if (rc.credits > 0) {
 		me.credits += rc.credits;
+		rep.keys = rc.credits;
 		cache += ", and " + std::to_string(rc.credits) + " credits of keys";
 	}
 	refit(me);

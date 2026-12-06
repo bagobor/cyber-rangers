@@ -380,6 +380,24 @@ struct ContractNotice {
 	int standing = 0;			///< by how much
 };
 
+/// The rift the player just left, for the screen's summary. Not saved.
+struct RiftReport {
+	bool pending = false;		///< the player has not read it yet
+	int grade = 0;
+	int subnet = -1;
+	uint8_t outcome = 0;		///< a RiftOutcome (rift.h)
+	bool won = false;			///< the last wave fell
+	float seconds = 0.f;
+	std::array<int, 4> kills{};	///< by RiftFoe: drones, turrets, sentinels, Wardens
+	int shardCredits = 0;		///< every shard the rig picked up
+	int bossCredits = 0;		///< of them, from the boss's hoard
+	int leftBehind = 0;			///< what the run could have paid and did not
+	std::vector<std::string> cache;	///< what the cache held, one line each
+	int keys = 0;				///< credits of keys in the cache
+	int xp = 0;
+	int hullLost = 0;
+};
+
 /// What the last restore cost, for the screen's alert. Not saved.
 struct RestoreNotice {
 	bool pending = false;		///< the player has not read it yet
@@ -489,6 +507,8 @@ struct World {
 	RestoreNotice restore;
 	/// Contracts the player finished that the screen has not confirmed yet.
 	std::vector<ContractNotice> paid;
+	/// The last rift the player left, until the summary is read.
+	RiftReport riftReport;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }

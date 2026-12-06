@@ -218,6 +218,8 @@ private:
 	std::vector<QuestDef> m_quests;		///< data/quests, loaded once
 	std::optional<QuestRun> m_quest;	///< the console, while a text quest runs
 	BattleView m_bview{ m_meshes };
+	static constexpr float kRiftEndHold = 1.2f;	///< seconds the outcome shows before the rig drops out
+	float m_riftEndAge = 0.f;
 	std::optional<RiftRun> m_rift;		///< while the rig is inside a Zero-Day Rift
 	RiftView m_rview{ m_meshes };
 	struct RiftKeys {
