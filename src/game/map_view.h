@@ -33,6 +33,15 @@ public:
 	explicit MapView(const Meshes& meshes) : m_meshes(meshes) {}
 
 	fx::OrbitCamera camera;
+	/// The frame's clear colour under the map, which stands in for the floor
+	/// plate: on screen sRGB 14, 16, 20, 40% of the lit plate's median before
+	/// 2026-12-06. The page clears to it as it is; vsd tonemaps it as the sky,
+	/// which darkens it, so the native value is measured from screenshots.
+#ifdef __EMSCRIPTEN__
+	static constexpr glm::vec3 kFloorClear{ 14.f / 255.f, 16.f / 255.f, 20.f / 255.f };
+#else
+	static constexpr glm::vec3 kFloorClear{ 0.085f, 0.0925f, 0.103f };
+#endif
 
 	/// Frames the charted network inside `free` (window units) of the view
 	/// `vp`; with `glide` the camera flies there instead of cutting.
@@ -78,7 +87,11 @@ private:
 	static uint32_t serverId(int i) { return 100000u + uint32_t(i); }
 	static uint32_t agentId(int i) { return 200000u + uint32_t(i); }
 	static constexpr uint32_t kRingId = 300000u;
-	static constexpr uint32_t kGroundId = 300001u;
+	/// The camera distance at which the floor sits at its own size: nearer or
+	/// farther, it scales with the camera so it never moves on screen.
+	static constexpr float kFloorDistance = 28.f;	// about where a new campaign opens
+	/// The floor's grid and circuitry, against their colours before 2026-12-06.
+	static constexpr float kFloorBrightness = 0.4f;
 	static uint32_t riftId(int subnet, int k) { return 300100u + uint32_t(subnet) * 4u + uint32_t(k); }
 	static uint32_t packetId(int subnet, int k) { return 310000u + uint32_t(subnet) * 16u + uint32_t(k); }
 

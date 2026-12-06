@@ -1500,7 +1500,7 @@ void GameApp::frame(float dt, bool capture)
 	m_effects.update(m_battle ? battleDt : dt);
 	m_effects.collect(m_list);
 
-	const glm::vec3 background(0.005f, 0.012f, 0.025f);
+	const glm::vec3 background = m_rift || m_battle ? glm::vec3(0.005f, 0.012f, 0.025f) : MapView::kFloorClear;
 	const fx::OrbitCamera* camera = m_rift ? &m_rview.camera : m_battle ? &m_bview.camera : &m_map.camera;
 #ifdef __EMSCRIPTEN__
 	(void)capture;

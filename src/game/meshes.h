@@ -51,7 +51,7 @@ struct Meshes {
 	Shape wardenPrime;	///< the Purger hive kernel (the rift Warden until its own model exists)
 	Shape datablock;	///< a lost packet adrift over a subnet, about 0.1 across
 	Shape ring;			///< selection ring (trim only)
-	Shape ground;		///< the dark floor under the map
+	Shape ground;		///< the dark floor under battles and rifts
 
 	/// Builds the stand-ins, then loads data/models/<name>.glb where one exists.
 	void load(fx::AssetCache& assets, const std::string& modelDir);

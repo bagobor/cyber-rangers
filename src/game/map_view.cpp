@@ -338,8 +338,15 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	const Agent& me = w.me();
 
 	// the floor: a faint grid, circuitry with pulses running along it, and
-	// motes of data rising out of it
-	put(list, kGroundId, m_meshes.ground, glm::mat4(1.f), glm::vec4(0.f), 0.f);
+	// motes of data rising out of it. The lines hang from the camera: placed at
+	// the target and scaled with the distance, they project to the same pixels
+	// at every pan and zoom (the map camera never turns), at 40% of their old
+	// brightness. No slab under them: the frame's clear colour (kFloorClear) is
+	// the plate, since vsd's light, which sits near the target, would shade a
+	// lit slab anew at every zoom, and fxforge draws an unlit one over the lines.
+	const float floorScale = camera.distance / kFloorDistance;
+	const glm::mat4 floorAt = glm::scale(glm::translate(glm::mat4(1.f), camera.target), glm::vec3(floorScale));
+	const size_t floorFrom = lines.size();
 	for (int k = -30; k <= 30; ++k) {
 		const float a = float(k);
 		const glm::vec4 c = k % 5 == 0 ? glm::vec4(0.05f, 0.25f, 0.32f, 0.35f) : glm::vec4(0.04f, 0.16f, 0.22f, 0.2f);
@@ -388,6 +395,10 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 		const float h = -0.1f + life * 2.2f;
 		const float a = std::sin(life * kPi) * 0.55f;
 		addLine(lines, { x, h, z }, { x, h + 0.12f, z }, glm::vec4(0.25f, 0.8f, 1.f, a));
+	}
+	for (size_t k = floorFrom; k < lines.size(); ++k) {
+		lines[k].pos = glm::vec3(floorAt * glm::vec4(lines[k].pos, 1.f));
+		lines[k].color = glm::vec4(glm::vec3(lines[k].color) * kFloorBrightness, lines[k].color.a);
 	}
 
 	// links: both ends charted; a charted subnet's links into the unknown fade out
