@@ -6,6 +6,7 @@
 
 #include "sim/save.h"
 #include "sim/salvage.h"
+#include "sim/tech.h"
 #include "sim/fitting.h"
 #include "sim/skills.h"
 #include "sim/wing.h"
@@ -278,6 +279,16 @@ template <class A> void io(A& a, Server& x)
 	v(a, x.trades);
 	v(a, x.shop);
 	if (a.version >= 3) v(a, x.recruits);
+	if (a.version >= 7) {
+		v(a, x.tech);
+		v(a, x.project);
+		v(a, x.progress);
+		v(a, x.starved);
+		v(a, x.playerFed);
+		v(a, x.seenAt);
+		v(a, x.seenBuy);
+		v(a, x.seenSell);
+	}
 	a.line();
 }
 
@@ -445,7 +456,9 @@ bool sane(const World& w, std::string* why)
 		return true;
 	};
 	for (const Server& s : w.servers) {
-		if (!in(s.subnet, subnets, false) || !enumOk(s.kind, kServerKinds)) return fail(why, "bad server");
+		if (!in(s.subnet, subnets, false) || !enumOk(s.kind, kServerKinds) || s.tech < 1 || s.tech > 3 || s.seenAt < -1 ||
+			s.project < -1 || s.project >= projectCount() || s.progress < 0)
+			return fail(why, "bad server");
 		for (const Agent& r : s.recruits)
 			if (!agentOk(r)) return fail(why, "bad recruit");
 		for (const ShopItem& i : s.shop) {
@@ -548,6 +561,8 @@ bool readSave(std::istream& in, World& w, std::string* why)
 	if (info.version < 4) detail::initFinance(loaded);
 	// and lost packets drift where a new network would hold them
 	if (info.version < 6) detail::seedPackets(loaded);
+	// and the servers get their tech tiers, the markets as they were
+	if (info.version < 7) detail::assignTech(loaded, false);
 	w = std::move(loaded);
 	return true;
 }

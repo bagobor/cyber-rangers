@@ -188,9 +188,20 @@ struct Server {
 	/// The stock at which a good sells at its base price.
 	GoodArray equilibrium{};
 	bool trades = true;	///< has a market
+	int tech = 2;		///< tech tier 1..3 (tech.h): what the market makes and wants, how far the shop goes
+	/// A hub's development (tech.h): its project in the tree (-1 none), units
+	/// fed into it, cycles it has gone hungry, and the player's share.
+	int project = -1;
+	int progress = 0;
+	int starved = 0;
+	int playerFed = 0;
 	std::vector<ShopItem> shop;	///< hubs and darknet relays; restocked now and then
 	/// Ranger Nodes: Rangers for hire as wingmen (wing.h), id -1 until hired.
 	std::vector<Agent> recruits;
+	/// The player's price log (tech.h): what the market asked and paid when
+	/// the player last stood in its subnet. seenAt = -1: never seen.
+	int seenAt = -1;
+	GoodArray seenBuy{}, seenSell{};
 };
 
 struct Subnet {

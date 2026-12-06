@@ -171,6 +171,7 @@ TEST_CASE("token prices follow the war, stay positive and keep a bounded history
 	}
 	// the exchanges have their own dice: trading leaves the war alone
 	World a = generate(7), b = generate(7);
+	dockAtExchange(a);	// the same place: the rig's whereabouts move the war
 	dockAtExchange(b);
 	b.me().credits = 5000;
 	REQUIRE(buyToken(b, b.player, Token::HypeCoin, 20));

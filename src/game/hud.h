@@ -198,6 +198,16 @@ private:
 	void executePanel(fx::Painter& p, const fx::Box& b);
 	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
 
+	// tech tiers and development (hud_tech.cpp)
+	/// A small "T2" badge from (x, y), 16 high; returns the x after it.
+	float tierBadge(fx::Painter& p, float x, float y, int tier);
+	/// Arrows and goods: what the market makes, then what it wants; returns the x after them.
+	float trendRow(fx::Painter& p, float x, float y, const Server& s, float tile);
+	/// A hub's project, its progress and the goods it needs, under its row; returns the y below.
+	float hubDevLine(fx::Painter& p, const fx::Box& r, const Server& s);
+	/// The card for the market under the cursor in the subnet panel (set m_priceServer and m_priceAt).
+	void priceCard(fx::Painter& p, const fx::Box& area);
+
 	// hud_menu.cpp
 	void drawMenu(fx::Painter& p, const fx::Box& area);
 	void titleScreen(fx::Painter& p, const fx::Box& area);
@@ -243,6 +253,8 @@ private:
 	std::vector<fx::Box> m_buttons, m_lastButtons;	///< live buttons, for touch
 	std::vector<fx::Box> m_fields, m_lastFields;	///< text fields, for touch
 	std::string m_tip;
+	int m_priceServer = -1;		///< the market whose price card shows this frame
+	glm::vec2 m_priceAt{ 0.f };
 	std::string m_toast;
 	bool m_toastError = false;
 	bool m_toastBanner = false;	///< the toast did not fit the top bar this frame

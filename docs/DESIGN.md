@@ -579,6 +579,57 @@ sell. The code is `src/sim/salvage.*` (tests in `tests/salvage_test.cpp`) and
 - **Save version 6** adds `Agent::salvage` and `recovering` and `World::fields`. Older saves
   load with the fields a new network would hold.
 
+## After milestone 8: tech tiers and hub development
+
+The user asked how a player checks a node's tech level for trading, then asked that trade
+move what a node wants and sells, and that its needs change over many cycles along a
+development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) and
+`src/game/hud_tech.cpp`.
+
+- **Tiers** (`Server::tech`, 1 to 3): a server starts at its faction's level (fitting.h),
+  one lower 20% of the time and one higher 20%; R&D Sandboxes are tier 3 and darknet relays
+  random. On a hub the tier adds flow on top of the faction's profile: tier 1 +1.2 a cycle to
+  plain goods (bandwidth, firmware) and -1.4 to advanced ones (blueprints, compute); tier 3
+  +1.0 to advanced and -1.2 to plain. A hub's shop sells marks up to its tier.
+- **The development tree**: a hub works on one project at a time.
+
+  | Tier | Project | Needs | Units | Done |
+  |---|---|---|---|---|
+  | 1 | Backbone uplink | blueprints, compute | 160 | tier 2 |
+  | 1 | Bandwidth farm | firmware, medical algorithms | 70 | +1 bandwidth a cycle |
+  | 1 | Patch depot | bandwidth, compute | 70 | +1 firmware |
+  | 2 | Fab lab | blueprints, compute | 220 | tier 3 |
+  | 2 | Sim parlours | bandwidth, compute | 90 | +1 luxury sims |
+  | 2 | Clinic wing | firmware, blueprints | 90 | +1 medical algorithms |
+  | 3 | Research grid | firmware, luxury sims | 130 | +1 blueprints |
+  | 3 | Compute spire | bandwidth, medical algorithms | 130 | +1 compute |
+
+  Each cycle the project takes up to 4 units of each needed good from stock (stock / 12 + 1,
+  so a full store feeds it fastest). The market counts those goods as wanted, and their
+  prices climb as the project eats the stock, which draws AI traders in. A boost tops out at
+  5 a cycle. After a project the hub picks another for its tier, never the same one twice in
+  a row when there is a choice.
+- **Hunger**: a cycle with nothing fed (for a core, under 3 units) adds one to
+  `Server::starved`, a fed cycle takes one off. At 12 the hub loses half its progress, and a
+  core falls back to a tier 2 town. Infection over 30% stalls the work; a quarantined hub
+  loses 2 units of progress a cycle.
+- **The player's part**: what the player sells a hub of its project's goods counts in
+  `Server::playerFed`. If that reaches a quarter of the project when it is done, the player
+  gets 6 credits a unit and Trade experience.
+- **Over a war** (no player, Standard network, 300 cycles, 6 seeds): about 29 hubs make
+  20 to 40 tier changes, up and down in roughly equal numbers, and each hub finishes a project
+  every 45 cycles or so. The tiers stay mixed: seed 1 runs 5/13/11 (tier 1/2/3) at cycle 0
+  and 2/15/12 at cycle 300.
+- **What the player sees**: a tier badge on each market in the subnet panel, with the hub's
+  project, progress and needed goods under it. Hovering a market shows a price card: tier,
+  project, and every good's buy and sell price, live where the rig stands, else from the
+  price log (`Server::seenAt`, `seenBuy`, `seenSell`, written whenever the player stands in
+  the subnet), with its age. The map's hover card lists each visited market's tier, what it
+  makes and what it wants (a bar under goods its project needs). The market tab names the
+  project and marks goods made and wanted.
+- **Save version 7** adds the tiers, the projects and the price log. Older saves get tiers
+  and projects from the seed, with their markets as they were, and an empty price log.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

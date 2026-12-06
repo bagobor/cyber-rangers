@@ -69,13 +69,13 @@ TEST_CASE("the player starts on a Pathfinder with three weapons and a firewall g
 		if (a.kind == AgentKind::Ranger) CHECK(a.chassis >= 0);
 }
 
-TEST_CASE("shops follow the owner's tech level")
+TEST_CASE("shops follow the hub's tech tier")
 {
 	for (uint64_t seed : { 1ull, 2ull, 3ull }) {
 		const World w = generate(seed);
 		for (const Server& s : w.servers) {
 			if (s.kind == ServerKind::Hub) {
-				const int top = techTier(w.subnets[size_t(s.subnet)].owner);
+				const int top = s.tech;
 				CHECK(findItem(s, ShopItem::Kind::Weapon, int(Weapon::Icebreaker), 1) >= 0);
 				CHECK(findItem(s, ShopItem::Kind::Chassis, 0) >= 0);	// Couriers everywhere
 				for (const ShopItem& it : s.shop) {

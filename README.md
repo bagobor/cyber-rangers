@@ -26,6 +26,14 @@ Saves stay in the browser.
   point. Routes follow charted subnets only. A faint radar sweep, a beam and a tag mark your rig, and an arrow on
   the map's edge points to it when it is out of view.
 - Trading: 8 data goods, prices that follow stock, contraband at darknet relays.
+- Tech tiers and development: every market runs at tier 1 (outpost), 2 (town) or 3 (core).
+  Outposts make plain goods and want advanced ones; cores the other way round. Each hub works
+  through a development tree, one project at a time. The two goods a project needs are what
+  the hub wants most, and selling them there speeds it up. A finished project raises the tier
+  or makes the hub produce more of one good; a core that goes short slips back to a town.
+  Supply a quarter of a project and the admins pay a bonus. Visited subnets show each
+  market's tier and what it makes and wants; hover a market in the subnet panel for its
+  prices from your last visit.
 - Lost packets: data cubes drift round some subnets, and deleted swarms and black-hats leave
   debris. Undock there and press RECOVER to pull a few a cycle into the hold as raw salvage:
   header scrap, orphan keys, firmware shards and ghost frames. Each kind of server pays for

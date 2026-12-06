@@ -2,6 +2,7 @@
 
 #include "sim/world.h"
 #include "sim/salvage.h"
+#include "sim/tech.h"
 #include "sim/skills.h"
 #include "sim/contracts.h"
 #include "sim/endgame.h"
@@ -223,6 +224,7 @@ void explore(World& w, int subnet)
 {
 	const int n = int(w.subnets.size());
 	if (subnet < 0 || subnet >= n) return;
+	detail::notePrices(w, subnet);
 	if (w.charts.size() != size_t(n)) return;	// an old save: all charted
 	w.charts[size_t(subnet)] = Chart::Visited;
 	const Agent& me = w.me();
@@ -393,6 +395,7 @@ bool sell(World& w, int id, Good g, int qty, std::string* why)
 		--a.cargo[size_t(g)];
 		++s.stock[size_t(g)];
 	}
+	detail::noteSale(w, a, a.docked, g, qty);
 	detail::gainXp(w, a, XpSource::Trade, profit / 25);
 	return true;
 }
@@ -1019,6 +1022,7 @@ void endTurn(World& w)
 	reinforce(w);
 	spawn(w);
 	economy(w);
+	detail::develop(w);
 	repairDocked(w);
 	detail::payWing(w);
 	detail::updateFinance(w);
@@ -1046,6 +1050,8 @@ void endTurn(World& w)
 		if (a.downTurns > 0) --a.downTurns;
 	detail::syncWing(w);
 	++w.cycle;
+	// the price log is current where the rig stands
+	if (w.me().alive && !w.me().travelling()) detail::notePrices(w, w.me().subnet);
 	checkContracts(w);
 	// keep the feed bounded
 	if (w.news.size() > 400) w.news.erase(w.news.begin(), w.news.begin() + 100);

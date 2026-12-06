@@ -270,6 +270,19 @@ TEST_CASE("a version 1 save still loads, without a route")
 	// and lost packets drift as in a new network
 	CHECK_FALSE(back.fields.empty());
 	a.fields = back.fields;
+	// and the servers start over on tiers and projects, the price log empty
+	for (size_t i = 0; i < a.servers.size(); ++i) {
+		CHECK(back.servers[i].seenAt == -1);
+		Server& s = a.servers[i];
+		const Server& o = back.servers[i];
+		s.tech = o.tech;
+		s.project = o.project;
+		s.progress = o.progress;
+		s.starved = o.starved;
+		s.playerFed = o.playerFed;
+		s.seenAt = -1;
+		s.seenBuy = s.seenSell = {};
+	}
 	CHECK(text(back) == text(a));
 }
 

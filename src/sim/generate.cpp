@@ -2,6 +2,7 @@
 // markets, and the agents a campaign starts with.
 
 #include "sim/salvage.h"
+#include "sim/tech.h"
 #include "sim/world.h"
 #include "sim/endgame.h"
 #include "sim/contracts.h"
@@ -276,6 +277,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		s.subnet = subnet;
 		s.name = w.subnets[size_t(subnet)].name + " " + serverKindName(kind);
 		s.trades = kind == ServerKind::Hub || kind == ServerKind::Darknet;
+		s.tech = techTier(w.subnets[size_t(subnet)].owner);	// assignTech() sets the real one below
 		setupMarket(rng, s, w.subnets[size_t(subnet)].owner);
 		stockShop(rng, s, w.subnets[size_t(subnet)].owner);
 		w.subnets[size_t(subnet)].servers.push_back(int(w.servers.size()));
@@ -378,6 +380,8 @@ World generate(uint64_t seed, const GenOptions& o)
 		addAgent(a);
 	}
 	detail::spawnPrime(w);
+	// tech tiers, from their own stream so the rest of the network stays as it was
+	detail::assignTech(w, true);
 	// the player's charts: home and its neighbours, and the Deep Subnet
 	w.charts.assign(size_t(n), Chart::Hidden);
 	explore(w, w.me().subnet);

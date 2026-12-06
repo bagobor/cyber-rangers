@@ -17,7 +17,9 @@
 // wage and unpaid, Server::recruits); 4 adds the exchanges (Agent::deposit,
 // debt, debtDue, tokens and tokenCost, World::tokenPrice and tokenHistory);
 // 5 adds the player's charts (World::charts); 6 adds lost packets
-// (Agent::salvage and recovering, World::fields).
+// (Agent::salvage and recovering, World::fields); 7 adds tech tiers, hub
+// development and the price log (Server::tech, project, progress, starved,
+// playerFed, seenAt, seenBuy and seenSell).
 
 #include "sim/world.h"
 
@@ -26,7 +28,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 6;
+constexpr int kSaveVersion = 7;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

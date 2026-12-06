@@ -8,6 +8,7 @@
 #include "sim/skills.h"
 #include "sim/rift.h"
 #include "sim/salvage.h"
+#include "sim/tech.h"
 
 #include <algorithm>
 #include <cmath>
@@ -275,6 +276,7 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		rangerPanel(p, area);
 	}
 
+	priceCard(p, area);
 	drawTip(p, area);
 	m_lastPanels = m_panels;
 }
@@ -529,10 +531,21 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 	} else { how = "No charted route: explore toward it"; howColor = ui::bad; }
 	lines.push_back({ how, howColor });
 
+	// its markets, once visited: tier, what each makes and wants
+	std::vector<int> markets;
+	if (m_w.chart(i) == Chart::Visited)
+		for (int sv : s.servers)
+			if (m_w.servers[size_t(sv)].trades) markets.push_back(sv);
 	float w = p.textWidth(s.name) + 24.f;
+	for (int sv : markets) {
+		int n = 0;
+		for (int g = 0; g < kGoods; ++g) n += marketTrend(m_w.servers[size_t(sv)], Good(g)) != 0;
+		w = std::max(w, 24.f + 72.f + 18.f * float(n) + 30.f);
+	}
 	for (const auto& [t, c] : lines) w = std::max(w, p.textWidth(t, true) + 24.f);
 	if (!hint.empty()) w = std::max(w, p.textWidth(hint, true) + 24.f);
-	const float h = 30.f + 16.f * float(lines.size()) + (who.empty() ? 0.f : 22.f) + (hint.empty() ? 6.f : 28.f);
+	const float h = 30.f + 16.f * float(lines.size()) + (who.empty() ? 0.f : 22.f) + (hint.empty() ? 6.f : 28.f) +
+		(markets.empty() ? 0.f : 6.f + 22.f * float(markets.size()));
 	fx::Box b{ mouse.x + 18.f, mouse.y + 14.f, mouse.x + 18.f + w, mouse.y + 14.f + h };
 	if (b.x1 > area.x1 - 8.f) { b.x0 -= w + 30.f; b.x1 -= w + 30.f; }
 	if (b.y1 > area.y1 - 8.f) { b.y0 -= h + 24.f; b.y1 -= h + 24.f; }
@@ -552,6 +565,17 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 		}
 		p.text(row(in, y, 16.f), lines[k].first, lines[k].second, fx::Align::Left, true);
 		y += 16.f;
+	}
+	if (!markets.empty()) {
+		y += 6.f;
+		for (int sv : markets) {
+			const Server& m = m_w.servers[size_t(sv)];
+			const float x = tierBadge(p, in.x0, y + 1.f, m.tech);
+			p.text({ x + 6.f, y, x + 64.f, y + 18.f }, m.kind == ServerKind::Darknet ? "darknet" : tierTitle(m.tech), ui::dim, fx::Align::Left,
+				true);
+			trendRow(p, in.x0 + 72.f, y + 1.f, m, 16.f);
+			y += 22.f;
+		}
 	}
 	if (!hint.empty()) {
 		p.rect({ in.x0, y + 5.f, in.x1, y + 6.f }, ui::withAlpha(ui::plate, 0.6f));
@@ -656,7 +680,9 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			}
 			const bool docked = me.docked == sv;
 			drawIcon(p, kindIcon, { r.x0 + 10.f, r.y0 + 13.f }, 17.f, docked ? ui::cyan : ui::label);
-			p.text({ r.x0 + 26.f, r.y0, r.x1 - 70.f, r.y1 }, server.name, docked ? ui::cyan : ui::text, fx::Align::Left, true);
+			const float nameW = std::min(p.textWidth(server.name, true), r.w() - 126.f);
+			p.text({ r.x0 + 26.f, r.y0, r.x0 + 26.f + nameW, r.y1 }, server.name, docked ? ui::cyan : ui::text, fx::Align::Left, true);
+			if (server.trades) tierBadge(p, r.x0 + 32.f + nameW, r.y0 + 5.f, server.tech);
 			const char* what = "services come later";
 			switch (server.kind) {
 			case ServerKind::Hub: what = "market, shop, jobs"; break;
@@ -669,7 +695,16 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			}
 			const bool dockable = server.trades || server.kind == ServerKind::Clinic || server.kind == ServerKind::RnD ||
 				server.kind == ServerKind::RangerNode || server.kind == ServerKind::Exchange;
-			tip({ r.x0, r.y0, r.x1 - 70.f, r.y1 }, std::string(serverKindName(server.kind)) + ": " + what);
+			// a market: its project under it, and its price card on hover
+			float rowEnd = r.y1;
+			if (server.kind == ServerKind::Hub && server.project >= 0 && y + 52.f < in.y1)
+				rowEnd = hubDevLine(p, { r.x0 + 26.f, r.y1 + 1.f, r.x1, r.y1 + 21.f }, server);
+			if (server.trades && fx::Box{ r.x0, r.y0, r.x1 - 70.f, rowEnd }.contains(m_in->mouse)) {
+				m_priceServer = sv;
+				m_priceAt = { b.x1 + 8.f, r.y0 };
+			} else {
+				tip({ r.x0, r.y0, r.x1 - 70.f, r.y1 }, std::string(serverKindName(server.kind)) + ": " + what);
+			}
 			if (here && dockable) {
 				if (me.docked == sv) {
 					if (button(p, { r.x1 - 64.f, r.y0, r.x1, r.y1 }, "Undock", !busy)) orderUndock(m_w, m_w.player);
@@ -679,7 +714,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 						toast(why, true);
 				}
 			}
-			y += 30.f;
+			y = std::max(y + 30.f, rowEnd + 6.f);
 		}
 	} else if (s.deep) {
 		p.text(row(in, y, 16.f), "No servers. Something vast answers instead.", ui::bad, fx::Align::Left, true);
@@ -815,6 +850,23 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 	Server& s = m_w.servers[size_t(me.docked)];
 	const float cName = in.x0 + 32.f, cStock = in.x0 + 182.f, cBuy = in.x0 + 222.f, cSell = in.x0 + 260.f, cHold = in.x0 + 298.f,
 				cBtn = in.x0 + 330.f;
+	// the hub's tier and what it is building, and the player's part in it
+	{
+		const float x = tierBadge(p, in.x0, y, s.tech);
+		std::string line = s.kind == ServerKind::Darknet ? std::string("Darknet stock") : std::string("Tier ") + std::to_string(s.tech) + " " + tierTitle(s.tech);
+		if (s.project >= 0) {
+			const ProjectSpec& pr = projectSpec(s.project);
+			line += ", building " + std::string(pr.name) + " " + std::to_string(std::clamp(s.progress * 100 / std::max(1, pr.goal), 0, 100)) + "%";
+			if (s.playerFed > 0) line += ", " + std::to_string(s.playerFed) + " from you";
+		}
+		p.text({ x + 8.f, y, in.x1, y + 16.f }, line, ui::text, fx::Align::Left, true);
+		if (s.project >= 0) {
+			const ProjectSpec& pr = projectSpec(s.project);
+			tip({ in.x0, y, in.x1, y + 16.f }, std::string(pr.blurb) + " Sell it " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) +
+				": a quarter of the work earns a bonus.");
+		}
+		y += 22.f;
+	}
 	auto header = [&](float x, const char* t) { p.text({ x, y, x + 60.f, y + 14.f }, t, ui::label, fx::Align::Left, true); };
 	header(in.x0, "Good");
 	header(cStock, "Stock");
@@ -830,8 +882,19 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 		const fx::Box r{ in.x0, y, in.x1, y + rh };
 		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
 		drawGood(p, g, { in.x0 + 13.f, y + rh * 0.5f }, 26.f);
-		p.text({ cName, y, cStock - 4.f, y + rh }, goodName(g), goodContraband(g) ? ui::warn : ui::text, fx::Align::Left, true);
+		const bool needed = projectNeeds(s, g);
+		p.text({ cName, y, cStock - 16.f, y + rh }, goodName(g), goodContraband(g) ? ui::warn : needed ? glm::vec4(1.f, 0.7f, 0.3f, 1.f) : ui::text,
+			fx::Align::Left, true);
+		if (const int trend = marketTrend(s, g); trend != 0) {
+			const glm::vec2 c{ cStock - 9.f, y + rh * 0.5f };
+			const glm::vec4 col = trend > 0 ? glm::vec4(0.4f, 1.f, 0.55f, 1.f) : glm::vec4(1.f, 0.7f, 0.3f, 1.f);
+			if (trend > 0) p.triangle({ c.x, c.y - 4.f }, { c.x + 4.f, c.y + 3.f }, { c.x - 4.f, c.y + 3.f }, col);
+			else p.triangle({ c.x - 4.f, c.y - 3.f }, { c.x + 4.f, c.y - 3.f }, { c.x, c.y + 4.f }, col);
+		}
 		if (goodContraband(g)) tip({ in.x0, y, cStock - 4.f, y + rh }, "Contraband: only darknet relays and Proxy-Guild hubs trade it");
+		else if (needed) tip({ in.x0, y, cStock - 4.f, y + rh }, "Its project needs this: it pays well, and your sales count toward the work");
+		else if (marketTrend(s, g) > 0) tip({ in.x0, y, cStock - 4.f, y + rh }, "Made here: stock grows each cycle");
+		else if (marketTrend(s, g) < 0) tip({ in.x0, y, cStock - 4.f, y + rh }, "Wanted here: stock runs down each cycle");
 		p.text({ cStock, y, cBuy - 4.f, y + rh }, std::to_string(s.stock[size_t(gi)]), ui::dim, fx::Align::Left, true);
 		p.text({ cBuy, y, cSell - 4.f, y + rh }, std::to_string(buyPrice(s, g)), ui::text, fx::Align::Left, true);
 		p.text({ cSell, y, cHold - 4.f, y + rh }, std::to_string(sellPrice(s, g)), ui::text, fx::Align::Left, true);

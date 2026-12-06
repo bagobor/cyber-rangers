@@ -206,7 +206,7 @@ void stockShop(Rng& rng, Server& s, Faction owner)
 		s.shop.push_back({ kind, id, tier, int(std::lround(float(basePrice(kind, id, tier)) * markup)) });
 	};
 	if (s.kind == ServerKind::Hub) {
-		const int top = techTier(owner);
+		const int top = std::clamp(s.tech, 1, 3);
 		for (int c = 0; c < kChassisCount; ++c) {
 			const ChassisSpec& spec = kChassis[c];
 			if (spec.tier > top) continue;
