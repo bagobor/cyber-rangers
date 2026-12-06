@@ -407,3 +407,149 @@ TEST_CASE("leaving before the boss falls leaves its share behind")
 	CHECK(rep.leftBehind >= int(0.8f * float(r.shardTotal)));
 	CHECK(rep.cache.empty());
 }
+
+namespace {
+
+World withCarrier(uint64_t seed, int grade)
+{
+	World w = generate(seed);
+	w.rifts.clear();
+	openRift(w, w.me().subnet, grade, 8, RiftKind::Carrier);
+	return w;
+}
+
+const RiftEnemy* carrierOf(const RiftRun& r)
+{
+	for (const RiftEnemy& e : r.enemies)
+		if (e.alive && e.kind == RiftFoe::Carrier) return &e;
+	return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("a Carrier rift pays half the shards, all but a fifth on the Carrier")
+{
+	for (int g = 0; g < kRiftGrades; ++g) {
+		CHECK(riftShardTotal(g, RiftKind::Carrier) == int(std::lround(kCarrierPay * float(riftShardTotal(g)))));
+		CHECK(riftBossKind(g, RiftKind::Carrier) == RiftFoe::Carrier);
+		CHECK(riftCores(g) == 2 + g / 2);
+	}
+	World w = withCarrier(2, 2);
+	const RiftRun r = startRift(w);
+	CHECK(r.kind == RiftKind::Carrier);
+	CHECK(r.waves == riftWaves(2, RiftKind::Carrier));
+	CHECK(r.bossKind == RiftFoe::Carrier);
+	CHECK(r.bossShare == int(std::lround(kRiftBossShare * float(r.shardTotal))));
+}
+
+TEST_CASE("the Carrier's shield soaks hits, breaks, reboots and regrows; its bay launches drones")
+{
+	World w = withCarrier(5, 0);
+	RiftRun r = startRift(w);
+	// skip the escort waves: the last wave is the Carrier's
+	r.wave = r.waves - 1;
+	r.enemies.clear();
+	r.waveDelay = 0.f;
+	riftStep(r, RiftInput{});
+	const RiftEnemy* c = carrierOf(r);
+	REQUIRE(c);
+	CHECK(c->boss);
+	CHECK(c->shield == c->maxShield);
+	for (int i = 0; i < 120; ++i) riftStep(r, RiftInput{});	// it materialises
+	// by id: launches grow r.enemies, so a reference into it would dangle
+	const int id = carrierOf(r)->id;
+	auto C = [&]() -> RiftEnemy& { return *std::find_if(r.enemies.begin(), r.enemies.end(), [&](const RiftEnemy& o) { return o.id == id; }); };
+	const float hp = C().hp;
+	// a hit lands on the shield, not the hull
+	r.pos = C().pos + glm::vec2(4.f, 0.f);
+	RiftBullet b;
+	b.pos = C().pos;
+	b.damage = 50.f;
+	b.life = 1.f;
+	b.pos = C().pos;
+	r.bullets.push_back(b);
+	riftStep(r, RiftInput{});
+	CHECK(C().hp == hp);
+	CHECK(C().shield == doctest::Approx(C().maxShield - 50.f));
+	// break it: it stays down, then reboots at kShieldReboot
+	C().shield = 1.f;
+	b.pos = C().pos;
+	r.bullets.push_back(b);
+	riftStep(r, RiftInput{});
+	CHECK(C().shield == 0.f);
+	CHECK(C().shieldDown > 0.f);
+	b.pos = C().pos;
+	r.bullets.push_back(b);
+	riftStep(r, RiftInput{});
+	CHECK(C().hp < hp);
+	for (int i = 0; i < int(kShieldDown * 60.f) + 2; ++i) riftStep(r, RiftInput{});
+	CHECK(C().shield >= kShieldReboot * C().maxShield);
+	// the bay launched drones meanwhile (riftStep keeps the events of every step)
+	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::Launch; }));
+	// the Carrier falls: its drones drop dead, and the rift is won
+	r.launches.push_back(C().pos);
+	riftStep(r, RiftInput{});
+	REQUIRE(std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.summoned; }));
+	C().shield = 0.f;
+	C().shieldDown = kShieldDown;	// just broken: no regrowth this step
+	C().hp = 1.f;
+	b.pos = C().pos;
+	r.bullets.push_back(b);
+	for (int i = 0; i < 2; ++i) riftStep(r, RiftInput{});
+	CHECK_FALSE(std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.summoned; }));
+	CHECK(r.killsBy[size_t(RiftFoe::Carrier)] == 1);
+}
+
+TEST_CASE("clearing a Carrier rift brings out carrier cores and no relic or module")
+{
+	for (uint64_t seed = 1; seed < 12; ++seed) {
+		World w = withCarrier(seed, 1);
+		const int relics = int(w.me().relics.size()), modules = int(w.me().modules.size());
+		RiftRun r = startRift(w);
+		autopilot(r);
+		if (r.outcome != RiftOutcome::Cleared) continue;
+		finishRift(w, r);
+		CHECK(w.me().cores == riftCores(1));
+		CHECK(int(w.me().relics.size()) == relics);
+		CHECK(int(w.me().modules.size()) == modules);
+		const RiftReport& rep = w.riftReport;
+		CHECK(rep.kind == uint8_t(RiftKind::Carrier));
+		CHECK(rep.cores == riftCores(1));
+		CHECK(rep.keys == 0);
+		CHECK(rep.cache.empty());
+		CHECK(rep.kills[size_t(RiftFoe::Carrier)] == 1);
+		CHECK(rep.shardCredits >= int(kRiftBossShare * float(riftShardTotal(1, RiftKind::Carrier))));
+		CHECK(rep.shardCredits <= riftShardTotal(1, RiftKind::Carrier) + 5);	// rounding
+		return;
+	}
+	FAIL("no seed cleared a grade E Carrier rift");
+}
+
+TEST_CASE("the autopilot handles Carrier rifts about as well as standard ones")
+{
+	int clears = 0;
+	for (uint64_t seed = 1; seed <= 12; ++seed) {
+		World w = withCarrier(seed, 0);
+		RiftRun r = startRift(w);
+		autopilot(r);
+		clears += r.outcome == RiftOutcome::Cleared;
+	}
+	CHECK(clears >= 11);
+}
+
+TEST_CASE("Carrier rifts and cores survive a save")
+{
+	World w = withCarrier(3, 4);
+	w.me().cores = 7;
+	w.me().blueprints = 0b101;
+	std::stringstream s;
+	writeSave(w, s);
+	World back;
+	std::string why;
+	REQUIRE_MESSAGE(readSave(s, back, &why), why);
+	REQUIRE(back.rifts.size() == 1);
+	CHECK(back.rifts[0].kind == RiftKind::Carrier);
+	CHECK(back.rifts[0].grade == 4);
+	CHECK(back.me().cores == 7);
+	CHECK(back.me().blueprints == 0b101u);
+}

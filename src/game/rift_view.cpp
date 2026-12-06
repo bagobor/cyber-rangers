@@ -44,6 +44,8 @@ const glm::vec4 kHostileShot{ 1.f, 0.35f, 0.2f, 1.f };
 const glm::vec4 kShard{ 0.7f, 1.f, 0.35f, 1.f };
 const glm::vec4 kHoard{ 1.f, 0.8f, 0.25f, 1.f };	///< the boss's share
 const glm::vec4 kCache{ 0.35f, 1.f, 1.f, 1.f };
+const glm::vec4 kCores{ 1.f, 0.5f, 0.85f, 1.f };	///< a Carrier's cache: carrier cores
+const glm::vec4 kShield{ 0.3f, 0.85f, 1.f, 1.f };
 
 } // namespace
 
@@ -54,6 +56,7 @@ glm::vec4 foeColor(RiftFoe f)
 	case RiftFoe::Turret: return { 1.f, 0.55f, 0.15f, 1.f };
 	case RiftFoe::Sentinel: return { 1.f, 0.2f, 0.85f, 1.f };
 	case RiftFoe::Warden: return { 1.f, 0.12f, 0.2f, 1.f };
+	case RiftFoe::Carrier: return { 1.f, 0.42f, 0.12f, 1.f };
 	}
 	return glm::vec4(1.f);
 }
@@ -160,8 +163,15 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 	for (const RiftShard& s : r.shards) {
 		const float blink = !s.boss && !s.cache && s.life < 2.f && std::fmod(m_time * 8.f, 1.f) < 0.5f ? 0.3f : 1.f;
 		const glm::vec3 at = toWorld(s.pos, 0.25f + 0.05f * std::sin(m_time * 4.f + s.pos.x));
-		const glm::vec4 col = s.cache ? kCache : s.boss ? kHoard : kShard;
-		if (s.cache) {
+		const glm::vec4 col = s.cache ? (r.kind == RiftKind::Carrier ? kCores : kCache) : s.boss ? kHoard : kShard;
+		if (s.cache && r.kind == RiftKind::Carrier) {
+			// the carrier cores: a cluster of crystals turning round each other
+			for (int k = 0; k < 3; ++k) {
+				const float a = m_time * 1.5f + 2.094f * float(k);
+				diamond(lines, at + glm::vec3(0.18f * std::cos(a), 0.1f + 0.05f * float(k), 0.18f * std::sin(a)), 0.18f, col);
+			}
+			circle(lines, glm::vec3(at.x, 0.02f, at.z), 0.5f + 0.05f * std::sin(m_time * 6.f), col * glm::vec4(1, 1, 1, 0.7f), 24, m_time * 2.f);
+		} else if (s.cache) {
 			diamond(lines, at + glm::vec3(0.f, 0.1f, 0.f), 0.3f, col);
 			circle(lines, glm::vec3(at.x, 0.02f, at.z), 0.45f + 0.05f * std::sin(m_time * 6.f), col * glm::vec4(1, 1, 1, 0.7f), 24, m_time * 2.f);
 		} else {
@@ -189,6 +199,7 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		case RiftFoe::Turret: shape = &m_meshes.riftTurret; spin = std::atan2(-(r.pos.y - e.pos.y), r.pos.x - e.pos.x); break;
 		case RiftFoe::Sentinel: shape = &m_meshes.riftSentinel; spin = m_time * 1.5f; break;
 		case RiftFoe::Warden: shape = &m_meshes.riftWarden; spin = m_time * 0.6f; break;
+		case RiftFoe::Carrier: shape = &m_meshes.riftCarrier; spin = std::atan2(-(r.pos.y - e.pos.y), r.pos.x - e.pos.x); size *= 0.62f; break;
 		}
 		glm::mat4 m = glm::translate(glm::mat4(1.f), at + glm::vec3(0.f, 0.05f * std::sin(m_time * 3.f + e.phase), 0.f));
 		m = glm::scale(glm::rotate(m, spin, glm::vec3(0, 1, 0)), glm::vec3(size));
@@ -197,6 +208,22 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		put(list, enemyId(e.id), *shape, m, trim, glow, e.flash > 0.f ? glm::vec4(2.f) : glm::vec4(1.f));
 		if (e.kind == RiftFoe::Warden || e.kind == RiftFoe::Sentinel)
 			circle(lines, glm::vec3(at.x, -0.05f, at.z), e.radius * kScale * 1.3f, col * glm::vec4(1, 1, 1, 0.4f), 32, -m_time, true);
+		if (e.maxShield > 0.f) {
+			// the Carrier's shield: a dome of rings, brighter when struck; broken, a few dim arcs
+			const float k = e.shield / e.maxShield;
+			const float struck = e.sinceHit < 0.12f && e.shield > 0.f ? 1.f : 0.f;
+			const float rad = e.radius * kScale * 1.35f;
+			if (e.shield > 0.f) {
+				for (int i = 0; i < 4; ++i) {
+					const float hgt = 0.1f + 0.28f * float(i);
+					const float rr = rad * std::sqrt(std::max(0.f, 1.f - (hgt / (rad * 1.1f)) * (hgt / (rad * 1.1f))));
+					circle(lines, glm::vec3(at.x, hgt, at.z), rr, kShield * glm::vec4(1, 1, 1, (0.15f + 0.45f * k) * (1.f + 1.5f * struck)), 40,
+						m_time * (i % 2 ? -0.7f : 0.7f));
+				}
+			} else {
+				circle(lines, glm::vec3(at.x, 0.15f, at.z), rad, kShield * glm::vec4(1, 1, 1, 0.18f), 40, m_time * 3.f, true);
+			}
+		}
 		// the boss: a gold ring, its hoard
 		if (e.boss)
 			circle(lines, glm::vec3(at.x, -0.04f, at.z), e.radius * kScale * 1.6f, kHoard * glm::vec4(1, 1, 1, 0.55f + 0.25f * pulse), 40, m_time * 0.8f,

@@ -29,6 +29,8 @@ enum class Icon : uint8_t {
 	Clean, Infected, Quarantined, Liberated, Kill, Route, Jump, Rift, Warden, Info, Undock,
 	// lost packets
 	Packets,
+	// Carrier rifts and the prototype lab
+	Carrier, CarrierCore, Blueprint,
 	Count
 };
 

@@ -1,4 +1,4 @@
-# Builds the six chassis models in assets/models.blend and exports them to
+# Builds the seven chassis models in assets/models.blend and exports them to
 # data/models. Run it inside Blender with that file open (the Blender MCP's
 # execute_blender_code: exec(open(PATH).read())), then save the file.
 #
@@ -15,7 +15,10 @@
 #                 other, traced only in broken dashes
 #   rig_arbiter   a kernel crystal on a long spine with forward prongs, a halo and
 #                 five turrets: the flagship
-# Metres, Z up, nose along +X; sizes run from 0.34 long (Courier) to 0.48 (Arbiter).
+#   rig_leviathan the prototype dreadnought: a long armoured keel between two
+#                 outrigger hulls, six turrets on the outriggers, a raised command
+#                 crystal and a split stern of two engine blocks
+# Metres, Z up, nose along +X; sizes run from 0.34 long (Courier) to 0.52 (Leviathan).
 import bpy, os, math
 from mathutils import Vector, Matrix
 
@@ -210,11 +213,42 @@ def arbiter(loc):
     finish('rig_arbiter_trim', t, TRIM, loc)
 
 
+# --- Leviathan: a keel between outriggers, six turrets ----------------------------
+def leviathan(loc):
+    b = bmesh.new()
+    keel = [(0.26, 0, 0.006), (0.12, 0.045, 0.03), (0.12, -0.045, 0.03), (-0.2, 0.055, 0.04), (-0.2, -0.055, 0.04),
+            (-0.24, 0.04, -0.005), (-0.24, -0.04, -0.005), (0.14, 0.03, -0.02), (0.14, -0.03, -0.02), (-0.06, 0, -0.04)]
+    painted(b, F, hull, keel)
+    cmd = [(0.04, 0.03, 0.035), (0.04, -0.03, 0.035), (-0.1, 0.04, 0.042), (-0.1, -0.04, 0.042), (-0.02, 0, 0.1),
+           (-0.08, 0, 0.095)]
+    painted(b, P, hull, cmd)	# the command crystal
+    for s in (1, -1):
+        painted(b, C, hull, [(0.16, 0.11 * s, 0.004), (-0.2, 0.125 * s, 0.014), (-0.2, 0.15 * s, 0.0),
+                             (0.12, 0.14 * s, -0.004), (-0.18, 0.13 * s, -0.016), (0.1, 0.115 * s, -0.01)])	# outrigger
+        for x in (0.06, -0.08):	# struts to the keel
+            painted(b, C, hull, [(x, 0.04 * s, 0.012), (x - 0.03, 0.04 * s, 0.012), (x, 0.12 * s, 0.006),
+                                 (x - 0.03, 0.12 * s, 0.006), (x - 0.015, 0.08 * s, -0.006)])
+        for x in (0.1, -0.02, -0.14):	# three turrets an outrigger, aimed forward
+            n = Vector((x, 0.13 * s, 0.012))
+            painted(b, P, hull, [n + Vector((-0.02, 0.014, 0.0)), n + Vector((-0.02, -0.014, 0.0)),
+                                 n + Vector((0.03, 0, 0.008)), n + Vector((-0.01, 0, 0.028))])
+        painted(b, C, hull, [(-0.2, 0.012 * s, 0.03), (-0.2, 0.05 * s, 0.034), (-0.26, 0.015 * s, 0.024),
+                             (-0.26, 0.048 * s, 0.026), (-0.23, 0.03 * s, -0.004)])	# engine blocks
+    finish_multi('rig_leviathan', b, MATS, loc)
+    t = bmesh.new()
+    trace(t, lift([keel[0], keel[1], keel[3], keel[4], keel[2]], (-0.02, 0, 0.0), 0.004), True)	# the keel's deck
+    trace(t, lift([cmd[0], cmd[4], cmd[5], cmd[2]], (-0.03, 0, 0.05), 0.004))	# the crystal's crest
+    for s in (1, -1):
+        trace(t, [(0.16, 0.112 * s, 0.01), (-0.2, 0.128 * s, 0.02)])	# outrigger spines
+        trace(t, [(-0.262, 0.016 * s, 0.026), (-0.262, 0.047 * s, 0.028)], w=0.005)	# engine glow
+    finish('rig_leviathan_trim', t, TRIM, loc)
+
+
 BUILDERS = [(courier, 'rig_courier'), (pathfinder, 'rig'), (hauler, 'rig_hauler'), (bulwark, 'rig_bulwark'),
-            (wraith, 'rig_wraith'), (arbiter, 'rig_arbiter')]
+            (wraith, 'rig_wraith'), (arbiter, 'rig_arbiter'), (leviathan, 'rig_leviathan')]
 for fn, name in BUILDERS:
     o = bpy.data.objects.get(name)
-    fn(tuple(o.location) if o else (0.0, 0.0, 0.0))	# each keeps its place in the file
+    fn(tuple(o.location) if o else (3.6, -1.2, 0.0))	# each keeps its place in the file
 
 NAMES = [n + s for _, n in BUILDERS for s in ('', '_trim')]
 export(NAMES)

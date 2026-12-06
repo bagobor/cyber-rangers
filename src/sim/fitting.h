@@ -29,13 +29,18 @@ struct ChassisSpec {
 	int slots;			///< core modules it carries
 	float speed;		///< battle units per round
 	float evasion;
-	int core;			///< the largest energy core (mark 1..3) its bay takes
+	int core;			///< the largest energy core (mark 1..4) its bay takes
 	int price;
 	int tier;			///< tech level a hub needs to sell it
 	Faction maker;		///< None: every hub sells it
 	const char* blurb;
 };
-constexpr int kChassisCount = 6;
+constexpr int kChassisCount = 7;
+/// The highest mark: Mk IV comes only from the prototype lab (prototypes.h);
+/// shops sell up to Mk III.
+constexpr int kTopMark = 4;
+/// The prototype chassis (tier 4).
+constexpr int kLeviathan = 6;
 const ChassisSpec& chassisSpec(int chassis);
 /// The chassis every rig starts on.
 constexpr int kPathfinder = 1;
@@ -107,6 +112,10 @@ int shopPrice(const World& w, const Agent& rig, int server, int index);
 /// Buys item `index` of the shop where the rig is docked. Weapons and
 /// modules need a free mount or slot; a chassis must carry what is fitted.
 bool buyItem(World& w, int agent, int index, std::string* why = nullptr);
+/// Pays `price` and fits the item: a free mount or slot for weapons and
+/// modules, a core the chassis's bay takes, a chassis that carries what is
+/// fitted. Shops and the prototype bay (prototypes.h) both use it.
+bool fitItem(Agent& a, const ShopItem& item, int price, std::string* why = nullptr);
 /// What a fitted weapon, module or relic sells for (half its price, less wear).
 int sellValue(const Agent& a, ShopItem::Kind kind, int index);
 /// Sells a fitted item at a hub or relay (relics only at darknet relays).

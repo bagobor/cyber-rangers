@@ -9,6 +9,7 @@
 #include "sim/standing.h"
 #include "sim/offensive.h"
 #include "sim/rift.h"
+#include "sim/prototypes.h"
 #include "sim/salvage.h"
 #include "sim/strain.h"
 #include "sim/tech.h"
@@ -371,7 +372,9 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 		const int rift = riftIn(m_w, i);
 		if (rift >= 0) {
 			const int g = m_w.rifts[size_t(rift)].grade;
-			l.lines.push_back({ std::string("rift ") + gradeName(g) + ", " + riskName(g, riftSkill(m_w.me())), ui::gradeColor(g) });
+			const bool carrier = m_w.rifts[size_t(rift)].kind == RiftKind::Carrier;
+			l.lines.push_back({ std::string(carrier ? "carrier rift " : "rift ") + gradeName(g) + ", " + riskName(g, riftSkill(m_w.me())),
+				ui::gradeColor(g) });
 		}
 		if (const PacketField* f = fieldIn(m_w, i); f && f->total() > 0)
 			l.lines.push_back({ "packets " + std::to_string(f->total()), glm::vec4(0.45f, 0.88f, 0.92f, 1.f) });
@@ -454,6 +457,8 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 		std::to_string(m_w.research.points) + "/" + std::to_string(kHandshakeGoal), ui::text, float(m_w.research.points) / float(kHandshakeGoal));
 	if (me.debt > 0) item(Icon::Debt, overdue(m_w, me) ? "Debt, overdue" : "Debt", thousands(me.debt), overdue(m_w, me) ? ui::bad : ui::warn);
 	if (me.fragments > 0) item(Icon::Fragment, "Purger code fragments: R&D Sandboxes buy them", std::to_string(me.fragments), ui::bad);
+	if (me.cores > 0)
+		item(Icon::CarrierCore, "Carrier cores: an R&D Sandbox's prototype lab turns them into Mk IV blueprints", std::to_string(me.cores), ui::carrierCore);
 
 	// the Ranger and the menu, at the right end
 	float right = bar.x1 - 10.f;
@@ -1135,6 +1140,76 @@ void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
 	}
 }
 
+float Hud::prototypeLab(fx::Painter& p, const fx::Box& in, float y)
+{
+	Agent& me = m_w.me();
+	std::string why;
+	char buf[160];
+	y = section(p, in, y, "Prototype lab", "carrier cores from Carrier rifts") - 2.f;
+	drawIcon(p, Icon::CarrierCore, { in.x0 + 9.f, y + 10.f }, 16.f, ui::carrierCore);
+	std::snprintf(buf, sizeof buf, "Carrier cores in your rig: %d", me.cores);
+	p.text({ in.x0 + 24.f, y, in.x1, y + 20.f }, buf, me.cores > 0 ? ui::carrierCore : ui::dim, fx::Align::Left, true);
+	tip({ in.x0, y, in.x1, y + 20.f },
+		"Carrier rifts hold a shielded Carrier daemon; clearing one brings out its cores. Each blueprint here is researched once, "
+		"and then every R&D Sandbox's bay builds that gear. Hubs sell up to Mk III; only the bay builds Mk IV and the Leviathan.");
+	y += 24.f;
+	for (int b = 0; b < kBlueprints; ++b) {
+		const Blueprint bp = Blueprint(b);
+		const BlueprintSpec& s = blueprintSpec(bp);
+		const fx::Box r{ in.x0, y, in.x1, y + 38.f };
+		const bool known = knows(me, bp);
+		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.25f, 0.1f, 0.25f, 0.3f));
+		drawIcon(p, Icon::Blueprint, { r.x0 + 13.f, r.y0 + 19.f }, 20.f, known ? ui::good : ui::withAlpha(ui::carrierCore, 0.8f));
+		const float textEnd = known ? r.x1 - 100.f : r.x1 - 238.f;	// clear of the price and the button
+		p.text({ r.x0 + 32.f, r.y0 + 1.f, textEnd, r.y0 + 18.f }, s.name, known ? ui::good : ui::text, fx::Align::Left, true);
+		p.text({ r.x0 + 32.f, r.y0 + 19.f, textEnd, r.y0 + 35.f }, s.blurb, ui::dim, fx::Align::Left, true);
+		if (known) {
+			tip(r, s.blurb);
+			p.text({ r.x1 - 150.f, r.y0 + 10.f, r.x1, r.y0 + 28.f }, "researched", ui::good, fx::Align::Right, true);
+		} else {
+			std::snprintf(buf, sizeof buf, "%d cores, %s cr", s.cores, thousands(s.credits).c_str());
+			const bool can = canResearch(m_w, m_w.player, bp, &why);
+			p.text({ r.x1 - 230.f, r.y0 + 10.f, r.x1 - 92.f, r.y0 + 28.f }, buf, can ? ui::carrierCore : ui::dim, fx::Align::Right, true);
+			tip(r, can ? std::string(s.blurb) : std::string(s.blurb) + " Needs: " + why);
+			if (button(p, { r.x1 - 86.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "RESEARCH", !busy && can)) {
+				if (researchBlueprint(m_w, m_w.player, bp, &why)) toast(std::string("Blueprint: ") + s.name);
+				else toast(why, true);
+			}
+		}
+		y += 42.f;
+	}
+
+	// what the blueprints let the bay build
+	const std::vector<ShopItem> bay = prototypeBay(me);
+	if (bay.empty()) return y;
+	const ChassisSpec& c = chassisSpec(me.chassis);
+	y = section(p, in, y + 4.f, "Prototype bay", "Mk IV, built to order") - 2.f;
+	for (int i = 0; i < int(bay.size()); ++i) {
+		const ShopItem& it = bay[size_t(i)];
+		const fx::Box r{ in.x0, y, in.x1, y + 38.f };
+		const bool mine = (it.kind == ShopItem::Kind::Chassis && it.id == me.chassis) || (it.kind == ShopItem::Kind::Core && it.tier == me.core);
+		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
+		drawIcon(p, itemIcon(it), { r.x0 + 13.f, r.y0 + 19.f }, 20.f, ui::withAlpha(ui::carrierCore, 0.85f));
+		p.text({ r.x0 + 32.f, r.y0 + 1.f, r.x1 - 150.f, r.y0 + 18.f }, itemName(it), ui::text, fx::Align::Left, true);
+		if (it.kind == ShopItem::Kind::Weapon) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, weaponStats(Weapon(it.id), it.tier));
+		else if (it.kind == ShopItem::Kind::Chassis) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, chassisStats(chassisSpec(it.id)));
+		else if (it.kind == ShopItem::Kind::Core) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, coreStats(it.tier));
+		else p.text({ r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, r.y0 + 35.f }, itemLine(it), ui::dim, fx::Align::Left, true);
+		const int price = prototypePrice(me, it);
+		const bool tooBig = it.kind == ShopItem::Kind::Core && it.tier > c.core;
+		p.text({ r.x1 - 150.f, r.y0 + 10.f, r.x1 - 62.f, r.y0 + 28.f },
+			mine ? "fitted" : tooBig ? std::string("bay too small") : thousands(price) + " cr", tooBig ? ui::dim : price > me.credits ? ui::bad : ui::warn,
+			fx::Align::Right, true);
+		if (tooBig) tip(r, std::string("Your ") + c.name + "'s core bay takes up to " + tierName(c.core) + ": the Leviathan takes a Mk IV core");
+		else if (!mine && button(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "BUILD", !busy && price <= me.credits)) {
+			if (buyPrototype(m_w, m_w.player, i, &why)) toast("Fitted: " + itemName(it));
+			else toast(why, true);
+		}
+		y += 42.f;
+	}
+	return y;
+}
+
 void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 {
 	Agent& me = m_w.me();
@@ -1746,7 +1821,7 @@ void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.6f));
 	m_panels.push_back(area);	// the map behind takes no clicks
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
-	const int lines = int(n.cargoLost > 0) + int(n.fragmentsLost > 0) + int(n.xpLost > 0) + int(n.creditsAfter != n.creditsBefore);
+	const int lines = int(n.cargoLost > 0) + int(n.fragmentsLost > 0) + int(n.coresLost > 0) + int(n.xpLost > 0) + int(n.creditsAfter != n.creditsBefore);
 	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (236.f + (n.corrupted > 0 ? 20.f : 0.f) + 24.f * float(std::max(1, lines))));
 	const fx::Box b{ c.x - 300.f, c.y - half, c.x + 300.f, c.y + half };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
@@ -1794,6 +1869,7 @@ void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
 	if (n.cargoLost > 0) lost(Icon::Hold, "The hold: " + std::to_string(n.cargoLost) + (n.cargoLost == 1 ? " unit" : " units"));
 	if (n.fragmentsLost > 0)
 		lost(Icon::Fragment, std::to_string(n.fragmentsLost) + (n.fragmentsLost == 1 ? " code fragment" : " code fragments"));
+	if (n.coresLost > 0) lost(Icon::CarrierCore, std::to_string(n.coresLost) + (n.coresLost == 1 ? " carrier core" : " carrier cores"));
 	if (n.xpLost > 0) lost(Icon::Level, std::to_string(n.xpLost) + " experience toward level " + std::to_string(n.nextLevel));
 	if (n.creditsAfter < n.creditsBefore) lost(Icon::Credits, thousands(n.creditsBefore - n.creditsAfter) + " credits earned since the snapshot");
 	else if (n.creditsAfter > n.creditsBefore)

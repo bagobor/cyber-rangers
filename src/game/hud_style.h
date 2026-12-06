@@ -29,6 +29,7 @@ inline const glm::vec4 wing{ 0.62f, 0.72f, 1.f, 1.f };	///< the player's wingmen
 inline const glm::vec4 warn{ 1.f, 0.75f, 0.25f, 1.f };
 inline const glm::vec4 energy{ 0.92f, 1.f, 0.45f, 1.f };	///< the energy core and its store
 inline const glm::vec4 bad{ 1.f, 0.3f, 0.35f, 1.f };
+inline const glm::vec4 carrierCore{ 1.f, 0.5f, 0.85f, 1.f };	///< carrier cores and the prototype lab
 
 /// A rift grade's colour, F (grey) through the violets to SSS (gold).
 inline glm::vec4 gradeColor(int grade)

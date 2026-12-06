@@ -1060,6 +1060,66 @@ five tiers. The faction that owns a hub's subnet applies its tier at that hub:
 - **Save version 15** writes the standings. Older saves start fresh: the OS faction at 30,
   the rest at 0.
 
+## After milestone 8: Carrier rifts and the prototype lab
+
+A new rift opens as a Carrier rift three times in ten (`kCarrierOdds`, rolled from its own
+stream of seed, cycle and subnet, so the war plays as before; never the first rift near home).
+The map labels it "carrier rift X" and the subnet panel says what it pays.
+
+- **The Carrier** (`RiftFoe::Carrier`) is a mothership: hull 650 and shield 520, both scaled
+  by the grade like every daemon's. The shield soaks every hit until it breaks; then it stays
+  down 6 s (`kShieldDown`) and reboots at 40% (`kShieldReboot`). Left unhit for 2.5 s
+  (`kShieldQuiet`) it regrows 15% a second. Logic-bomb splash hits the shield twice as hard.
+  The bay launches 3 + grade/3 drones every 7 s (5 s below half hull), up to 8 + grade alive;
+  they drop nothing and die with the Carrier. It fires a three-shot aimed burst and holds
+  about 11 units from the rig. Launches go through `RiftRun::launches`, like a Warden's
+  call-ins, so the enemy loop keeps its references.
+- **Waves.** Escorts first, then the Carrier with 1 + grade/3 turrets and, from grade 6, a
+  sentinel. Two waves in all, three from grade B (`riftWaves()`). The clock runs 80 + 12 per
+  grade seconds, 10 more with three waves.
+- **Pay.** Half the shards of a standard rift of the grade (`kCarrierPay`), 80% of them in the
+  Carrier's hoard. No relic, module or bonus credits: the cache holds `riftCores()` =
+  2 + grade/2 carrier cores (`Agent::cores`). Cores take no hold space and a crash loses them,
+  like code fragments. AI Rangers dive Carrier rifts a little less often and take
+  150 x (grade + 2) credits for a clear.
+- **The screen.** "CARRIER RIFT" in the title, a shield bar over the boss bar, "SHIELD DOWN:
+  HIT THE HULL" while it is broken, a dome of rings round the Carrier, and the cores in the
+  summary. The model is `rift_carrier` from `tools/models/carrier.py`.
+
+Starting rig, 60 seeds a grade, autopilot (clears, then shards a clear; standard rifts on the
+same seeds beside them):
+
+| Grade | Carrier clears | Shards | Time | Launches | Shield breaks | Standard clears | Shards |
+|---|---|---|---|---|---|---|---|
+| F | 60 | 157 | 41 s | 4.6 | 3.0 | 60 | 328 |
+| E | 59 | 242 | 48 s | 6.1 | 3.2 | 60 | 489 |
+| D | 59 | 654 | 60 s | 7.7 | 3.9 | 51 | 1295 |
+| C | 42 | 817 | 81 s | 9.5 | 4.0 | 42 | 1620 |
+| B | 14 | 1035 | 108 s | 5.5 | 1.9 | 9 | 2118 |
+| A | 2 | 1297 | 126 s | 1.4 | 0.3 | 2 | 2599 |
+| S | 0 | | | | | 0 | |
+
+**The prototype lab** sits on every R&D Sandbox's tab (`src/sim/prototypes.cpp`). Each
+blueprint is researched once, with cores and credits, and lives in `Agent::blueprints`:
+
+| Blueprint | Cores | Credits | Needs | Unlocks |
+|---|---|---|---|---|
+| Mk IV laser-icebreaker | 2 | 3,000 | | the suite at Mk IV |
+| Mk IV fragmentation packet | 2 | 3,500 | | the suite at Mk IV |
+| Mk IV logic-bomb | 3 | 5,000 | | the suite at Mk IV |
+| Mk IV energy core | 3 | 4,000 | | output 19, store 38, powers firewall 60 |
+| Mk IV core modules | 5 | 7,000 | | every module kind at Mk IV |
+| Leviathan chassis | 6 | 10,000 | the core | the Leviathan |
+
+Then any R&D Sandbox's prototype bay builds that gear to order. Mk IV costs 15.6 times Mk I
+(`kTierPrice`); hubs still sell only up to Mk III (`kTopMark` is 4, the shops stop at 3). The
+Leviathan: hull 280, hold 70, six mounts, five slots, speed 3.6, evasion 10%, a Mk IV core
+bay, 52,000 credits less 60% of the old chassis. Its model is `rig_leviathan` from
+`tools/models/rigs.py`.
+
+**Save version 16** writes a rift's kind and the player's cores and blueprints. Older rifts
+load as standard ones.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

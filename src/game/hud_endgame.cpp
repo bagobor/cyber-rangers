@@ -58,6 +58,8 @@ void Hud::rndTab(fx::Painter& p, const fx::Box& in, float y)
 	}
 
 	// overclocking
+	y = prototypeLab(p, in, y) + 6.f;
+
 	y = section(p, in, y, "Overclocking") - 2.f;
 	p.text(row(in, y, 16.f), "One mark up, to Mk III, for credits and code fragments.", ui::dim, fx::Align::Left, true);
 	y += 20.f;

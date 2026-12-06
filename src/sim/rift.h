@@ -23,6 +23,13 @@
 //     thrown out hurt and without the boss's share. Hull at zero crashes the
 //     rig as usual.
 //
+// Carrier rifts (RiftKind::Carrier) hold a Carrier daemon: a mothership with
+// a strong shield that soaks every hit and regrows when left alone, and a bay
+// that launches drones until it falls. Escort waves come first. A Carrier
+// rift pays half the shards of a standard one and no relic or module; its
+// cache is carrier cores (riftCores), which the R&D Sandboxes' prototype lab
+// turns into Mk IV blueprints and the Leviathan chassis (prototypes.h).
+//
 // The run steps at a fixed 60 Hz, so the same seed and inputs replay the same
 // run. riftAutopilot() plays it for tests and headless runs.
 
@@ -39,10 +46,17 @@ namespace cr {
 // ---------------------------------------------------------------------------
 
 constexpr int kRiftGrades = 9;
-enum class RiftFoe : uint8_t { Drone, Turret, Sentinel, Warden };
-constexpr int kRiftFoes = 4;
+enum class RiftFoe : uint8_t { Drone, Turret, Sentinel, Warden, Carrier };
+constexpr int kRiftFoes = 5;
 /// The share of a run's shard credits the final boss drops.
 constexpr float kRiftBossShare = 0.8f;
+/// A Carrier rift's shards against a standard rift's of the same grade.
+constexpr float kCarrierPay = 0.5f;
+/// The share of new rifts that open as Carrier rifts (never the first one near home).
+constexpr float kCarrierOdds = 0.3f;
+/// The Carrier's shield: seconds it stays down once broken, the share it
+/// reboots with then, and how long it must go unhit before it regrows.
+constexpr float kShieldDown = 6.f, kShieldReboot = 0.4f, kShieldQuiet = 2.5f;
 /// "F", "E", "D", "C", "B", "A", "S", "SS", "SSS".
 const char* gradeName(int grade);
 /// A grade from its name or number ("B", "b", "4"); -1 if none.
@@ -64,16 +78,22 @@ struct RiftCache {
 };
 RiftCache riftCache(int grade);
 /// The shard credits a whole run of the grade drops, boss included.
-int riftShardTotal(int grade);
+int riftShardTotal(int grade, RiftKind kind = RiftKind::Standard);
 /// The daemon that carries the boss's share in the grade's last wave.
-RiftFoe riftBossKind(int grade);
+RiftFoe riftBossKind(int grade, RiftKind kind = RiftKind::Standard);
+/// The waves a run of the grade and kind holds.
+int riftWaves(int grade, RiftKind kind = RiftKind::Standard);
+/// Carrier cores a cleared Carrier rift of the grade gives: 2, plus one every two grades.
+int riftCores(int grade);
+/// "Zero-Day Rift" or "Carrier rift".
+const char* riftKindName(RiftKind k);
 
 /// A rift in a subnet, for some cycles more.
 int riftIn(const World& w, int subnet);
 /// Whether the player can dive into the rift where it is now.
 bool canDive(const World& w, std::string* why = nullptr);
 /// Opens a rift of `grade` in `subnet` (for scripts and tests); returns its index.
-int openRift(World& w, int subnet, int grade, int cycles = 8);
+int openRift(World& w, int subnet, int grade, int cycles = 8, RiftKind kind = RiftKind::Standard);
 
 // ---------------------------------------------------------------------------
 // the arcade run
@@ -108,7 +128,12 @@ struct RiftEnemy {
 	int id = 0;
 	bool alive = true;
 	bool boss = false;		///< carries the boss's share and the cache
-	bool summoned = false;	///< called in by a Warden: drops nothing
+	bool summoned = false;	///< called in by a Warden or launched by a Carrier: drops nothing
+	// a Carrier's shield and bay
+	float shield = 0.f, maxShield = 0.f;
+	float shieldDown = 0.f;	///< seconds until a broken shield may regrow
+	float sinceHit = 10.f;
+	float launch = 3.f;		///< seconds until the bay launches drones
 	bool active() const { return alive && spawnIn <= 0.f; }
 };
 
@@ -135,7 +160,7 @@ struct RiftShard {
 
 /// Things that happened in the last step, for the screen's effects.
 struct RiftEvent {
-	enum class Type : uint8_t { Hit, Kill, PlayerHit, Shard, Wave, ExitOpen, Bomb } type = Type::Hit;
+	enum class Type : uint8_t { Hit, Kill, PlayerHit, Shard, Wave, ExitOpen, Bomb, ShieldHit, ShieldBreak, Launch } type = Type::Hit;
 	glm::vec2 pos{ 0.f };
 	RiftFoe foe = RiftFoe::Drone;
 };
@@ -145,6 +170,7 @@ enum class RiftOutcome : uint8_t { Running, Cleared, Collapsed, Crashed, JackedO
 struct RiftRun {
 	int subnet = -1;
 	int grade = 0;
+	RiftKind kind = RiftKind::Standard;
 	glm::vec2 half{ 20.f, 12.f };	///< the arena: [-half, half]
 	float time = 0.f;
 	float collapseAt = 90.f;		///< seconds
@@ -166,6 +192,7 @@ struct RiftRun {
 
 	std::vector<RiftEnemy> enemies;
 	std::vector<glm::vec2> callIns;	///< where Wardens called drones in this step
+	std::vector<glm::vec2> launches;	///< where Carriers launched drones this step
 	std::vector<RiftBullet> bullets;
 	std::vector<RiftShard> shards;
 	std::vector<RiftEvent> events;	///< of the last step

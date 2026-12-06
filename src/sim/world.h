@@ -169,11 +169,17 @@ struct PacketField {
 	int total() const { return units[0] + units[1] + units[2] + units[3]; }
 };
 
+/// What waits inside a rift (rift.h): rogue daemons and a cache, or a Carrier
+/// daemon whose bay holds carrier cores for the R&D Sandboxes' prototype lab.
+enum class RiftKind : uint8_t { Standard, Carrier };
+constexpr int kRiftKinds = 2;
+
 /// A Zero-Day Rift open in a subnet (rift.h).
 struct Rift {
 	int subnet = -1;
 	int grade = 0;			///< 0..8, F..SSS (rift.h): tougher daemons, better caches
 	int cyclesLeft = 8;		///< it collapses when this runs out
+	RiftKind kind = RiftKind::Standard;
 };
 
 // ---------------------------------------------------------------------------
@@ -299,6 +305,8 @@ struct Agent {
 	int questsWon = 0;
 	int riftsCleared = 0;
 	int fragments = 0;			///< Purger code fragments in the hold (no hold space)
+	int cores = 0;				///< carrier cores from Carrier rifts, for the prototype lab (prototypes.h; no hold space)
+	uint32_t blueprints = 0;	///< prototype blueprints researched, one bit each (prototypes.h)
 	Strain strain = Strain::Swarm;	///< a Purger's kind (strain.h)
 	int fragmentsDelivered = 0;	///< to R&D Sandbox Servers
 	int projectsBuilt = 0;		///< hub projects it supplied a quarter of (tech.h)
@@ -388,7 +396,9 @@ struct RiftReport {
 	uint8_t outcome = 0;		///< a RiftOutcome (rift.h)
 	bool won = false;			///< the last wave fell
 	float seconds = 0.f;
-	std::array<int, 4> kills{};	///< by RiftFoe: drones, turrets, sentinels, Wardens
+	uint8_t kind = 0;			///< a RiftKind
+	std::array<int, 5> kills{};	///< by RiftFoe
+	int cores = 0;				///< carrier cores the rig brought out: drones, turrets, sentinels, Wardens
 	int shardCredits = 0;		///< every shard the rig picked up
 	int bossCredits = 0;		///< of them, from the boss's hoard
 	int leftBehind = 0;			///< what the run could have paid and did not
@@ -407,6 +417,7 @@ struct RestoreNotice {
 	bool fallback = false;		///< no clean snapshot left: the rig as it was, at the nearest safe hub
 	int cargoLost = 0;			///< units in the hold, salvage and sealed packages included
 	int fragmentsLost = 0;		///< Purger code fragments the hold carried
+	int coresLost = 0;			///< carrier cores the hold carried
 	int xpLost = 0;				///< progress toward the next level
 	int nextLevel = 0;
 	int creditsBefore = 0;		///< credits at the crash

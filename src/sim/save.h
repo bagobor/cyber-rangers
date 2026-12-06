@@ -31,7 +31,8 @@
 // is at the nearest safe hub); 14 drops the snapshot's code fragments (a
 // crash loses them with the rest of the hold); 15 adds faction standing
 // (World::standing; older saves start the OS faction Friendly, the rest
-// Neutral).
+// Neutral); 16 adds Carrier rifts and the prototype lab (Rift::kind,
+// Agent::cores and blueprints; older rifts load as standard ones).
 
 #include "sim/world.h"
 
@@ -40,7 +41,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 15;
+constexpr int kSaveVersion = 16;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

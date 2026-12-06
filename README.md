@@ -73,6 +73,11 @@ Saves stay in the browser.
   odds, Mk III modules, credits, and both a relic and a module from S up. The final boss holds
   80% of the shards and the cache. Delete it and every shard flies to your rig; leave early and
   its hoard stays behind. A rift summary waits on the map when you come out.
+- Carrier rifts: three rifts in ten hold a Carrier, a mothership behind a strong shield that
+  regrows when you let it be and a bay that keeps launching drones. They pay half the shards
+  and no relic, but the Carrier's bay holds carrier cores. An R&D Sandbox's prototype lab turns
+  cores into blueprints for Mk IV attack suites, energy cores and modules and the six-mount
+  Leviathan chassis, which no hub sells; its prototype bay then builds them.
 - The end of the war: swarms you delete drop Purger code fragments, and R&D Sandboxes buy them,
   publish what they find and overclock your gear. The research compiles a handshake protocol
   for Warden Prime, the Purger hive kernel in the Deep Subnet. Delete it by force, or broadcast
@@ -286,6 +291,18 @@ the rig fly itself, and `hold KEY`, `release KEY`, `aim X Y` and `fire on|off` f
 
 ![Wave 2 of a Mk II rift: a sentinel, two turrets and drones](docs/rift.png)
 
+`carrier GRADE` opens a Carrier rift the same way. `cores N` and `blueprints MASK` (a bit for
+each blueprint, 63 for all six) set up the prototype lab on an R&D Sandbox's tab:
+
+```bash
+./build/game/cyber_rangers --headless --frames 1300 --input "carrier 1; autopilot" --screenshot carrier.png
+./build/game/cyber_rangers --headless --input "dock 19; cores 9; blueprints 7; credits 200000; wait 3; tab rnd; wait 3; shot lab.png"
+```
+
+![A grade E Carrier with its shield almost down, a logic-bomb bursting on its bow](docs/carrier.png)
+
+![The prototype lab at Lumvex: three Mk IV suites researched, their prototypes in the bay](docs/prototype_lab.png)
+
 `fragments N`, `research N` and `fit arbiter` are debug steps that fill the hold with code
 fragments, push the research along and fit a Mk III Arbiter; `battle -1` starts the fight in
 the Deep Subnet, and `ending NAME CYCLE` ends the war at once to show its screen:
@@ -358,16 +375,16 @@ script never touches your own:
   other models, with `fx_glow.png` packed in (re-export them after changing the ramp);
   change those scripts and rerun them rather than the files they write.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
-  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-seven
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-nine
   shapes have one: `rig` (the Pathfinder, and the stand-in for any rig), the other chassis
-  `rig_courier`, `rig_hauler`, `rig_bulwark`, `rig_wraith` and `rig_arbiter`, `pirate`, `swarm`,
+  `rig_courier`, `rig_hauler`, `rig_bulwark`, `rig_wraith`, `rig_arbiter` and `rig_leviathan`, `pirate`, `swarm`,
   the other Purger strains `purger_leech`, `purger_husk`, `purger_lancer`, `purger_hex`,
   `purger_brood` and the Brood's `purger_mite` (the chassis and the Purgers are built by
   `tools/models/rigs.py` and `tools/models/purgers.py`, which run inside Blender and share
   `tools/models/kit.py`),
   `platform`, `deep`, `hub`, `ranger_node`, `rnd`, `exchange`, `clinic`, `darknet`, the rift
-  daemons `rift_drone`, `rift_turret`, `rift_sentinel`, `rift_warden`, and `warden_prime`, the
-  Purger hive kernel. A shape without a file falls back to a stand-in built in
+  daemons `rift_drone`, `rift_turret`, `rift_sentinel`, `rift_warden` and `rift_carrier` (built by
+  `tools/models/carrier.py`), and `warden_prime`, the Purger hive kernel. A shape without a file falls back to a stand-in built in
   `src/game/meshes.cpp`. Model in metres
   with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across. Keep trim
 parts on the body's surface: a neon part that floats free of the hull reads as debris once the

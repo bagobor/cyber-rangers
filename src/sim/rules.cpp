@@ -724,6 +724,7 @@ void crashPlayer(World& w, const std::string& by)
 	n.fallback = fallback;
 	n.cargoLost = a.cargoUsed();
 	n.fragmentsLost = a.fragments;
+	n.coresLost = a.cores;
 	n.creditsBefore = a.credits;
 	n.creditsAfter = s.credits;
 	// the progress toward the next level is lost; levels already reached stay
@@ -735,6 +736,7 @@ void crashPlayer(World& w, const std::string& by)
 	a.cargo = {};
 	a.salvage = {};
 	a.fragments = 0;
+	a.cores = 0;
 	a.recovering = false;
 	detail::lostCargo(w, a);
 	a.costBasis = {};
@@ -765,7 +767,7 @@ void crashPlayer(World& w, const std::string& by)
 	const std::string lost = corrupted > 0 ? " " + std::to_string(corrupted) + (corrupted == 1 ? " snapshot" : " snapshots") + " corrupted."
 										   : std::string();
 	std::string gone;
-	if (n.cargoLost > 0 || n.fragmentsLost > 0) gone += "the hold";
+	if (n.cargoLost > 0 || n.fragmentsLost > 0 || n.coresLost > 0) gone += "the hold";
 	if (n.xpLost > 0) gone += (gone.empty() ? "" : " and ") + std::to_string(n.xpLost) + " experience";
 	if (!gone.empty()) gone[0] = char(std::toupper(static_cast<unsigned char>(gone[0])));
 	w.say(NewsKind::Player, "Your rig crashed under " + by + ". Data integrity compromised:" + lost +

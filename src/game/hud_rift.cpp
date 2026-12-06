@@ -37,7 +37,9 @@ float Hud::riftBox(fx::Painter& p, const fx::Box& in, float y)
 	const glm::vec4 gc = ui::gradeColor(rift.grade);
 	p.roundRect(box, glm::vec4(0.12f, 0.03f, 0.18f, 0.9f), 4.f, ui::withAlpha(gc, 0.7f), 1.f);
 	const fx::Box t = box.inset(8.f);
-	p.text({ t.x0, t.y0, t.x1, t.y0 + 16.f }, std::string("ZERO-DAY RIFT  grade ") + gradeName(rift.grade), gc, fx::Align::Left, true);
+	const bool carrier = rift.kind == RiftKind::Carrier;
+	p.text({ t.x0, t.y0, t.x1, t.y0 + 16.f }, std::string(carrier ? "CARRIER RIFT  grade " : "ZERO-DAY RIFT  grade ") + gradeName(rift.grade), gc,
+		fx::Align::Left, true);
 	p.text({ t.x0, t.y0, t.x1, t.y0 + 16.f }, std::to_string(rift.cyclesLeft) + (rift.cyclesLeft == 1 ? " cycle left" : " cycles left"),
 		ui::dim, fx::Align::Right, true);
 	// how it measures up against the rig, and what it pays
@@ -47,12 +49,20 @@ float Hud::riftBox(fx::Painter& p, const fx::Box& in, float y)
 	p.text({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 34.f }, "Risk: " + risk + " for your rig (rig grade " + gradeName(skill) + ")", rc, fx::Align::Left, true);
 	const RiftCache cache = riftCache(rift.grade);
 	char buf[160];
-	if (cache.both)
+	if (carrier)
+		std::snprintf(buf, sizeof buf, "Cache: %d carrier cores, half the shards", riftCores(rift.grade));
+	else if (cache.both)
 		std::snprintf(buf, sizeof buf, "Cache: a relic and a Mk %s module, %d credits", cache.moduleMark >= 3 ? "III" : "II", cache.credits);
 	else
 		std::snprintf(buf, sizeof buf, "Cache: relic %d%%, else a Mk %s module%s", int(cache.relicOdds * 100.f + 0.5f),
 			cache.moduleMark >= 3 ? "III" : "II", cache.credits > 0 ? (", " + std::to_string(cache.credits) + " credits").c_str() : "");
-	p.text({ t.x0, t.y0 + 34.f, t.x1, t.y0 + 50.f }, buf, ui::dim, fx::Align::Left, true);
+	p.text({ t.x0, t.y0 + 34.f, t.x1, t.y0 + 50.f }, buf, carrier ? ui::carrierCore : ui::dim, fx::Align::Left, true);
+	if (carrier)
+		tip({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 50.f },
+			"A Carrier daemon waits behind its escorts: a mothership whose shield soaks every hit and reboots after a break, and "
+			"whose bay launches drones until it falls. Logic-bombs hit its shield twice as hard. It pays half the shards of a "
+			"standard rift, and its bay holds carrier cores for an R&D Sandbox's prototype lab.");
+	else
 	tip({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 50.f },
 		"Grades run F to SSS. Higher grades hold tougher daemons and more waves, and pay more shards and a richer cache. "
 		"Your rig grade comes from your guns, hull and firewall; new rifts open near it, and the war pushes them up over time.");
@@ -107,7 +117,7 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		p.text({ x, top.y0 + 17.f, x + 200.f, top.y1 - 3.f }, value, c);
 		x += std::max(p.textWidth(value), p.textWidth(label, true)) + 28.f;
 	};
-	const std::string title = std::string("ZERO-DAY RIFT  ") + gradeName(r.grade);
+	const std::string title = std::string(r.kind == RiftKind::Carrier ? "CARRIER RIFT  " : "ZERO-DAY RIFT  ") + gradeName(r.grade);
 	p.text({ x, top.y0, x + 300.f, top.y1 }, title, ui::gradeColor(r.grade));
 	x += p.textWidth(title) + 32.f;
 	item("Subnet", m_w.subnets[size_t(r.subnet)].name, ui::text);
@@ -181,9 +191,12 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		else if (r.exitOpen)
 			p.text(mid, touch ? "EXIT OPEN: reach the centre" : "EXIT OPEN: reach the centre, or Esc", glm::vec4(0.3f, 1.f, 1.f, 0.6f + 0.4f * std::sin(r.time * 6.f)),
 				fx::Align::Center);
-		else if (r.time - r.waveAt < 1.6f)
-			p.text(mid, "WAVE " + std::to_string(r.wave) + (r.wave >= r.waves ? ": THE BOSS AND ITS HOARD" : r.wave == 4 ? ": THE WARDEN" : ""),
-				ui::withAlpha(kViolet, 1.f - (r.time - r.waveAt) / 1.6f), fx::Align::Center);
+		else if (r.time - r.waveAt < 1.6f) {
+			const bool last = r.wave >= r.waves;
+			const char* what = last ? (r.kind == RiftKind::Carrier ? ": THE CARRIER" : ": THE BOSS AND ITS HOARD") : r.wave == 4 ? ": THE WARDEN" : "";
+			p.text(mid, "WAVE " + std::to_string(r.wave) + what, ui::withAlpha(kViolet, 1.f - (r.time - r.waveAt) / 1.6f), fx::Align::Center);
+		} else if (std::any_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active() && e.shieldDown > 0.f; }))
+			p.text(mid, "SHIELD DOWN: HIT THE HULL", ui::withAlpha(ui::cyan, 0.65f + 0.35f * std::sin(r.time * 10.f)), fx::Align::Center);
 		else if (r.timeLeft() < 15.f)
 			p.text(mid, "THE RIFT IS COLLAPSING", ui::withAlpha(ui::bad, 0.6f + 0.4f * std::sin(r.time * 8.f)), fx::Align::Center);
 	}
@@ -193,10 +206,23 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		if (!(e.kind == RiftFoe::Warden || e.boss) || !e.active()) continue;
 		const fx::Box wb{ centre(area).x - 220.f, by, centre(area).x + 220.f, by + 7.f };
 		bar(p, wb, e.hp / e.maxHp, e.boss ? ui::warn : foeColor(e.kind));
-		const std::string name = e.kind == RiftFoe::Warden ? "WARDEN DAEMON" : "SENTINEL DAEMON";
-		p.text({ wb.x0, wb.y1 + 2.f, wb.x1, wb.y1 + 16.f }, e.boss ? name + ": HOLDS THE HOARD AND THE CACHE" : name, e.boss ? ui::warn : foeColor(e.kind),
-			fx::Align::Center, true);
-		if (e.boss)
+		const bool carrier = e.kind == RiftFoe::Carrier;
+		if (carrier) {
+			// the shield over the hull: cyan while up, a dim reboot count while down
+			const fx::Box sb{ wb.x0, wb.y0 - 7.f, wb.x1, wb.y0 - 3.f };
+			if (e.shieldDown > 0.f) bar(p, sb, 1.f - e.shieldDown / kShieldDown, ui::withAlpha(ui::dim, 0.6f));
+			else bar(p, sb, e.shield / e.maxShield, ui::cyan);
+		}
+		const std::string name = carrier ? "CARRIER DAEMON" : e.kind == RiftFoe::Warden ? "WARDEN DAEMON" : "SENTINEL DAEMON";
+		const std::string holds = carrier ? ": HOLDS THE HOARD AND THE CORES" : ": HOLDS THE HOARD AND THE CACHE";
+		p.text({ wb.x0, wb.y1 + 2.f, wb.x1, wb.y1 + 16.f }, e.boss ? name + holds : name, e.boss ? ui::warn : foeColor(e.kind), fx::Align::Center, true);
+		if (carrier)
+			tip({ wb.x0, wb.y0 - 8.f, wb.x1, wb.y1 + 16.f },
+				"The Carrier's shield (cyan) soaks every hit. Break it and the hull is open for " + std::to_string(int(kShieldDown)) +
+					" seconds before the shield reboots; logic-bombs hit the shield twice as hard. Its bay launches drones until it "
+					"falls, and they drop dead with it. It carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
+					"% of this rift's shards and its carrier cores.");
+		else if (e.boss)
 			tip({ wb.x0, wb.y0 - 4.f, wb.x1, wb.y1 + 16.f }, "The boss carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
 				"% of this rift's data shards and its cache. Delete it and win the rift: every shard flies to your rig.");
 		by += 30.f;
@@ -226,6 +252,7 @@ const char* foePlural(RiftFoe f, int n)
 	case RiftFoe::Turret: return n == 1 ? "turret" : "turrets";
 	case RiftFoe::Sentinel: return n == 1 ? "sentinel" : "sentinels";
 	case RiftFoe::Warden: return n == 1 ? "Warden" : "Wardens";
+	case RiftFoe::Carrier: return n == 1 ? "Carrier" : "Carriers";
 	}
 	return "";
 }
@@ -239,7 +266,7 @@ void Hud::riftReportPanel(fx::Painter& p, const fx::Box& area)
 	m_panels.push_back(area);	// the map behind takes no clicks
 	const glm::vec2 c = centre(area);
 	const bool crashed = RiftOutcome(rep.outcome) == RiftOutcome::Crashed;
-	const float rows = 2.f + (rep.bossCredits > 0 ? 1.f : 0.f) + (rep.leftBehind > 0 ? 1.f : 0.f) + 1.55f * float(rep.cache.size()) +
+	const float rows = 2.f + (rep.cores > 0 ? 1.f : 0.f) + (rep.bossCredits > 0 ? 1.f : 0.f) + (rep.leftBehind > 0 ? 1.f : 0.f) + 1.55f * float(rep.cache.size()) +
 					   (rep.keys > 0 ? 1.f : 0.f) + (rep.xp > 0 ? 1.f : 0.f) + (crashed ? 0.f : 1.f);
 	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (144.f + 26.f * rows));
 	const fx::Box b{ c.x - 290.f, c.y - half, c.x + 290.f, c.y + half };
@@ -251,12 +278,16 @@ void Hud::riftReportPanel(fx::Painter& p, const fx::Box& area)
 	// what happened
 	const RiftOutcome out = RiftOutcome(rep.outcome);
 	const std::string where = rep.subnet >= 0 ? m_w.subnets[size_t(rep.subnet)].name : std::string("?");
-	p.text(row(in, y, 22.f), std::string("Grade ") + gradeName(rep.grade) + " rift at " + where, ui::gradeColor(rep.grade));
+	const bool carrier = RiftKind(rep.kind) == RiftKind::Carrier;
+	p.text(row(in, y, 22.f), std::string("Grade ") + gradeName(rep.grade) + (carrier ? " Carrier rift at " : " rift at ") + where, ui::gradeColor(rep.grade));
 	y += 26.f;
 	std::string verdict;
 	glm::vec4 vc = ui::text;
 	switch (out) {
-	case RiftOutcome::Cleared: verdict = "Cleared in " + clock(rep.seconds) + ": the boss fell and its hoard came with you"; vc = ui::good; break;
+	case RiftOutcome::Cleared:
+		verdict = "Cleared in " + clock(rep.seconds) + (carrier ? ": the Carrier fell and its cores came with you" : ": the boss fell and its hoard came with you");
+		vc = ui::good;
+		break;
 	case RiftOutcome::Collapsed: verdict = "The rift collapsed before the boss fell: its hoard is gone"; vc = ui::warn; break;
 	case RiftOutcome::JackedOut: verdict = "You jacked out before the boss fell: its hoard stays behind"; vc = ui::warn; break;
 	case RiftOutcome::Crashed: verdict = "Your rig crashed: the shards went down with it"; vc = ui::bad; break;
@@ -294,6 +325,10 @@ void Hud::riftReportPanel(fx::Painter& p, const fx::Box& area)
 	if (rep.leftBehind > 0)
 		line(Icon::Rift, ui::dim, rep.won ? "Shards that faded first" : "Left in the rift", thousands(rep.leftBehind) + " cr", rep.won ? ui::dim : ui::bad,
 			rep.won ? "Shards from early kills fade after ten seconds unless you pick them up." : "What the rift still held: the boss's hoard and any shards you missed.");
+	if (rep.cores > 0)
+		line(Icon::CarrierCore, ui::carrierCore, "Carrier cores", "+" + std::to_string(count(rep.cores)), ui::carrierCore,
+			"From the Carrier's bay. An R&D Sandbox's prototype lab turns them into Mk IV blueprints and the Leviathan chassis. "
+			"They ride in the rig without taking hold space; a crash loses them with the hold.");
 	// the cache: what it held on one line, what became of it below
 	for (const std::string& item : rep.cache) {
 		const size_t cut = item.find(", ");

@@ -253,6 +253,8 @@ private:
 
 	// hud_endgame.cpp
 	void rndTab(fx::Painter& p, const fx::Box& in, float y);
+	/// The R&D Sandbox's prototype lab and bay (prototypes.h); returns where it ends.
+	float prototypeLab(fx::Painter& p, const fx::Box& in, float y);
 	void traceTab(fx::Painter& p, const fx::Box& in, float y);
 	/// hud_wing.cpp: the Ranger Node's board, and the wing the player flies with.
 	void wingTab(fx::Painter& p, const fx::Box& in, float y);

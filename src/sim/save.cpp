@@ -9,6 +9,7 @@
 #include "sim/salvage.h"
 #include "sim/tech.h"
 #include "sim/fitting.h"
+#include "sim/prototypes.h"
 #include "sim/skills.h"
 #include "sim/wing.h"
 #include "sim/finance.h"
@@ -232,6 +233,7 @@ template <class A> void io(A& a, Rift& x)
 		if constexpr (A::reading) x.grade = (std::clamp(tier, 1, 3) - 1) * 2;
 	}
 	v(a, x.cyclesLeft);
+	if (a.version >= 16) v(a, x.kind);
 }
 
 template <class A> void io(A& a, Agent& x)
@@ -275,6 +277,10 @@ template <class A> void io(A& a, Agent& x)
 	v(a, x.riftsCleared);
 	v(a, x.fragments);
 	v(a, x.fragmentsDelivered);
+	if (a.version >= 16) {
+		v(a, x.cores);
+		v(a, x.blueprints);
+	}
 	v(a, x.handshake);
 	v(a, x.xp);
 	v(a, x.skills);
@@ -502,7 +508,8 @@ bool sane(const World& w, std::string* why)
 		if (!in(a.subnet, subnets, false) || !in(a.destination, subnets, true) || !in(a.docked, servers, true) ||
 			!in(a.goalServer, servers, true) || !in(a.leader, agents, true))
 			return false;
-		if (a.chassis < -1 || a.chassis >= kChassisCount || a.core < 0 || a.core > 3) return false;
+		if (a.chassis < -1 || a.chassis >= kChassisCount || a.core < 0 || a.core > kTopMark) return false;
+		if (a.cores < 0 || a.cores > kMaxCount || (a.blueprints >> kBlueprints) != 0) return false;
 		for (int r : a.route)
 			if (!in(r, subnets, false)) return false;
 		for (const Mount& m : a.mounts)
@@ -541,7 +548,7 @@ bool sane(const World& w, std::string* why)
 			return fail(why, "bad contract target");
 	}
 	for (const Rift& r : w.rifts)
-		if (!in(r.subnet, subnets, false)) return fail(why, "bad rift");
+		if (!in(r.subnet, subnets, false) || !enumOk(r.kind, kRiftKinds)) return fail(why, "bad rift");
 	for (const SimEvent& e : w.events)
 		if (!in(e.subnet, subnets, true) || !in(e.agent, agents, true)) return fail(why, "bad event");
 	for (const NewsItem& n : w.news)
@@ -560,7 +567,7 @@ bool sane(const World& w, std::string* why)
 	for (int s : w.standing)
 		if (s < kStandingMin || s > kStandingMax) return fail(why, "bad standing");
 	for (const DockSnapshot& d : w.snapshots) {
-		bool ok = in(d.server, servers, false) && d.chassis >= 0 && d.chassis < kChassisCount && d.core >= 1 && d.core <= 3;
+		bool ok = in(d.server, servers, false) && d.chassis >= 0 && d.chassis < kChassisCount && d.core >= 1 && d.core <= kTopMark;
 		for (const Mount& m : d.mounts) ok = ok && enumOk(m.weapon, kWeapons);
 		for (const Module& m : d.modules) ok = ok && enumOk(m.kind, kModuleKinds);
 		for (Relic r : d.relics) ok = ok && enumOk(r, kRelics);

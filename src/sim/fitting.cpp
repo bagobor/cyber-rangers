@@ -26,20 +26,23 @@ const ChassisSpec kChassis[kChassisCount] = {
 	{ "Bulwark", 230, 50, 4, 3, 2.9f, 0.04f, 3, 11000, 2, Faction::IronNodes, "Iron-Nodes armour: slow, and hard to kill" },
 	{ "Wraith", 110, 35, 3, 4, 4.4f, 0.22f, 2, 24000, 3, Faction::NeuralWeavers, "Light, fast and hard to hit" },
 	{ "Arbiter", 180, 60, 5, 5, 3.8f, 0.15f, 3, 32000, 3, Faction::CoreArchitects, "Core-Architect flagship: five mounts" },
+	// tier 4: no hub makes it; an R&D Sandbox's prototype bay builds it from a blueprint (prototypes.h)
+	{ "Leviathan", 280, 70, 6, 5, 3.6f, 0.10f, 4, 52000, 4, Faction::None, "A Carrier's frame rebuilt for a Ranger: six mounts, a Mk IV core bay" },
 };
 
 // energy cores: Mk I just feeds the starting Pathfinder's three guns, so a
 // fourth gun, or a second frag, wants a bigger core
-const CoreSpec kCores[3] = {
+const CoreSpec kCores[kTopMark] = {
 	// output store firewall
 	{ 7, 14, 15 },
 	{ 10, 20, 30 },
 	{ 14, 28, 45 },
+	{ 19, 38, 60 },	// Mk IV: prototype lab only
 };
 constexpr int kCoreBase = 1200;
 
 // each mark costs 2.5 times the last: prices climb on a log scale, like the power
-constexpr float kTierPrice[3] = { 1.f, 2.5f, 6.25f };
+constexpr float kTierPrice[kTopMark] = { 1.f, 2.5f, 6.25f, 15.6f };
 constexpr int kWeaponBase[kWeapons] = { 600, 700, 1100, 0, 0, 0 };
 constexpr int kModuleBase[kModuleKinds] = { 800, 900, 1000, 700, 750 };
 constexpr int kRelicPrice[kRelics] = { 4000, 4500, 3500, 3000 };
@@ -47,7 +50,7 @@ constexpr float kDarknetMarkup = 1.35f;
 constexpr float kFactionDiscount = 0.85f;
 constexpr float kTradeIn = 0.6f;
 
-int tierIndex(int tier) { return std::clamp(tier, 1, 3) - 1; }
+int tierIndex(int tier) { return std::clamp(tier, 1, kTopMark) - 1; }
 
 /// A faction's own line: always on its shelves at the top mark.
 bool specialty(Faction f, ShopItem::Kind kind, int id)
@@ -95,7 +98,7 @@ const ChassisSpec& chassisSpec(int c) { return kChassis[std::clamp(c, 0, kChassi
 
 const char* tierName(int tier)
 {
-	static const char* names[3] = { "Mk I", "Mk II", "Mk III" };
+	static const char* names[kTopMark] = { "Mk I", "Mk II", "Mk III", "Mk IV" };
 	return names[tierIndex(tier)];
 }
 
@@ -113,7 +116,7 @@ const char* moduleName(ModuleKind k)
 
 std::string moduleEffect(ModuleKind k, int tier)
 {
-	const int t = std::clamp(tier, 1, 3);
+	const int t = std::clamp(tier, 1, kTopMark);
 	switch (k) {
 	case ModuleKind::Router: return "+" + std::to_string(4 * t) + "/10 speed, jumps " + std::to_string(15 * t) + "% faster";
 	case ModuleKind::FirewallGen: return "+" + std::to_string(15 * t) + " firewall";
@@ -185,7 +188,7 @@ int weaponDamage(const Mount& m)
 
 float weaponAccuracy(const Mount& m) { return weaponSpec(m.weapon).accuracy + 0.04f * float(tierIndex(m.tier)); }
 
-float moduleStrength(const Module& m) { return m.broken() ? 0.f : float(std::clamp(m.tier, 1, 3)) * (1.f - 0.6f * m.wear); }
+float moduleStrength(const Module& m) { return m.broken() ? 0.f : float(std::clamp(m.tier, 1, kTopMark)) * (1.f - 0.6f * m.wear); }
 
 float moduleStrength(const Agent& a, ModuleKind k)
 {
@@ -313,7 +316,14 @@ bool buyItem(World& w, int id, int index, std::string* why)
 		if (why) *why = "needs " + unlockNeed(w, a.docked, shopItemTier(item), false);
 		return false;
 	}
-	const int price = shopPrice(w, a, a.docked, index);
+	if (!fitItem(a, item, shopPrice(w, a, a.docked, index), why)) return false;
+	if (item.kind == ShopItem::Kind::Relic) s->shop.erase(s->shop.begin() + index);	// one of a kind
+	return true;
+}
+
+bool fitItem(Agent& a, const ShopItem& item, int price, std::string* why)
+{
+	if (a.chassis < 0) return fail(why, "no rig to fit");
 	if (a.credits < price) return fail(why, "not enough credits");
 	const ChassisSpec& now = chassisSpec(a.chassis);
 	switch (item.kind) {
@@ -333,7 +343,6 @@ bool buyItem(World& w, int id, int index, std::string* why)
 	case ShopItem::Kind::Relic:
 		if (int(a.relics.size()) >= kRelicSlots) return fail(why, "four relics already fitted");
 		a.relics.push_back(Relic(item.id));
-		s->shop.erase(s->shop.begin() + index);	// one of a kind
 		break;
 	case ShopItem::Kind::Chassis: {
 		if (item.id == a.chassis) return fail(why, "you fly one already");

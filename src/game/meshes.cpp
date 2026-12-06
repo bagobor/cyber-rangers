@@ -267,6 +267,19 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 		riftWarden = { b.model("rift_warden", glm::vec4(0.1f, 0.03f, 0.04f, 1.f)), t.model("rift_warden_trim", glm::vec4(1.f)) };
 	}
 	{
+		// the Carrier: a long hull with a bay pod down each side, the bay mouth astern
+		Builder b, t;
+		b.box({ -0.17f, -0.03f, -0.06f }, { 0.12f, 0.03f, 0.06f });
+		b.box({ 0.12f, -0.02f, -0.04f }, { 0.18f, 0.02f, 0.04f });
+		for (const float s : { 1.f, -1.f }) {
+			b.box({ -0.15f, -0.025f, s > 0.f ? 0.06f : -0.11f }, { 0.05f, 0.02f, s > 0.f ? 0.11f : -0.06f });
+			t.box({ -0.13f, 0.02f, s > 0.f ? 0.095f : -0.1f }, { 0.03f, 0.028f, s > 0.f ? 0.1f : -0.095f });
+		}
+		t.box({ -0.18f, -0.01f, -0.04f }, { -0.165f, 0.025f, 0.04f });
+		t.box({ -0.12f, 0.03f, -0.01f }, { 0.1f, 0.04f, 0.01f });
+		riftCarrier = { b.model("rift_carrier", glm::vec4(0.12f, 0.05f, 0.03f, 1.f)), t.model("rift_carrier_trim", glm::vec4(1.f)) };
+	}
+	{
 		// a data cube: a dark core inside a glowing wire frame
 		Builder b, t;
 		constexpr float h = 0.045f, e = 0.008f;
@@ -323,9 +336,10 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 	replace(clinic, "clinic");
 	replace(darknet, "darknet");
 	replace(rig, "rig");
-	static const char* chassisModels[kChassisShapes] = { "rig_courier", "rig", "rig_hauler", "rig_bulwark", "rig_wraith", "rig_arbiter" };
+	static const char* chassisModels[kChassisShapes] = { "rig_courier", "rig", "rig_hauler", "rig_bulwark", "rig_wraith", "rig_arbiter",
+		"rig_leviathan" };
 	for (int k = 0; k < kChassisShapes; ++k) {
-		chassis[k] = rig;
+		chassis[k] = k == kChassisShapes - 1 ? chassis[5] : rig;	// the Leviathan wears the Arbiter until its own model loads
 		replace(chassis[k], chassisModels[k]);
 	}
 	replace(pirate, "pirate");
@@ -342,6 +356,7 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 	replace(riftTurret, "rift_turret");
 	replace(riftSentinel, "rift_sentinel");
 	replace(riftWarden, "rift_warden");
+	replace(riftCarrier, "rift_carrier");
 	wardenPrime = riftWarden;
 	replace(wardenPrime, "warden_prime");
 }

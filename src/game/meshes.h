@@ -26,7 +26,7 @@ struct Meshes {
 	Shape rig;			///< the Pathfinder and the stand-in for any rig, nose along +X
 	/// One shape a chassis (fitting.h's order: Courier, Pathfinder, Hauler,
 	/// Bulwark, Wraith, Arbiter), from data/models/rig_<name>.glb.
-	static constexpr int kChassisShapes = 6;
+	static constexpr int kChassisShapes = 7;
 	Shape chassis[kChassisShapes];
 	/// The shape for a rig on `chassis` (-1, no chassis: the plain rig).
 	const Shape& rigShape(int chassis) const
@@ -47,7 +47,7 @@ struct Meshes {
 		return strain >= 0 && strain < kStrainShapes && strains[strain].body ? strains[strain] : swarm;
 	}
 	/// Rogue daemons in a Zero-Day Rift, about 0.12 across their middle
-	Shape riftDrone, riftTurret, riftSentinel, riftWarden;
+	Shape riftDrone, riftTurret, riftSentinel, riftWarden, riftCarrier;
 	Shape wardenPrime;	///< the Purger hive kernel (the rift Warden until its own model exists)
 	Shape datablock;	///< a lost packet adrift over a subnet, about 0.1 across
 	Shape ring;			///< selection ring (trim only)

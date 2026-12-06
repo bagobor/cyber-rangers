@@ -1121,10 +1121,11 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		const std::vector<int> open = questChoices(*m_quest);
 		if (n < 1 || n > int(open.size())) return false;
 		chooseQuest(*m_quest, open[size_t(n - 1)]);
-	} else if (op == "rift") {	// rift [GRADE]: (debug) open a rift (F..SSS or 0..8) where the rig is and dive in
+	} else if (op == "rift" || op == "carrier") {	// rift|carrier [GRADE]: (debug) open a rift (F..SSS or 0..8) where the rig is and dive in
 		std::string name;
 		int grade = 0;
 		if (in >> name && (grade = parseGrade(name)) < 0) return false;
+		const RiftKind kind = op == "carrier" ? RiftKind::Carrier : RiftKind::Standard;
 		if (m_battle || m_rift || m_quest) return false;
 		Agent& me = m_world.me();
 		me.docked = -1;
@@ -1132,7 +1133,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		m_world.pendingBattle = -1;
 		const int i = riftIn(m_world, me.subnet);
 		if (i >= 0) m_world.rifts.erase(m_world.rifts.begin() + i);
-		openRift(m_world, me.subnet, grade);
+		openRift(m_world, me.subnet, grade, 8, kind);
 		diveRift();
 		if (!m_rift) return false;
 	} else if (op == "dive") {	// dive: into the rift in the rig's subnet
@@ -1305,6 +1306,10 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		}
 	} else if (op == "credits") {	// credits N: (debug) set the player's credits
 		if (!(in >> m_world.me().credits)) return false;
+	} else if (op == "cores") {	// cores N: (debug) set the player's carrier cores
+		if (!(in >> m_world.me().cores)) return false;
+	} else if (op == "blueprints") {	// blueprints MASK: (debug) set the player's prototype blueprints
+		if (!(in >> m_world.me().blueprints)) return false;
 	} else if (op == "select") {
 		if (!(in >> m_hud.selected)) return false;
 	} else {
@@ -1466,6 +1471,8 @@ void GameApp::frame(float dt, bool capture)
 			case RiftEvent::Type::Kill: m_effects.spawn("purge_burst", RiftView::toWorld(e.pos)); break;
 			case RiftEvent::Type::PlayerHit: m_effects.spawn("hit_spark", RiftView::toWorld(e.pos)); break;
 			case RiftEvent::Type::ExitOpen: m_effects.spawn("liberation", RiftView::toWorld(e.pos, 0.f)); break;
+			case RiftEvent::Type::ShieldBreak: m_effects.spawn("firewall_break", RiftView::toWorld(e.pos, 0.3f)); break;
+			case RiftEvent::Type::Launch: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f)); break;
 			default: break;
 			}
 		}

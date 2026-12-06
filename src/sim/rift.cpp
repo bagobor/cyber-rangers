@@ -69,6 +69,13 @@ void addEnemy(RiftRun& r, RiftFoe kind, glm::vec2 pos, float spawnIn)
 		break;
 	case RiftFoe::Sentinel: e.maxHp = 100.f * s; e.radius = 1.2f; e.cooldown = r.rng.range(1.f, 2.f); break;
 	case RiftFoe::Warden: e.maxHp = 450.f * s; e.radius = 2.f; e.cooldown = 2.f; break;
+	case RiftFoe::Carrier:
+		e.maxHp = 650.f * s;
+		e.radius = 2.6f;
+		e.cooldown = 2.f;
+		e.maxShield = e.shield = 520.f * s;
+		e.launch = 3.f;
+		break;
 	}
 	e.hp = e.maxHp;
 	r.enemies.push_back(e);
@@ -88,19 +95,23 @@ glm::vec2 spawnPoint(RiftRun& r)
 	return best;
 }
 
-int riftWaves(int grade) { return grade >= 6 ? 5 : grade >= 2 ? 4 : 3; }
-
-/// The daemons of one wave, by RiftFoe.
-std::array<int, kRiftFoes> waveFoes(int g, int wave)
+/// The daemons of one wave, by RiftFoe. A Carrier rift's escort waves are a
+/// standard rift's first ones; its last wave is the Carrier with a guard.
+std::array<int, kRiftFoes> waveFoes(int g, int wave, RiftKind kind = RiftKind::Standard)
 {
 	const int more = g / 2;
-	int drones = 0, turrets = 0, sentinels = 0, wardens = 0;
-	if (wave == 1) { drones = 6 + more; turrets = 2 + (g >= 6); }
+	int drones = 0, turrets = 0, sentinels = 0, wardens = 0, carriers = 0;
+	if (kind == RiftKind::Carrier && wave >= riftWaves(g, kind)) {
+		carriers = 1;
+		turrets = 1 + g / 3;
+		sentinels = g >= 6 ? 1 : 0;
+	}
+	else if (wave == 1) { drones = 6 + more; turrets = 2 + (g >= 6); }
 	else if (wave == 2) { drones = 5 + more; turrets = 2; sentinels = 1 + (g >= 5); }
 	else if (wave == 3) { drones = 6 + more; turrets = 1 + (g >= 2); sentinels = 1 + (g >= 7); }
 	else if (wave == 4) { drones = 3 + more; turrets = more; wardens = 1; }
 	else { drones = 4 + more; sentinels = 2; wardens = 1 + (g >= 8); }
-	return { drones, turrets, sentinels, wardens };
+	return { drones, turrets, sentinels, wardens, carriers };
 }
 
 int shardValue(int grade, RiftFoe f)
@@ -110,16 +121,28 @@ int shardValue(int grade, RiftFoe f)
 	case RiftFoe::Drone: return 4 * k;
 	case RiftFoe::Turret: return 10 * k;
 	case RiftFoe::Sentinel: return 25 * k;
-	case RiftFoe::Warden: return 125 * k;
+	case RiftFoe::Warden:
+	case RiftFoe::Carrier: return 125 * k;
 	}
 	return 0;
+}
+
+/// Every daemon's shards in a run, before the boss's share is set.
+int waveValue(int grade, RiftKind kind)
+{
+	int total = 0;
+	for (int wave = 1; wave <= riftWaves(grade, kind); ++wave) {
+		const std::array<int, kRiftFoes> n = waveFoes(grade, wave, kind);
+		for (int f = 0; f < kRiftFoes; ++f) total += n[size_t(f)] * shardValue(grade, RiftFoe(f));
+	}
+	return total;
 }
 
 void startWave(RiftRun& r)
 {
 	++r.wave;
 	r.waveAt = r.time;
-	const std::array<int, kRiftFoes> n = waveFoes(r.grade, r.wave);
+	const std::array<int, kRiftFoes> n = waveFoes(r.grade, r.wave, r.kind);
 	const bool last = r.wave >= r.waves;
 	float delay = 0.9f;
 	auto spawn = [&](RiftFoe kind) {
@@ -129,6 +152,7 @@ void startWave(RiftRun& r)
 			delay += 0.12f;
 		}
 	};
+	spawn(RiftFoe::Carrier);
 	spawn(RiftFoe::Warden);
 	spawn(RiftFoe::Sentinel);
 	spawn(RiftFoe::Turret);
@@ -201,9 +225,22 @@ void dropHoard(RiftRun& r, const RiftEnemy& e)
 	}
 }
 
-void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true)
+/// `shieldMul`: how hard the hit lands on a shield (logic-bombs' splash overloads it).
+void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true, float shieldMul = 1.f)
 {
 	if (!e.active()) return;
+	e.sinceHit = 0.f;
+	if (e.shield > 0.f) {	// the shield takes it: the dome lights up, the hull does not flash
+		// the shield soaks the whole hit; once broken it stays down a while
+		e.shield -= damage * shieldMul;
+		r.events.push_back({ RiftEvent::Type::ShieldHit, e.pos, e.kind });
+		if (e.shield <= 0.f) {
+			e.shield = 0.f;
+			e.shieldDown = kShieldDown;
+			r.events.push_back({ RiftEvent::Type::ShieldBreak, e.pos, e.kind });
+		}
+		return;
+	}
 	e.hp -= damage;
 	e.flash = 0.1f;
 	r.events.push_back({ RiftEvent::Type::Hit, e.pos, e.kind });
@@ -212,6 +249,13 @@ void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true)
 	++r.kills;
 	++r.killsBy[size_t(e.kind)];
 	r.events.push_back({ RiftEvent::Type::Kill, e.pos, e.kind });
+	if (e.kind == RiftFoe::Carrier)
+		// its drones lose their link and drop dead
+		for (RiftEnemy& o : r.enemies)
+			if (o.alive && o.summoned) {
+				o.alive = false;
+				r.events.push_back({ RiftEvent::Type::Kill, o.pos, o.kind });
+			}
 	if (!drops || e.summoned) return;
 	if (e.boss) dropHoard(r, e);
 	else r.shards.push_back({ e.pos, glm::vec2(0.f), std::max(1, int(std::lround(float(shardValue(r.grade, e.kind)) * r.shardScale))), 10.f });
@@ -351,6 +395,32 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 		}
 		break;
 	}
+	case RiftFoe::Carrier: {
+		// it hangs back at range, turns slowly, and lets its bay do the work
+		const glm::vec2 tangent{ -dir.y, dir.x };
+		const float radial = std::clamp((d - 11.f) * 0.5f, -2.5f, 2.5f);
+		e.vel = glm::mix(e.vel, tangent * 1.2f + dir * radial, std::min(1.f, dt));
+		const bool angry = e.hp < e.maxHp * 0.5f;
+		if (e.cooldown <= 0.f) {
+			for (int k = -1; k <= 1; ++k) fireHostile(r, e.pos + dir * e.radius, rotate(toRig, 0.15f * float(k)), 12.f, 10.f);
+			e.cooldown = angry ? 1.6f : 2.4f;
+		}
+		// a broken shield reboots at kShieldReboot once its window closes, and
+		// regrows whenever nothing has hit it for a while
+		e.sinceHit += dt;
+		if (e.shieldDown > 0.f && (e.shieldDown -= dt) <= 0.f) {
+			e.shieldDown = 0.f;
+			e.shield = std::max(e.shield, kShieldReboot * e.maxShield);
+		}
+		if (e.shieldDown <= 0.f && e.sinceHit > kShieldQuiet) e.shield = std::min(e.maxShield, e.shield + 0.15f * e.maxShield * dt);
+		// the bay
+		if ((e.launch -= dt) <= 0.f) {
+			const int flying = int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.summoned; }));
+			if (flying < 8 + r.grade) r.launches.push_back(e.pos);	// after the daemons' turn, as call-ins
+			e.launch = angry ? 5.f : 7.f;
+		}
+		break;
+	}
 	}
 	e.pos += e.vel * dt;
 	const glm::vec2 lim = r.half - glm::vec2(e.radius);
@@ -367,6 +437,7 @@ const char* foeName(RiftFoe f)
 	case RiftFoe::Turret: return "turret";
 	case RiftFoe::Sentinel: return "sentinel";
 	case RiftFoe::Warden: return "Warden";
+	case RiftFoe::Carrier: return "Carrier";
 	}
 	return "?";
 }
@@ -432,23 +503,33 @@ RiftCache riftCache(int grade)
 	return c;
 }
 
-int riftShardTotal(int grade)
+int riftWaves(int grade, RiftKind kind)
 {
-	int total = 0;
-	for (int wave = 1; wave <= riftWaves(grade); ++wave) {
-		const std::array<int, kRiftFoes> n = waveFoes(grade, wave);
-		for (int f = 0; f < kRiftFoes; ++f) total += n[size_t(f)] * shardValue(grade, RiftFoe(f));
-	}
-	return total;
+	if (kind == RiftKind::Carrier) return grade >= 4 ? 3 : 2;
+	return grade >= 6 ? 5 : grade >= 2 ? 4 : 3;
 }
 
-RiftFoe riftBossKind(int grade) { return waveFoes(grade, riftWaves(grade))[size_t(RiftFoe::Warden)] > 0 ? RiftFoe::Warden : RiftFoe::Sentinel; }
+int riftShardTotal(int grade, RiftKind kind)
+{
+	const int standard = waveValue(grade, RiftKind::Standard);
+	return kind == RiftKind::Carrier ? int(std::lround(kCarrierPay * float(standard))) : standard;
+}
 
-int openRift(World& w, int subnet, int grade, int cycles)
+RiftFoe riftBossKind(int grade, RiftKind kind)
+{
+	if (kind == RiftKind::Carrier) return RiftFoe::Carrier;
+	return waveFoes(grade, riftWaves(grade))[size_t(RiftFoe::Warden)] > 0 ? RiftFoe::Warden : RiftFoe::Sentinel;
+}
+
+int riftCores(int grade) { return 2 + std::clamp(grade, 0, kRiftGrades - 1) / 2; }
+
+const char* riftKindName(RiftKind k) { return k == RiftKind::Carrier ? "Carrier rift" : "Zero-Day Rift"; }
+
+int openRift(World& w, int subnet, int grade, int cycles, RiftKind kind)
 {
 	const int existing = riftIn(w, subnet);
 	if (existing >= 0) return existing;
-	w.rifts.push_back({ subnet, std::clamp(grade, 0, kRiftGrades - 1), cycles });
+	w.rifts.push_back({ subnet, std::clamp(grade, 0, kRiftGrades - 1), cycles, kind });
 	reveal(w, subnet);	// its signal shows on the player's charts
 	return int(w.rifts.size()) - 1;
 }
@@ -475,19 +556,21 @@ RiftRun startRift(World& w)
 	RiftRun r;
 	r.subnet = me.subnet;
 	r.grade = index >= 0 ? w.rifts[size_t(index)].grade : 0;
+	r.kind = index >= 0 ? w.rifts[size_t(index)].kind : RiftKind::Standard;
 	if (index >= 0) w.rifts.erase(w.rifts.begin() + index);
 	detail::leaveDock(w, me);
 	r.rng = Rng(w.rng.next());
-	r.waves = riftWaves(r.grade);
+	r.waves = riftWaves(r.grade, r.kind);
 	// the boss carries kRiftBossShare of the run's shards; every other daemon shares the rest
-	r.shardTotal = riftShardTotal(r.grade);
-	r.bossKind = riftBossKind(r.grade);
-	const int bosses = waveFoes(r.grade, r.waves)[size_t(r.bossKind)];
+	r.shardTotal = riftShardTotal(r.grade, r.kind);
+	r.bossKind = riftBossKind(r.grade, r.kind);
+	const int bosses = waveFoes(r.grade, r.waves, r.kind)[size_t(r.bossKind)];
 	const float bossPot = kRiftBossShare * float(r.shardTotal);
 	r.bossShare = int(std::lround(bossPot / float(bosses)));
-	const int others = r.shardTotal - bosses * shardValue(r.grade, r.bossKind);
+	const int others = waveValue(r.grade, r.kind) - bosses * shardValue(r.grade, r.bossKind);
 	r.shardScale = others > 0 ? (float(r.shardTotal) - bossPot) / float(others) : 0.f;
-	r.collapseAt = 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
+	r.collapseAt = r.kind == RiftKind::Carrier ? 80.f + 12.f * float(r.grade) + (r.waves == 3 ? 10.f : 0.f)
+											   : 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
 	r.chassis = me.chassis;
 	r.hull = r.hullAtStart = float(me.hull);
 	r.maxHull = float(me.maxHull);
@@ -572,6 +655,17 @@ void riftStep(RiftRun& r, const RiftInput& in)
 			r.enemies.back().summoned = true;
 		}
 	r.callIns.clear();
+	// the drones a Carrier's bay launched, in a ring round it
+	for (const glm::vec2 at : r.launches) {
+		const int n = 3 + r.grade / 3;
+		for (int k = 0; k < n; ++k) {
+			const float a = r.time + 6.2832f * float(k) / float(n);
+			addEnemy(r, RiftFoe::Drone, at + glm::vec2(std::cos(a), std::sin(a)) * 3.f, 0.5f);
+			r.enemies.back().summoned = true;
+		}
+		r.events.push_back({ RiftEvent::Type::Launch, at, RiftFoe::Carrier });
+	}
+	r.launches.clear();
 
 	// shots
 	for (RiftBullet& b : r.bullets) {
@@ -602,7 +696,7 @@ void riftStep(RiftRun& r, const RiftInput& in)
 			if (!e.active() || len(e.pos - b.pos) > e.radius + b.radius) continue;
 			if (b.splash > 0.f) {
 				for (RiftEnemy& o : r.enemies)
-					if (o.active() && len(o.pos - b.pos) < b.splash + o.radius) hurtEnemy(r, o, b.damage);
+					if (o.active() && len(o.pos - b.pos) < b.splash + o.radius) hurtEnemy(r, o, b.damage, true, 2.f);
 			} else {
 				hurtEnemy(r, e, b.damage);
 			}
@@ -681,13 +775,17 @@ RiftInput riftAutopilot(const RiftRun& r)
 	in.aim = r.pos + r.facing;
 	glm::vec2 move{ 0.f };
 	const RiftEnemy* target = nearest(r, r.pos);
+	// a Carrier's bay never runs dry: go for the mothership when no drone is close
+	if (target && target->kind != RiftFoe::Carrier && r.kind == RiftKind::Carrier && len(target->pos - r.pos) > 6.f)
+		for (const RiftEnemy& e : r.enemies)
+			if (e.active() && e.kind == RiftFoe::Carrier) target = &e;
 	if (target) {
 		const float d = len(target->pos - r.pos);
 		in.aim = target->pos + target->vel * (d / 38.f);
 		in.fire = d < 24.f;
 		in.bomb = true;
 		const glm::vec2 away = norm(r.pos - target->pos);
-		const float keep = target->kind == RiftFoe::Drone ? 6.f : 8.f;
+		const float keep = target->kind == RiftFoe::Drone ? 6.f : target->kind == RiftFoe::Carrier ? 9.f : 8.f;
 		if (d < keep) move += away;
 		else if (d > keep + 4.f) move -= away * 0.7f;
 		const float side = std::fmod(r.time, 6.f) < 3.f ? 1.f : -1.f;
@@ -733,6 +831,7 @@ void finishRift(World& w, RiftRun& r)
 	rep = RiftReport{};
 	rep.pending = true;
 	rep.grade = r.grade;
+	rep.kind = uint8_t(r.kind);
 	rep.subnet = r.subnet;
 	rep.outcome = uint8_t(r.outcome);
 	rep.won = r.won;
@@ -766,6 +865,14 @@ void finishRift(World& w, RiftRun& r)
 	++me.riftsCleared;
 	rep.xp = 50 * (r.grade + 2);
 	detail::gainXp(w, me, XpSource::Rifts, rep.xp);
+	if (r.kind == RiftKind::Carrier) {
+		// the Carrier's bay: carrier cores, no relic, no module, no keys
+		rep.cores = riftCores(r.grade);
+		me.cores += rep.cores;
+		w.say(NewsKind::Player, "You bring down the Carrier in the grade " + std::string(gradeName(r.grade)) + " rift at " + where + ". Its bay held " +
+			std::to_string(rep.cores) + " carrier cores for an R&D Sandbox's prototype lab." + shards);
+		return;
+	}
 	const RiftCache rc = riftCache(r.grade);
 	std::string cache;
 	const bool relicFirst = rc.both || w.rng.chance(rc.relicOdds);
@@ -833,9 +940,13 @@ void detail::updateRifts(World& w)
 			a.subnet = rift.subnet;
 			w.rifts.erase(w.rifts.begin() + std::ptrdiff_t(i));
 			const std::string where = w.subnets[size_t(rift.subnet)].name;
-			if (w.rng.chance(std::clamp(0.75f - 0.15f * float(rift.grade - rating), 0.1f, 0.95f) + riftClearBonus(a))) {
+			const bool carrier = rift.kind == RiftKind::Carrier;
+			if (w.rng.chance(std::clamp(0.75f - 0.15f * float(rift.grade - rating) - (carrier ? 0.1f : 0.f), 0.1f, 0.95f) + riftClearBonus(a))) {
 				++a.riftsCleared;
-				if (w.rng.chance(0.5f) && int(a.relics.size()) < kRelicSlots) {
+				if (carrier) {
+					a.credits += 150 * (rift.grade + 2);
+					w.say(NewsKind::Ranger, a.name + " brings down the Carrier at " + where + " and sells its cores.");
+				} else if (w.rng.chance(0.5f) && int(a.relics.size()) < kRelicSlots) {
 					const Relic relic = Relic(w.rng.below(kRelics));
 					a.relics.push_back(relic);
 					refit(a);
@@ -864,9 +975,16 @@ void detail::updateRifts(World& w)
 			const float roll = w.rng.uniform();
 			const int offset = roll < 0.1f ? -2 : roll < 0.3f ? -1 : roll < 0.6f ? 0 : roll < 0.8f ? 1 : roll < 0.92f ? 2 : 3;
 			const int grade = std::clamp(riftRating(w, w.me()) + offset, 0, kRiftGrades - 1);
-			openRift(w, s, grade, 6 + w.rng.below(5));
-			w.say(NewsKind::Info, std::string("A grade ") + gradeName(grade) + " Zero-Day Rift tears open in " + w.subnets[size_t(s)].name +
-					". Rogue daemons inside, a cache behind them.");
+			// its kind comes from a stream of its own, so World::rng plays as before Carrier rifts
+			Rng pick(w.seed * 0xD1B54A32D192ED03ull ^ (uint64_t(w.cycle) * 0x9E3779B97F4A7C15ull) ^ (uint64_t(s) + 77) * 0xBF58476D1CE4E5B9ull);
+			const RiftKind kind = pick.chance(kCarrierOdds) ? RiftKind::Carrier : RiftKind::Standard;
+			openRift(w, s, grade, 6 + w.rng.below(5), kind);
+			if (kind == RiftKind::Carrier)
+				w.say(NewsKind::Info, std::string("A grade ") + gradeName(grade) + " Carrier rift tears open in " + w.subnets[size_t(s)].name +
+						". A Carrier daemon inside, shielded, its bay full of drones and carrier cores.");
+			else
+				w.say(NewsKind::Info, std::string("A grade ") + gradeName(grade) + " Zero-Day Rift tears open in " + w.subnets[size_t(s)].name +
+						". Rogue daemons inside, a cache behind them.");
 		}
 	}
 }

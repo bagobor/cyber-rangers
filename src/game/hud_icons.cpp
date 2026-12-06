@@ -359,6 +359,21 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 			D(q.x, q.y, 0.9f);
 		}
 		break;
+	case Icon::Carrier:	// a mothership from above: a long hull, a bay mouth, a shield arc
+		PL({ { -7, -2.5f }, { 4, -2.5f }, { 7, 0 }, { 4, 2.5f }, { -7, 2.5f }, { -7, -2.5f } });
+		L(-7, 0, -3, 0);
+		p.polyline(arc(P(0, 0), 8.f * u, -0.8f * kPi, -0.2f * kPi, 10), col, w);
+		break;
+	case Icon::CarrierCore:	// a cut crystal with a lit heart
+		PL({ { 0, -7.5f }, { 5, -2.5f }, { 3, 6.5f }, { -3, 6.5f }, { -5, -2.5f }, { 0, -7.5f } });
+		L(-5, -2.5f, 5, -2.5f);
+		D(0, 1.5f, 1.8f);
+		break;
+	case Icon::Blueprint:	// a sheet with a drawn part
+		PL({ { -5.5f, -7 }, { 3, -7 }, { 5.5f, -4.5f }, { 5.5f, 7 }, { -5.5f, 7 }, { -5.5f, -7 } });
+		POLY(0, 1, 3.f, 6, 0.f);
+		D(0, 1, 0.9f);
+		break;
 	case Icon::Count:
 		break;
 	}
