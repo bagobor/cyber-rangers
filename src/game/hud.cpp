@@ -1287,10 +1287,22 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		y += 18.f;
 	}
 	const int cost = patchCost(m_w, me);
-	if (button(p, { in.x0, y + 2.f, in.x0 + 220.f, y + 26.f }, cost > 0 ? "PATCH HULL AND WEAR  (" + thousands(cost) + " cr)" : "Rig intact",
-			!busy && cost > 0) &&
+	const fx::Box patchBox{ in.x0, y + 2.f, in.x0 + 250.f, y + 26.f };
+	if (button(p, patchBox, cost > 0 ? "PATCH HULL AND WEAR  (" + thousands(cost) + " cr)" : "Rig intact", !busy && cost > 0) &&
 		!patch(m_w, m_w.player, &why))
 		toast(why, true);
+	{
+		// repairs cost in step with what the rig is worth
+		const float scale = repairScale(me);
+		char rate[32];
+		std::snprintf(rate, sizeof rate, "repairs x%.1f", scale);
+		const fx::Box rb{ patchBox.x1 + 10.f, y + 2.f, in.x1, y + 26.f };
+		p.text(rb, rate, scale > 1.05f ? ui::warn : ui::dim, fx::Align::Left, true);
+		const std::string why = "Patching scales with your rig: worth " + thousands(rigValue(me)) + " cr at list price, against " +
+								thousands(kStartRigValue) + " for the starting rig. Every hull point and worn part costs " + rate + ".";
+		tip(rb, why);
+		tip(patchBox, why);
+	}
 	y += 34.f;
 
 	// what the hold carries: each good's picture and how many

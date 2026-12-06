@@ -54,6 +54,9 @@
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.
   After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
+- Patch prices scale with the rig: `repairScale()` = `rigValue()` / `kStartRigValue`
+  (src/sim/fitting.h). `patchCost()`, `patch()` and `repairDocked()` all use it; change the base
+  rates in src/sim/rules.cpp, not the scale.
 - Rift grades (F..SSS) live in `src/sim/rift.cpp`: `riftPower()`, `riftSkill()` and
   `riftRating()` rate the rig, `riftCache()` sets the rewards. Past B the grades compound
   (`kSteepHp`, `kSteepHit`, `kSteepPay`, `kSteepSkill`; table in docs/DESIGN.md, "the steep

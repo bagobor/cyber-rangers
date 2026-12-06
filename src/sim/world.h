@@ -601,7 +601,8 @@ void outfit(Agent& a, Rng& rng);
 /// chassis, modules, relics, stims and corruption. No-op without a chassis.
 void refit(Agent& a);
 
-/// Patching a docked rig: 2 credits a hull point, 120 credits a fully worn mount or module.
+/// Patching a docked rig: 2 credits a hull point and 120 credits a fully worn mount or
+/// module on the starting rig, times repairScale() (fitting.h) on any other.
 int patchCost(const Agent& a);
 /// The same at the server where the rig is docked: the player's standing there takes its share off (standing.h).
 int patchCost(const World& w, const Agent& a);

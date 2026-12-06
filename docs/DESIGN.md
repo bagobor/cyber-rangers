@@ -460,7 +460,7 @@ GDD §6 gives Botnet Command "hiring and coordinating allied wingman rigs"; the 
 - **Terms**: wage = 20 + 12 a level + 8 a mark above Mk I + a 400th of the chassis price, from
   42 credits a cycle for a level 1 Pathfinder to about 160 for a level 6 Bulwark; the signing
   fee is five wages. Wages leave at the end of every cycle; a wingman left unpaid three cycles
-  in a row quits. Docked, wingmen patch up like AI Rangers, on the player's credits.
+  in a row quits. Docked, wingmen patch up like AI Rangers, on the player's credits, at a price scaled to their rig.
 - **The wing**: 1 + Botnet Command / 2 rigs (1 to 3). Wingmen keep the player's place
   (`detail::syncWing()` after every order and turn): they jump, fly routes, dock, reboot and
   wait outside rifts with it, and they never fight off screen. On the map they fly in
@@ -1245,6 +1245,27 @@ Autopilot, 30 seeds a grade (Targeting and Evasion 5 and three relics on the las
 
 SSS runs end in the last wave, well inside the clock. `tools/balance/rift_ladder.cpp` makes this
 table; rerun it after touching the daemons or the gear.
+
+## After milestone 8: repairs scale with the rig
+
+A patch bill grows with what the rig is worth. `rigValue()` (src/sim/fitting.cpp) adds the list
+price of the chassis, the energy core, the attack suites and the core modules. Relics count for
+nothing: they never wear and never need a patch. `repairScale()` divides that by
+`kStartRigValue` (8,500 credits, the Pathfinder you start with), and every hull point and every
+worn part costs that many times the old rate: 2 credits a hull point, 120 credits a fully worn
+mount or module. A rig cheaper than the starting one pays less. Systems Engineering and faction
+standing still cut the bill after the scale.
+
+| Rig | Worth | Repairs | Full hull, cr |
+|---|---|---|---|
+| starting Pathfinder | 8,500 | x1.0 | 240 |
+| Mk II Bulwark | 28,250 | x3.3 | about 1,500 |
+| Mk III Arbiter | 88,563 | x10.4 | about 3,750 |
+| Mk IV Leviathan | 210,340 | x24.7 | about 13,900 |
+
+The YOUR RIG tab shows the multiplier beside the PATCH button ("repairs x10.4", orange above
+x1.05), and its tooltip gives the rig's worth. AI Rangers and wingmen patch hull at hubs on the
+same scale; a wingman still pays from the player's credits.
 
 ## Later milestones
 

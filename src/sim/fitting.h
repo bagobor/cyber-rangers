@@ -130,6 +130,14 @@ bool buyItem(World& w, int agent, int index, std::string* why = nullptr);
 bool fitItem(Agent& a, const ShopItem& item, int price, std::string* why = nullptr);
 /// What a fitted weapon, module or relic sells for (half its price, less wear).
 int sellValue(const Agent& a, ShopItem::Kind kind, int index);
+/// What the rig is worth at list price: chassis, energy core, attack suites and core
+/// modules, new. Relics count for nothing here: they never wear or need a patch.
+int rigValue(const Agent& a);
+/// The starting rig's worth (a Pathfinder, a Mk I core, three Mk I suites, a Mk I Firewall Generator).
+constexpr int kStartRigValue = 8500;
+/// How patching scales with the rig: rigValue over kStartRigValue, so a rig worth ten
+/// times the starting one pays ten times as much for every hull point and every worn part.
+float repairScale(const Agent& a);
 /// Sells a fitted item at a hub or relay (relics only at darknet relays).
 bool sellFitted(World& w, int agent, ShopItem::Kind kind, int index, std::string* why = nullptr);
 

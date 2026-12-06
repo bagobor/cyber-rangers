@@ -386,6 +386,17 @@ bool fitItem(Agent& a, const ShopItem& item, int price, std::string* why)
 	return true;
 }
 
+int rigValue(const Agent& a)
+{
+	int v = a.chassis >= 0 ? chassisSpec(a.chassis).price : 0;
+	if (a.core > 0) v += corePrice(a.core);
+	for (const Mount& m : a.mounts) v += weaponPrice(m.weapon, m.tier);
+	for (const Module& m : a.modules) v += modulePrice(m.kind, m.tier);
+	return v;
+}
+
+float repairScale(const Agent& a) { return float(rigValue(a)) / float(kStartRigValue); }
+
 int sellValue(const Agent& a, ShopItem::Kind kind, int index)
 {
 	switch (kind) {

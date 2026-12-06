@@ -176,7 +176,8 @@ TEST_CASE("modules: firewall, speed, jumps, wear")
 	me.docked = w.subnets[size_t(me.subnet)].servers[0];
 	me.hull = me.maxHull;
 	me.mounts.clear();
-	CHECK(patchCost(me) == 120);
+	CHECK(patchCost(me) == int(std::lround(120.f * repairScale(me))));	// no guns: a cheaper rig, a cheaper patch
+	CHECK(repairScale(me) < 1.f);
 	CHECK(patch(w, w.player));
 	CHECK(me.modules[0].wear == 0.f);
 	CHECK(me.maxFirewall == coreSpec(me.core).firewall + 30);
@@ -410,4 +411,50 @@ TEST_CASE("corruption wears every ship system down in steps")
 	refit(me);
 	CHECK(me.maxFirewall == firewall);
 	CHECK(me.speed == doctest::Approx(speed));
+}
+
+TEST_CASE("patching costs scale with what the rig is worth")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	me.docked = w.subnets[size_t(me.subnet)].servers[0];
+	CHECK(rigValue(me) == kStartRigValue);
+	CHECK(repairScale(me) == doctest::Approx(1.f));
+	me.hull = me.maxHull - 50;
+	me.mounts[0].wear = 0.5f;
+	const int start = patchCost(me);
+	CHECK(start == 50 * 2 + 60);	// the starting rates
+
+	// the same damage on a rig worth twice as much costs twice as much
+	Agent rich = me;
+	rich.chassis = 3;	// a Bulwark
+	refit(rich);
+	rich.hull = rich.maxHull - 50;
+	const float s = repairScale(rich);
+	CHECK(s > 1.f);
+	CHECK(rigValue(rich) == rigValue(me) - chassisSpec(1).price + chassisSpec(3).price);
+	CHECK(patchCost(rich) == int(std::lround((50.f * 2.f + 60.f) * s)));
+
+	// a full Mk IV Leviathan: about 25 times the starting rates
+	Agent big = me;
+	big.chassis = kLeviathan;
+	big.core = 4;
+	big.mounts.assign(6, Mount{ Weapon::Icebreaker, 4 });
+	big.modules.assign(5, Module{ ModuleKind::FirewallGen, 4 });
+	refit(big);
+	CHECK(repairScale(big) > 15.f);
+	big.hull = big.maxHull - 10;
+	CHECK(patchCost(big) == int(std::lround(10.f * 2.f * repairScale(big))));
+
+	// patch() charges what patchCost() quoted
+	me.credits = 10000;
+	me.chassis = 3;
+	refit(me);
+	me.hull = me.maxHull - 50;
+	me.mounts[0].wear = 0.5f;
+	const int quote = patchCost(w, me);
+	REQUIRE(patch(w, w.player));
+	CHECK(10000 - me.credits == doctest::Approx(quote).epsilon(0.01));
+	CHECK(me.hull == me.maxHull);
+	CHECK(me.mounts[0].wear == 0.f);
 }
