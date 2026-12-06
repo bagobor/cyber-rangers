@@ -496,15 +496,20 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 		}
 	}
 
-	// the player's beacon: sonar rings sweeping out from the rig, and a
-	// column of light over it, so the eye finds it at once
+	// the player's beacon: faint radar waves sweeping out over the floor, and
+	// a column of light over the rig, so the eye finds it without shouting
 	{
 		const glm::vec3 p = agentPos(w, me.id);
 		const glm::vec3 base = me.travelling() ? p - glm::vec3(0.f, 0.3f, 0.f) : subnetPos(w, me.subnet) + glm::vec3(0.f, 0.08f, 0.f);
-		for (int k = 0; k < 3; ++k) {
-			const float u = std::fmod(m_time * 0.45f + float(k) / 3.f, 1.f);
-			const glm::mat4 m = glm::scale(glm::translate(glm::mat4(1.f), base), glm::vec3(0.7f + 2.1f * u, 1.f, 0.7f + 2.1f * u));
-			put(list, beaconId(k), m_meshes.ring, m, glm::vec4(0.2f, 0.95f, 1.f, 1.f), 2.4f * (1.f - u) * (1.f - u));
+		for (int k = 0; k < 2; ++k) {
+			const float u = std::fmod(m_time * 0.22f + float(k) * 0.5f, 1.f);
+			const float r = 0.8f + 1.4f * u;
+			const glm::vec4 c{ 0.3f, 0.9f, 1.f, 0.3f * (1.f - u) * (1.f - u) };
+			constexpr int kSegs = 64;
+			for (int i = 0; i < kSegs; ++i) {
+				const float a0 = 2.f * kPi * float(i) / kSegs, a1 = 2.f * kPi * float(i + 1) / kSegs;
+				addLine(lines, base + glm::vec3(std::cos(a0) * r, 0.f, std::sin(a0) * r), base + glm::vec3(std::cos(a1) * r, 0.f, std::sin(a1) * r), c);
+			}
 		}
 		// a beam: a fan of lines a little apart, so it reads from far out
 		const glm::vec3 top = base + glm::vec3(0.f, 3.2f, 0.f);

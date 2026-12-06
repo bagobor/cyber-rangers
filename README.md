@@ -23,7 +23,7 @@ Saves stay in the browser.
 - Exploration: you start knowing your home subnet, its neighbours and the Deep Subnet. Each
   subnet you reach puts its neighbours on your charts (two jumps out with a Ping-Radar), and
   you learn a subnet's servers only by flying there. Jobs and rift signals chart where they
-  point. Routes follow charted subnets only. A beacon and a tag mark your rig, and an arrow on
+  point. Routes follow charted subnets only. Faint radar waves, a beam and a tag mark your rig, and an arrow on
   the map's edge points to it when it is out of view.
 - Trading: 8 data goods, prices that follow stock, contraband at darknet relays.
 - Jumps along links, one cycle per turn, and routes to any subnet: the rig flies the shortest
