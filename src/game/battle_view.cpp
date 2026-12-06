@@ -1,4 +1,5 @@
 #include "game/battle_view.h"
+#include "game/corruption_fx.h"
 #include "game/hud_style.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -440,9 +441,17 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 			put(list, unitId(u), m_meshes.pirate, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.boss ? 3.4f : 2.4f)), col,
 				c.boss ? 3.2f : 2.5f);
 			break;
-		case AgentKind::Player:
-			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.8f)), col, 3.f + pulse);
+		case AgentKind::Player: {
+			float glow = 3.f + pulse;
+			const glm::vec4 trim = hurt ? col : corruptfx::trim(col, c.corruption, m_time, glow);
+			const glm::mat4 rig = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.8f));
+			put(list, unitId(u), m_meshes.rigShape(c.chassis), rig, trim, glow);
+			glm::vec3 off;
+			if (corruptfx::ghost(c.corruption, m_time, 2.8f, off))
+				put(list, kGhostId, { nullptr, m_meshes.rigShape(c.chassis).trim }, glm::translate(glm::mat4(1.f), off) * rig, ui::corrupt, 2.f);
+			corruptfx::pixels(lines, glm::vec3(rig[3]), 0.4f, c.corruption, m_time);
 			break;
+		}
 		case AgentKind::Ranger:
 			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.agent < 0 ? 1.8f : 2.3f)),
 				col, 2.f);

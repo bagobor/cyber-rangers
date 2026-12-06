@@ -213,6 +213,8 @@ private:
 	void logPanel(fx::Painter& p, const fx::Box& b);
 	void executePanel(fx::Painter& p, const fx::Box& b);
 	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
+	/// The rig's corruption as a bar with a tick at every step of corruptionPenalty.
+	void corruptionBar(fx::Painter& p, const fx::Box& b, float corruption);
 
 	// tech tiers and development (hud_tech.cpp)
 	/// A small "T2" badge from (x, y), 16 high; returns the x after it.

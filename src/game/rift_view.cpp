@@ -1,5 +1,6 @@
 #include "game/rift_view.h"
 #include "game/battle_view.h"
+#include "game/corruption_fx.h"
 #include "game/hud_style.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -315,7 +316,13 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		const glm::vec4 cyan{ 0.2f, 0.95f, 1.f, 1.f };
 		glm::mat4 m = glm::translate(glm::mat4(1.f), toWorld(r.pos));
 		m = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(1.7f));
-		put(list, kShipId, m_meshes.rigShape(r.chassis), m, blink ? glm::vec4(1.f) : cyan, blink ? 5.f : 3.f + pulse);
+		float glow = blink ? 5.f : 3.f + pulse;
+		const glm::vec4 trim = blink ? glm::vec4(1.f) : corruptfx::trim(cyan, r.corruption, m_time, glow);
+		put(list, kShipId, m_meshes.rigShape(r.chassis), m, trim, glow);
+		glm::vec3 off;
+		if (!blink && corruptfx::ghost(r.corruption, m_time, 1.7f, off))
+			put(list, kGhostId, { nullptr, m_meshes.rigShape(r.chassis).trim }, glm::translate(glm::mat4(1.f), off) * m, ui::corrupt, 2.f);
+		corruptfx::pixels(lines, toWorld(r.pos, 0.1f), 0.32f, r.corruption, m_time);
 		// the firewall as a ring round the rig
 		if (r.maxFirewall > 0.f && r.firewall > 0.f)
 			circle(lines, toWorld(r.pos, 0.2f), 0.5f, cyan * glm::vec4(1, 1, 1, 0.15f + 0.5f * r.firewall / r.maxFirewall), 24, m_time);

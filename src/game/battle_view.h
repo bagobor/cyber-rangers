@@ -82,6 +82,7 @@ private:
 	static constexpr uint32_t kShotsId = 500004u;
 	static uint32_t serverId(int k) { return 500010u + uint32_t(k); }
 	static uint32_t unitId(int u) { return 510000u + uint32_t(u); }
+	static constexpr uint32_t kGhostId = 519999u;	///< the corrupted rig's glitch ghost
 
 	const Meshes& m_meshes;
 	std::vector<bool> m_aliveBefore;

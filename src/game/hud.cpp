@@ -23,6 +23,18 @@ namespace cr {
 
 namespace {
 
+/// "Corruption 34%: ship systems -8%, -10% at 35%".
+std::string corruptionText(const Agent& a)
+{
+	const int pct = int(a.corruption * 100.f + 1e-3f);
+	const int cut = int(std::lround(corruptionPenalty(a.corruption) * 100.f));
+	std::string s = "Corruption " + std::to_string(pct) + "%: ";
+	s += cut > 0 ? "ship systems -" + std::to_string(cut) + "%" : "no effect yet";
+	if (const int next = nextCorruptionStep(a.corruption); next <= 100)
+		s += ", -" + std::to_string(int(std::lround(corruptionPenalty(float(next) / 100.f) * 100.f))) + "% at " + std::to_string(next) + "%";
+	return s;
+}
+
 /// The tougher strains among the swarms in a subnet, for its map label: "Brood, 2 Lancers".
 std::string strainMix(const World& w, int subnet)
 {
@@ -443,6 +455,12 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 	item(Icon::Hull, "Hull", std::to_string(me.hull) + "/" + std::to_string(me.maxHull), hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad, hp);
 	item(Icon::Hold, "Hold: cargo you carry and room for it", std::to_string(me.cargoUsed()) + "/" + std::to_string(me.capacity), ui::text,
 		float(me.cargoUsed()) / float(std::max(1, me.capacity)));
+	if (me.corruption > 0.f) {
+		const int cut = int(std::lround(corruptionPenalty(me.corruption) * 100.f));
+		item(Icon::Corruption, corruptionText(me) + ". Weapons, targeting, firewall, engines, evasion, the core and the Auto-Patcher all lose it. A clinic purges it.",
+			std::to_string(int(me.corruption * 100.f + 1e-3f)) + "%" + (cut > 0 ? "  -" + std::to_string(cut) + "%" : ""),
+			cut > 0 ? ui::corrupt : ui::withAlpha(ui::corrupt, 0.7f), me.corruption);
+	}
 	if (const int wing = int(wingOf(m_w, m_w.player).size()); wing > 0)
 		item(Icon::Wing, "Wingmen, and how many you can lead", std::to_string(wing) + "/" + std::to_string(wingCap(me)), ui::wing);
 	divider();
@@ -1230,11 +1248,15 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 			{ Icon::Speed, sp, "Speed" }, { Icon::Daemon, std::to_string(int(me.evasion * 100.f + 0.5f)) + "%", "Evasion" } });
 	}
 	y += 24.f;
-	if (me.corruption > 0.f || me.stimCycles > 0) {
-		std::string st;
-		if (me.corruption > 0.f) st += "Corruption " + std::to_string(int(me.corruption * 100.f + 0.5f)) + "% (a clinic purges it)   ";
-		if (me.stimCycles > 0) st += "Stim: " + std::to_string(me.stimCycles) + " cycles";
-		p.text({ in.x0, y, in.x1, y + 16.f }, st, me.corruption > 0.f ? ui::bad : ui::good, fx::Align::Left, true);
+	if (me.corruption > 0.f) {
+		drawIcon(p, Icon::Corruption, { in.x0 + 7.f, y + 8.f }, 14.f, ui::corrupt);
+		p.text({ in.x0 + 20.f, y, in.x1, y + 16.f }, corruptionText(me), ui::corrupt, fx::Align::Left, true);
+		y += 18.f;
+		corruptionBar(p, { in.x0 + 20.f, y + 1.f, in.x1, y + 5.f }, me.corruption);
+		y += 12.f;
+	}
+	if (me.stimCycles > 0) {
+		p.text({ in.x0, y, in.x1, y + 16.f }, "Stim: " + std::to_string(me.stimCycles) + " cycles", ui::good, fx::Align::Left, true);
 		y += 18.f;
 	}
 	const int cost = patchCost(m_w, me);
@@ -1353,11 +1375,16 @@ void Hud::clinicTab(fx::Painter& p, const fx::Box& in, float y)
 		y += 16.f;
 	};
 	y = section(p, in, y, "Purge corruption") - 4.f;
-	para("Purger hits leave code in the rig. It costs accuracy and evasion.", ui::dim);
+	para("Purger hits leave code in the rig. From 10% it wears every ship system down: 1%, then 4% at 20%,", ui::dim);
+	para("8% at 30% and 2% more for each 5% past that.", ui::dim);
 	y += 4.f;
-	std::snprintf(buf, sizeof buf, "Corruption %d%%", int(me.corruption * 100.f + 0.5f));
-	p.text({ in.x0, y, in.x0 + 140.f, y + 18.f }, buf, me.corruption > 0.f ? ui::bad : ui::good, fx::Align::Left, true);
-	bar(p, { in.x0 + 140.f, y + 6.f, in.x1 - 170.f, y + 12.f }, me.corruption, ui::bad);
+	std::snprintf(buf, sizeof buf, "Corruption %d%%", int(me.corruption * 100.f + 1e-3f));
+	p.text({ in.x0, y, in.x0 + 140.f, y + 18.f }, buf, me.corruption > 0.f ? ui::corrupt : ui::good, fx::Align::Left, true);
+	corruptionBar(p, { in.x0 + 140.f, y + 6.f, in.x1 - 170.f, y + 12.f }, me.corruption);
+	if (me.corruption > 0.f) {
+		p.text({ in.x0 + 140.f, y + 14.f, in.x1 - 170.f, y + 30.f }, corruptionText(me).substr(corruptionText(me).find(':') + 2), ui::dim, fx::Align::Left, true);
+		y += 12.f;
+	}
 	const int cost = purgeCost(me);
 	if (button(p, { in.x1 - 160.f, y, in.x1, y + 22.f }, cost > 0 ? "PURGE  (" + thousands(cost) + " cr)" : "Rig clean", !busy && cost > 0) &&
 		!purgeCorruption(m_w, m_w.player, &why))
@@ -1504,6 +1531,16 @@ glm::vec4 sideColor(const Combatant& c)
 }
 
 } // namespace
+
+void Hud::corruptionBar(fx::Painter& p, const fx::Box& b, float corruption)
+{
+	bar(p, b, corruption, ui::corrupt);
+	for (int pct = 10; pct < 100; pct += pct < 30 ? 10 : 5) {
+		const float x = b.x0 + b.w() * float(pct) / 100.f;
+		const bool passed = corruption * 100.f + 1e-3f >= float(pct);
+		p.rect({ x - 0.5f, b.y0 - 2.f, x + 0.5f, b.y1 + 2.f }, passed ? ui::withAlpha(ui::panel, 1.f) : ui::withAlpha(ui::dim, 0.7f));
+	}
+}
 
 void Hud::bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color)
 {
@@ -1675,6 +1712,14 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 			{ Icon::Daemon, std::to_string(int(me.evasion * 100.f + 0.5f)) + "%", "Evasion" } });
 	}
 	y += 26.f;
+	if (me.corruption > 0.f) {
+		// the penalty set when the battle opened; hits taken now count after it
+		const int cut = int(std::lround((1.f - me.targeting) * 100.f));
+		const std::string line = "Corrupted " + std::to_string(int(me.corruption * 100.f + 1e-3f)) + "%" + (cut > 0 ? ": systems -" + std::to_string(cut) + "%" : "");
+		chip(p, in.x0, y - 4.f, 18.f, Icon::Corruption, line, ui::corrupt, ui::corrupt);
+		tip(row(in, y - 4.f, 18.f), "Corruption wears down damage, targeting, firewall, engines, evasion and the core. New corruption counts after the battle.");
+		y += 22.f;
+	}
 
 	const bool targetOk = me.target >= 0 && bt.units[size_t(me.target)].active();
 	chip(p, in.x0, y, 18.f, Icon::Accuracy, targetOk ? bt.units[size_t(me.target)].name : "nearest in range",

@@ -32,6 +32,7 @@ inline const glm::vec4 bad{ 1.f, 0.3f, 0.35f, 1.f };
 inline const glm::vec4 carrierCore{ 1.f, 0.5f, 0.85f, 1.f };	///< carrier cores and the prototype lab
 /// The Carrier's shield layers, on its bars and in the arena: the outer deflector, the inner barrier.
 inline const glm::vec4 shieldLayer[2]{ { 0.3f, 0.85f, 1.f, 1.f }, { 0.62f, 0.5f, 1.f, 1.f } };
+inline const glm::vec4 corrupt{ 1.f, 0.2f, 0.62f, 1.f };	///< Purger corruption in the player's rig
 inline const glm::vec4 shock{ 1.f, 0.55f, 0.15f, 1.f };	///< the Carrier's shockwave
 
 /// A rift grade's colour, F (grey) through the violets to SSS (gold).

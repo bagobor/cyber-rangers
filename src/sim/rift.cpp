@@ -643,6 +643,7 @@ RiftRun startRift(World& w)
 	r.collapseAt = r.kind == RiftKind::Carrier ? 95.f + 12.f * float(r.grade) + (r.waves == 3 ? 10.f : 0.f)
 											   : 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
 	r.chassis = me.chassis;
+	r.corruption = me.corruption;
 	r.hull = r.hullAtStart = float(me.hull);
 	r.maxHull = float(me.maxHull);
 	r.maxFirewall = r.firewall = float(me.maxFirewall);

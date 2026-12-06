@@ -178,8 +178,29 @@ float fireRate(const Agent& a)
 {
 	const float d = energyDemand(a);
 	if (a.core <= 0 || d <= 0.f) return 1.f;
-	return std::min(1.f, float(coreSpec(a.core).output) / d);
+	return std::min(1.f, float(coreSpec(a.core).output) * systemsFactor(a) / d);
 }
+
+float corruptionPenalty(float corruption)
+{
+	const int pct = int(std::floor(std::clamp(corruption, 0.f, 1.f) * 100.f + 1e-3f));
+	if (pct < 10) return 0.f;
+	if (pct < 20) return 0.01f;
+	if (pct < 30) return 0.04f;
+	return 0.08f + 0.02f * float((pct - 30) / 5);
+}
+
+int nextCorruptionStep(float corruption)
+{
+	const int pct = int(std::floor(std::clamp(corruption, 0.f, 1.f) * 100.f + 1e-3f));
+	if (pct < 10) return 10;
+	if (pct < 20) return 20;
+	if (pct < 30) return 30;
+	const int next = 30 + 5 * ((pct - 30) / 5 + 1);
+	return next > 100 ? 101 : next;
+}
+
+float systemsFactor(const Agent& a) { return 1.f - corruptionPenalty(a.corruption); }
 
 int weaponDamage(const Mount& m)
 {
@@ -203,9 +224,11 @@ bool hasRelic(const Agent& a, Relic r) { return std::find(a.relics.begin(), a.re
 RigBonus rigBonus(const Agent& a)
 {
 	RigBonus b;
-	b.accuracy = 0.04f * moduleStrength(a, ModuleKind::PingRadar) - 0.3f * a.corruption + skillAccuracy(a);
-	b.damage = (hasRelic(a, Relic::PayloadAmp) ? 1.2f : 1.f) * (a.stimCycles > 0 ? 1.15f : 1.f) * skillDamage(a);
-	b.patchPerRound = int(std::lround(2.f * moduleStrength(a, ModuleKind::AutoPatcher)));
+	const float systems = systemsFactor(a);
+	b.accuracy = 0.04f * moduleStrength(a, ModuleKind::PingRadar) + skillAccuracy(a);
+	b.targeting = systems;
+	b.damage = (hasRelic(a, Relic::PayloadAmp) ? 1.2f : 1.f) * (a.stimCycles > 0 ? 1.15f : 1.f) * skillDamage(a) * systems;
+	b.patchPerRound = int(std::lround(2.f * moduleStrength(a, ModuleKind::AutoPatcher) * systems));
 	b.firewallSnap = hasRelic(a, Relic::FirewallSnap);
 	const float siphon = moduleStrength(a, ModuleKind::DataSiphon);
 	b.salvage = int(std::lround(40.f * siphon));
@@ -221,10 +244,12 @@ void refit(Agent& a)
 	a.hull = std::min(a.hull, a.maxHull);
 	a.capacity = c.capacity;
 	a.core = std::clamp(a.core, 1, c.core);	// every rig has a core, no larger than its bay
-	a.maxFirewall = coreSpec(a.core).firewall + int(std::lround(15.f * moduleStrength(a, ModuleKind::FirewallGen)));
-	a.speed = c.speed + 0.4f * moduleStrength(a, ModuleKind::Router) + (a.stimCycles > 0 ? 0.5f : 0.f);
+	// corruption wears every system down by the same share (systemsFactor)
+	const float systems = systemsFactor(a);
+	a.maxFirewall = int(std::lround(float(coreSpec(a.core).firewall + int(std::lround(15.f * moduleStrength(a, ModuleKind::FirewallGen)))) * systems));
+	a.speed = (c.speed + 0.4f * moduleStrength(a, ModuleKind::Router) + (a.stimCycles > 0 ? 0.5f : 0.f)) * systems;
 	const float evasion = c.evasion + (hasRelic(a, Relic::GhostHandshake) ? 0.08f : 0.f);
-	a.evasion = evasion * (1.f - 0.5f * std::clamp(a.corruption, 0.f, 1.f)) + skillEvasion(a);
+	a.evasion = (evasion + skillEvasion(a)) * systems;
 }
 
 int techTier(Faction f)

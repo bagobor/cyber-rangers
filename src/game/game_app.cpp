@@ -1205,6 +1205,11 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		}
 	} else if (op == "crash") {	// crash: (debug) the player's rig crashes and comes back from a snapshot
 		crashPlayer(m_world, "a debug spike");
+	} else if (op == "corrupt") {	// corrupt PCT: (debug) sets the player's rig corruption
+		int pct = 0;
+		if (!(in >> pct)) return false;
+		m_world.me().corruption = std::clamp(float(pct) / 100.f, 0.f, 1.f);
+		refit(m_world.me());
 	} else if (op == "infect") {	// infect SUBNET PCT: (debug) sets a subnet's infection; -1 is the player's
 		int sn = -1, pct = 0;
 		if (!(in >> sn >> pct)) return false;

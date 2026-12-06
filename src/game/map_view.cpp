@@ -1,4 +1,5 @@
 #include "game/map_view.h"
+#include "game/corruption_fx.h"
 #include "game/hud_icons.h"
 #include "game/hud_style.h"
 #include "sim/salvage.h"
@@ -705,9 +706,17 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 		case AgentKind::Pirate:
 			put(list, agentId(a.id), m_meshes.pirate, banked(1.f), c, 2.5f);
 			break;
-		case AgentKind::Player:
-			put(list, agentId(a.id), m_meshes.rigShape(a.chassis), banked(1.6f), c, 3.f + pulse);
+		case AgentKind::Player: {
+			float glow = 3.f + pulse;
+			const glm::vec4 trim = corruptfx::trim(c, a.corruption, m_time, glow);
+			const glm::mat4 rig = banked(1.6f);
+			put(list, agentId(a.id), m_meshes.rigShape(a.chassis), rig, trim, glow);
+			glm::vec3 off;
+			if (corruptfx::ghost(a.corruption, m_time, 1.6f, off))
+				put(list, kGhostId, { nullptr, m_meshes.rigShape(a.chassis).trim }, glm::translate(glm::mat4(1.f), off) * rig, ui::corrupt, 2.f);
+			corruptfx::pixels(lines, glm::vec3(rig[3]), 0.22f, a.corruption, m_time);
 			break;
+		}
 		case AgentKind::Ranger:
 			put(list, agentId(a.id), m_meshes.rigShape(a.chassis), banked(1.15f), a.downTurns > 0 ? glm::vec4(0.4f, 0.4f, 0.4f, 1.f) : c, 2.f);
 			break;

@@ -83,9 +83,21 @@ float moduleStrength(const Module& m);
 float moduleStrength(const Agent& a, ModuleKind k);
 bool hasRelic(const Agent& a, Relic r);
 
+/// Corruption wears down every ship system, in steps: under 10% nothing,
+/// from 10% 1%, from 20% 4%, from 30% 8%, then 2% more for every 5% past 30
+/// (36% at full corruption). Returns that share, 0..1.
+float corruptionPenalty(float corruption);
+/// The corruption level, in whole percent, where the next step starts (101 past the last).
+int nextCorruptionStep(float corruption);
+/// 1 less the rig's corruption penalty: weapons damage, targeting (hit
+/// chance), firewall, engines (speed), evasion, the energy core's output and
+/// the Auto-Patcher all work at this share. Hull and hold do not shrink.
+float systemsFactor(const Agent& a);
+
 /// What a rig's fitting adds in a battle.
 struct RigBonus {
 	float accuracy = 0.f;		///< added to every hit chance
+	float targeting = 1.f;		///< multiplies every hit chance (corruption)
 	float damage = 1.f;			///< multiplies every hit
 	int patchPerRound = 0;		///< hull the Auto-Patcher restores each round
 	bool firewallSnap = false;	///< refills the firewall once when it hits zero

@@ -250,7 +250,7 @@ TEST_CASE("the clinic purges corruption, sells stims and recompiles the OS")
 	me.corruption = 0.5f;
 	refit(me);
 	const float evasion = me.evasion;
-	CHECK(rigBonus(me).accuracy < 0.f);
+	CHECK(rigBonus(me).targeting == doctest::Approx(0.84f));
 	CHECK(purgeCost(me) == 300);
 	REQUIRE(purgeCorruption(w, w.player));
 	CHECK(me.corruption == 0.f);
@@ -361,4 +361,53 @@ TEST_CASE("AI Rangers spend their money on their rigs")
 			CHECK(a.core >= 1);
 			CHECK(a.core <= chassisSpec(a.chassis).core);
 		}
+}
+
+TEST_CASE("corruption wears every ship system down in steps")
+{
+	CHECK(corruptionPenalty(0.f) == 0.f);
+	CHECK(corruptionPenalty(0.099f) == 0.f);
+	CHECK(corruptionPenalty(0.10f) == doctest::Approx(0.01f));
+	CHECK(corruptionPenalty(0.19f) == doctest::Approx(0.01f));
+	CHECK(corruptionPenalty(0.20f) == doctest::Approx(0.04f));
+	CHECK(corruptionPenalty(0.30f) == doctest::Approx(0.08f));
+	CHECK(corruptionPenalty(0.34f) == doctest::Approx(0.08f));
+	CHECK(corruptionPenalty(0.35f) == doctest::Approx(0.10f));
+	CHECK(corruptionPenalty(0.40f) == doctest::Approx(0.12f));
+	CHECK(corruptionPenalty(0.50f) == doctest::Approx(0.16f));
+	CHECK(corruptionPenalty(1.f) == doctest::Approx(0.36f));
+	CHECK(corruptionPenalty(2.f) == doctest::Approx(0.36f));
+	CHECK(nextCorruptionStep(0.f) == 10);
+	CHECK(nextCorruptionStep(0.15f) == 20);
+	CHECK(nextCorruptionStep(0.25f) == 30);
+	CHECK(nextCorruptionStep(0.31f) == 35);
+	CHECK(nextCorruptionStep(0.97f) == 100);
+	CHECK(nextCorruptionStep(1.f) == 101);
+
+	World w = generate(1);
+	Agent& me = w.me();
+	me.corruption = 0.f;
+	refit(me);
+	const int firewall = me.maxFirewall;
+	const float speed = me.speed, evasion = me.evasion, rate = fireRate(me);
+	const RigBonus clean = rigBonus(me);
+	const int hull = me.maxHull;
+
+	me.corruption = 0.40f;	// 12%
+	refit(me);
+	const RigBonus sick = rigBonus(me);
+	CHECK(systemsFactor(me) == doctest::Approx(0.88f));
+	CHECK(me.maxFirewall == int(std::lround(float(firewall) * 0.88f)));
+	CHECK(me.speed == doctest::Approx(speed * 0.88f));
+	CHECK(me.evasion == doctest::Approx(evasion * 0.88f));
+	CHECK(sick.damage == doctest::Approx(clean.damage * 0.88f));
+	CHECK(sick.targeting == doctest::Approx(0.88f));
+	CHECK(sick.accuracy == doctest::Approx(clean.accuracy));
+	CHECK(fireRate(me) <= rate);
+	CHECK(me.maxHull == hull);	// structure, not a system
+
+	me.corruption = 0.05f;	// below the first step: nothing
+	refit(me);
+	CHECK(me.maxFirewall == firewall);
+	CHECK(me.speed == doctest::Approx(speed));
 }

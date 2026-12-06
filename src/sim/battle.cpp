@@ -54,6 +54,8 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	if (a.chassis >= 0) {
 		const RigBonus bonus = rigBonus(a);
 		c.accuracy = bonus.accuracy;
+		c.targeting = bonus.targeting;
+		c.chargeMul = bonus.targeting;	// the same systems share
 		c.damage = bonus.damage;
 		c.patchPerRound = bonus.patchPerRound;
 		c.snap = bonus.firewallSnap;
@@ -292,6 +294,7 @@ float hitChance(const Battle& b, int from, int to, int mount)
 	float p = (weaponAccuracy(m) + c.accuracy) * (1.f - 0.3f * std::min(m.wear, 1.f));
 	if (!s.homing) p *= 1.f - 0.35f * std::min(1.f, d / s.range);
 	p *= 1.f - b.units[size_t(to)].evasion;
+	p *= c.targeting;
 	return std::clamp(p, 0.05f, 0.97f);
 }
 
@@ -518,7 +521,9 @@ void battleRound(Battle& b)
 		if (c.active()) {
 			c.firewall = std::min(c.maxFirewall, c.firewall + std::max(1, c.maxFirewall / 10));
 			c.hull = std::min(c.maxHull, c.hull + c.patchPerRound);
-			c.energy = std::min(c.maxEnergy, c.energy + c.charge);
+			const float gain = float(c.charge) * c.chargeMul + c.chargeCarry;	// whole points, the rest carried
+			c.chargeCarry = gain - std::floor(gain);
+			c.energy = std::min(c.maxEnergy, c.energy + int(std::floor(gain)));
 		}
 		for (int& cd : c.cooldown) cd = std::max(0, cd - 1);
 	}

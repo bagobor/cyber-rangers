@@ -219,6 +219,7 @@ struct RiftRun {
 
 	// the rig
 	int chassis = -1;				///< for its look
+	float corruption = 0.f;			///< for its look: the rig's penalty is already in its numbers
 	glm::vec2 pos{ 0.f }, vel{ 0.f }, facing{ 1.f, 0.f };
 	float hull = 100.f, maxHull = 100.f;
 	float firewall = 0.f, maxFirewall = 0.f;

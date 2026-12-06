@@ -42,6 +42,11 @@
   mark anywhere, and shops stop a mark below it. After changing the Carrier, rerun the
   autopilot table in docs/DESIGN.md (Carrier rifts). `carrier GRADE; autopilot` shows a run
   headless, and `dock 19; cores N; blueprints MASK; tab rnd` shows the lab.
+- Corruption's cost is one curve, `corruptionPenalty()` in fitting.cpp, applied through
+  `systemsFactor()` in `refit()`, `rigBonus()` (damage, `targeting`, the Auto-Patcher) and
+  `fireRate()`; battles copy it to `Combatant::targeting` and `chargeMul`. Read corruption's
+  effect from there, never from `Agent::corruption` directly. The glitch on the player's rig in
+  every view is `src/game/corruption_fx.h`; `corrupt PCT` sets it up headless.
 - The endgame lives in `src/sim/endgame.cpp` (`tests/endgame_test.cpp`): code fragments,
   research and its four findings, overclocking, the trace on Vex Corrin, Warden Prime, the
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.

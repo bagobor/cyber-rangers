@@ -54,7 +54,8 @@ struct Combatant {
 	float evasion = 0.f;
 	std::vector<Mount> mounts;
 	std::vector<Module> modules;	///< worn by hits, written back afterwards
-	float accuracy = 0.f;		///< fitting and corruption: added to every hit chance
+	float accuracy = 0.f;		///< fitting: added to every hit chance
+	float targeting = 1.f;		///< corruption: multiplies every hit chance
 	float damage = 1.f;			///< fitting and stims: multiplies every hit
 	int patchPerRound = 0;		///< Auto-Patcher
 	bool snap = false;			///< Firewall Snapback still unused
@@ -63,6 +64,8 @@ struct Combatant {
 	/// The energy core (fitting.h): the store each shot draws on, its size and
 	/// what it gains a round. charge 0: no core, the unit fires freely.
 	int energy = 0, maxEnergy = 0, charge = 0;
+	float chargeMul = 1.f;		///< corruption: the share of `charge` the core still delivers
+	float chargeCarry = 0.f;	///< the fraction of a point still to come
 	int starved = -1;			///< the first mount that went without energy last round: it fires first
 	bool alive = true;
 	bool escaped = false;

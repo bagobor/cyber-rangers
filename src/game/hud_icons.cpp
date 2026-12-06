@@ -374,6 +374,14 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 		POLY(0, 1, 3.f, 6, 0.f);
 		D(0, 1, 0.9f);
 		break;
+	case Icon::Corruption:	// a rig's square breaking into stray pixels
+		PL({ { -1, -6.5f }, { -6.5f, -6.5f }, { -6.5f, 6.5f }, { 1, 6.5f } });
+		PL({ { -6.5f, -1 }, { 0.5f, -1 }, { 0.5f, 6.5f } });
+		p.rect({ c.x + 2.f * u, c.y - 7.f * u, c.x + 4.5f * u, c.y - 4.5f * u }, col);
+		p.rect({ c.x + 4.5f * u, c.y - 2.f * u, c.x + 7.f * u, c.y + 0.5f * u }, col);
+		p.rect({ c.x + 3.f * u, c.y + 3.f * u, c.x + 5.f * u, c.y + 5.f * u }, col);
+		p.rect({ c.x - 4.5f * u, c.y - 4.5f * u, c.x - 2.5f * u, c.y - 2.5f * u }, col);
+		break;
 	case Icon::Count:
 		break;
 	}

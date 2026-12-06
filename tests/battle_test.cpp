@@ -336,6 +336,25 @@ TEST_CASE("shots draw on the energy store: a hungry mount waits, then fires firs
 	CHECK(fired().size() == 4);
 }
 
+TEST_CASE("a corrupted rig charges slower and hits less often")
+{
+	World w = arena(1);
+	w.me().corruption = 0.5f;	// systems at 84%
+	refit(w.me());
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[0];
+	CHECK(me.targeting == doctest::Approx(0.84f));
+	CHECK(me.chargeMul == doctest::Approx(0.84f));
+	me.charge = 5;
+	me.energy = 0;
+	me.maxEnergy = 1000;
+	me.mounts.clear();
+	me.cooldown.clear();
+	b.units[1].hull = b.units[1].maxHull = 100000;
+	for (int r = 0; r < 10; ++r) battleRound(b);
+	CHECK(me.energy == 42);	// 5 x 0.84 x 10, the fractions carried
+}
+
 TEST_CASE("impacts point at their shots and mark each kill once")
 {
 	World w = arena(3, 2);

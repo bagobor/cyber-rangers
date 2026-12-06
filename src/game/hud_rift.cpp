@@ -133,6 +133,14 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 	// the rig, bottom left
 	const fx::Box rb{ area.x0 + 12.f, area.y1 - 140.f, area.x0 + 332.f, area.y1 - 12.f };
 	panel(p, rb, "Rig");
+	if (const Agent& me = m_w.me(); me.corruption > 0.f) {
+		// the rig flies with its corruption: the penalty in the panel's head
+		const int cut = int(std::lround(corruptionPenalty(me.corruption) * 100.f));
+		std::snprintf(buf, sizeof buf, "corrupted %d%%%s", int(me.corruption * 100.f + 1e-3f), cut > 0 ? ("  systems -" + std::to_string(cut) + "%").c_str() : "");
+		const float tw = p.textWidth(buf, true);
+		p.text({ rb.x1 - 12.f - tw, rb.y0 + 4.f, rb.x1 - 12.f, rb.y0 + 22.f }, buf, ui::corrupt, fx::Align::Right, true);
+		drawIcon(p, Icon::Corruption, { rb.x1 - 24.f - tw, rb.y0 + 13.f }, 12.f, ui::corrupt);
+	}
 	{
 		const fx::Box in = rb.inset(10.f);
 		float y = rb.y0 + 32.f;

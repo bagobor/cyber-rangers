@@ -284,7 +284,7 @@ struct Agent {
 	int maxFirewall = 0;		///< absorbs damage first; full at the start of a battle
 	float speed = 3.f;			///< battle units per round
 	float evasion = 0.f;		///< taken off every hit chance against it
-	float corruption = 0.f;		///< Purger code in the rig, 0..1: costs accuracy and evasion; a clinic purges it
+	float corruption = 0.f;		///< Purger code in the rig, 0..1: wears every system down in steps (corruptionPenalty); a clinic purges it
 	int stimCycles = 0;			///< a clinic's combat stim still works this many cycles
 	int credits = 0;
 	GoodArray cargo{};

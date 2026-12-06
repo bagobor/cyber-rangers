@@ -123,8 +123,8 @@ fitting, and battles read their bonuses from `rigBonus()`.
 - **The Cyber-Clinic.** Purges corruption (600 credits per full point), sells a combat stim
   (+15% damage and +0.5 speed for 12 cycles, 300 credits) and recompiles the rig's OS into the
   clinic's faction (2,500 credits), which moves the faction discount.
-- **Corruption.** Each Purger hit on the hull adds 2% corruption. At 10% corruption a rig loses
-  3 points of accuracy and 5% of its evasion, until a clinic purges it.
+- **Corruption.** Each Purger hit on the hull adds 2% corruption. It wears every ship system
+  down in steps until a clinic purges it (see "Corruption wears the systems down" below).
 - **AI Rangers.** After they sell their hold, Rangers with 1,800 credits or more buy a better
   mark of a weapon or a module they lack. Cautious ones start on a Courier.
 - **Balance check.** With the starting Pathfinder (Firewall Generator Mk I), the numbers from
@@ -1016,7 +1016,7 @@ The rig keeps a backup of itself at each dock and restores the last good one.
 - **Save version 13** writes the snapshots. Older saves start with none, so the first crash
   after loading reboots the rig as it is. Version 14 drops the snapshot's code fragments.
 - **Headless.** `crash` crashes the player; `infect SUBNET PCT` sets a subnet's infection
-  (-1 for the player's subnet).
+  (-1 for the player's subnet); `corrupt PCT` sets the rig's corruption.
 
 ## After milestone 8: faction standing
 
@@ -1142,6 +1142,47 @@ bay, 52,000 credits less 60% of the old chassis. Its model is `rig_leviathan` fr
 
 **Save version 16** writes a rift's kind and the player's cores and blueprints. Older rifts
 load as standard ones.
+
+## After milestone 8: corruption wears the systems down
+
+Corruption used to cost a flat slice of accuracy and evasion. Now it takes the same share off
+every ship system, in steps:
+
+| Corruption | Systems lose |
+| --- | --- |
+| under 10% | nothing |
+| 10% | 1% |
+| 20% | 4% |
+| 30% | 8% |
+| 35% | 10% |
+| 40% | 12% |
+| each further 5% | 2% more |
+| 100% | 36% |
+
+`corruptionPenalty()` in `src/sim/fitting.cpp` holds the curve and `systemsFactor()` gives
+1 less it. The share applies to:
+
+- weapons damage (`RigBonus::damage`);
+- targeting: every hit chance is multiplied by `RigBonus::targeting`;
+- the firewall (`maxFirewall`), the engines (`speed`) and evasion, in `refit()`;
+- the energy core's output: `fireRate()` in rifts, and `Combatant::chargeMul` in battles,
+  which carries the fraction of a point from round to round;
+- the Auto-Patcher's repair each round.
+
+Hull and hold stay as they are: they are the rig's structure. A battle reads the penalty
+once, when it opens; corruption taken during the fight counts from the next one. AI Rangers
+carry corruption the same way.
+
+**On screen.** The top bar shows a corruption chip from the first point: the level, the
+penalty, and a tip with the next step. The rig tab and the clinic draw a bar with a tick at
+each step; the battle's rig panel and the rift's Rig panel name the penalty. In every view
+the corrupted rig glitches (`src/game/corruption_fx.h`): magenta flickers in its trim, a
+ghost of the trim tears off to one side, and stray pixels hop round the hull. All three grow
+with the level.
+
+**Headless.** `corrupt PCT` sets the player's corruption and refits the rig.
+
+![A rig at 42% corruption: the battle and the rig tab](corruption.png)
 
 ## Later milestones
 

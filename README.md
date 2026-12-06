@@ -59,7 +59,9 @@ Saves stay in the browser.
 - Rig fitting: six chassis, an energy core whose mark the chassis caps (it powers the firewall
   and every shot), attack suites and core modules in three marks, Zero-Day Relics.
   Hub shops sell their faction's tech, darknet relays run a black market, and Cyber-Clinics
-  purge the corruption Purgers leave, sell combat stims and recompile your OS.
+  purge the corruption Purgers leave, sell combat stims and recompile your OS. Corruption
+  wears every ship system down in steps, from 1% at 10% corruption to 36% at full, and
+  the rig glitches on screen while it carries it.
 - Contracts: deliveries, smuggling runs and bounties on job boards that AI Rangers use too, paid
   more at higher-tier hubs and confirmed on screen the moment they complete, and
   console text quests: branching text adventures written as plain-text files in `data/quests`.

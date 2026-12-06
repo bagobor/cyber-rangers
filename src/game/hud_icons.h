@@ -31,6 +31,8 @@ enum class Icon : uint8_t {
 	Packets,
 	// Carrier rifts and the prototype lab
 	Carrier, CarrierCore, Blueprint,
+	// a corrupted rig
+	Corruption,
 	Count
 };
 
