@@ -12,9 +12,7 @@
 #include <GLFW/glfw3.h>
 
 #ifdef __EMSCRIPTEN__
-#include "gui_device.h"
-#include "scene_renderer.h"
-#include "web_gpu.h"
+#include "backend.h"
 
 #include <GLFW/emscripten_glfw3.h>
 #include <emscripten/emscripten.h>
@@ -162,9 +160,8 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	});
 
 #ifdef __EMSCRIPTEN__
-	if (!web::gpu().init(error)) return false;
-	m_scene = std::make_unique<web::SceneRenderer>();
-	if (!m_scene->init(web::gpu(), error)) return false;
+	m_web = web::createBackend(error);
+	if (!m_web) return false;
 	// a phone draws the desktop layout smaller, so all of it fits on the screen
 	m_uiScale = float(EM_ASM_DOUBLE({
 		return Math.min(1, Math.max(screen.width, screen.height) / 1240, Math.min(screen.width, screen.height) / 572);
@@ -174,11 +171,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	int fbw = 0, fbh = 0;
 	glfwGetFramebufferSize(m_window, &fbw, &fbh);
 	m_pixelScale = m_width > 0 ? float(fbw) / float(m_width) : 1.f;
-	const auto makeDevice = [this](std::shared_ptr<gui::filesystem> fs) {
-		auto d = std::make_shared<web::GuiDevice>(std::move(fs), web::gpu());
-		m_guiDevice = d.get();
-		return std::shared_ptr<gui::RenderDevice>(d);
-	};
+	const auto makeDevice = [this](std::shared_ptr<gui::filesystem> fs) { return m_web->createGuiDevice(std::move(fs)); };
 	if (!m_gui.init(makeDevice, { CR_DATA_DIR, FXFORGE_DATA_DIR, GAMEGUI_DATA_DIR }, m_width, m_height, m_pixelScale, error))
 		return false;
 	g_webApp = this;
@@ -283,8 +276,7 @@ void GameApp::shutdown()
 {
 #ifdef __EMSCRIPTEN__
 	m_gui.shutdown();
-	m_guiDevice = nullptr;
-	m_scene.reset();
+	m_web.reset();
 #else
 	m_ctx.waitIdle();
 	m_gui.shutdown();
@@ -1295,23 +1287,20 @@ void GameApp::frame(float dt, bool capture)
 	(void)capture;
 	int fbw = 0, fbh = 0;
 	glfwGetFramebufferSize(m_window, &fbw, &fbh);
-	web::Gpu& gpu = web::gpu();
-	if (!gpu.beginFrame(uint32_t(std::max(fbw, 0)), uint32_t(std::max(fbh, 0)), background)) return;
-	m_guiDevice->beginFrame();
+	if (!m_web->beginFrame(uint32_t(std::max(fbw, 0)), uint32_t(std::max(fbh, 0)), background)) return;
 	web::SceneFrame sf;
 	sf.list = &m_list;
 	sf.assets = &m_assets;
 	sf.camera = camera;
 	sf.lines = &m_lines;
 	sf.background = background;
-	sf.width = gpu.width();
-	sf.height = gpu.height();
-	m_scene->prepare(sf);
+	sf.width = m_web->width();
+	sf.height = m_web->height();
+	m_web->prepareScene(sf);
 	m_gui.update(dt);
-	m_scene->record(gpu.pass());
+	m_web->drawScene();
 	m_gui.render();
-	m_guiDevice->endFrame();
-	gpu.endFrame();
+	m_web->endFrame();
 #else
 	if (!m_ctx.beginFrame()) return;
 	m_gui.beginFrame(m_ctx.cmd(), m_ctx.frameIndex(), m_ctx.extent());

@@ -8,7 +8,8 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 [docs/DESIGN.md](docs/DESIGN.md).
 
 **Play it in the browser:** [bagobor.github.io/cyber-rangers](https://bagobor.github.io/cyber-rangers/).
-It needs WebGPU: a current Chrome or Edge, Safari 26, or Firefox 141 or later on Windows.
+It draws with WebGPU where the browser has it and falls back to WebGL 2 elsewhere, so a
+current Chrome, Edge, Firefox or Safari runs it on Windows, macOS and Linux.
 Phones and tablets work too, held sideways: tap to click, drag to pan, pinch to zoom, and hold
 a subnet to fly there. In a rift your left thumb steers and another finger aims and fires.
 Saves stay in the browser.
@@ -83,8 +84,12 @@ cmake -S . -B build/sim -G Ninja -DCR_BUILD_GAME=OFF && ninja -C build/sim && ./
 ### Browser build
 
 The browser version compiles the same game with Emscripten and draws with WebGPU
-(`web/src`: a scene renderer that matches the native look, and a gamegui device). You need
-Emscripten 7 and Ninja:
+(`web/src`: a scene renderer that matches the native look, and a gamegui device). When the
+browser has no WebGPU, or `requestAdapter` gives no adapter (Chrome and Firefox on Linux), the
+game draws the same frames with WebGL 2: `scene_renderer_gl.cpp` and `gui_device_gl.cpp` run
+GLSL ports of the WGSL shaders, and `scene_plan.cpp` decides what both renderers draw. Add
+`?renderer=webgl` to the page's address to try the fallback in a browser that has WebGPU. You
+need Emscripten 7 and Ninja:
 
 ```bash
 ./web/build.sh

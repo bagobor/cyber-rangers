@@ -63,6 +63,10 @@
   fxforge's Renderer3D and vsd's lighting to WebGPU; when either changes look, compare a native
   shot with the page. Test the page in Playwright, not the app's browser pane, which throttles
   hidden tabs.
+- The page draws with WebGL 2 when WebGPU is missing (`web/src/backend.h`). Keep the two
+  renderers in step: `scene_plan.cpp` holds what both draw, and `scene_shaders_gl.h` and the
+  GLSL in `gui_device_gl.cpp` port the WGSL line for line, so a shader change goes into both.
+  Compare the page with `?renderer=webgl` against the WebGPU one in Playwright.
 - Touch lives in `src/game/game_touch.cpp`: taps, drags, pinches, long presses and the rift's
   thumb stick become the game's own mouse calls. `tap X Y` and `touch down|move|up ID X Y`
   drive it headless. In the browser the page listens first (capture phase) and the GLFW mouse
