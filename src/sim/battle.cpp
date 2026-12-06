@@ -452,12 +452,17 @@ void battleRound(Battle& b)
 		Combatant& t = b.units[size_t(h.to)];
 		if (!t.alive || h.damage <= 0) continue;
 		const bool hex = b.shots[size_t(h.shot)].weapon == Weapon::HexSpike;
+		const int firewallBefore = t.firewall;
 		const int soak = std::min(t.firewall, h.damage);
 		t.firewall -= soak;
-		if (hex && !h.splash) t.firewall = std::max(0, t.firewall - kHexStrip);	// hex code eats the firewall behind the hit
+		const int stripped = hex && !h.splash ? std::min(t.firewall, kHexStrip) : 0;
+		t.firewall -= stripped;	// hex code eats the firewall behind the hit
 		const int rest = h.damage - soak;
 		t.hull -= rest;
-		b.impacts.push_back({ h.shot, h.to, soak, rest, h.splash });
+		Impact imp{ h.shot, h.to, soak, rest, h.splash };
+		imp.broke = firewallBefore > 0 && t.firewall == 0;
+		imp.stripped = stripped;
+		b.impacts.push_back(imp);
 		if (h.from == b.player) dealt += h.damage;
 		if (h.to == b.player) {
 			taken += rest;
@@ -469,6 +474,7 @@ void battleRound(Battle& b)
 			const int k = b.rng.below(fitted);
 			float& wear = k < int(t.mounts.size()) ? t.mounts[size_t(k)].wear : t.modules[size_t(k) - t.mounts.size()].wear;
 			wear = std::min(1.f, wear + 0.06f * t.wearMul);
+			b.impacts.back().wore = true;
 		}
 		if (rest > 0 && t.agent >= 0 && b.units[size_t(h.from)].side == BattleSide::Purger)
 			t.corruption = std::min(1.f, t.corruption + (hex ? kHexCorruption : 0.02f));

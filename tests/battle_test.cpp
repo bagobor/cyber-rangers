@@ -222,7 +222,7 @@ TEST_CASE("impacts point at their shots and mark each kill once")
 {
 	World w = arena(3, 2);
 	Battle b = startBattle(w, w.me().subnet);
-	int kills = 0;
+	int kills = 0, wore = 0;
 	for (int r = 0; r < 80 && !b.over(); ++r) {
 		std::vector<bool> before;
 		for (const Combatant& c : b.units) before.push_back(c.alive);
@@ -236,6 +236,12 @@ TEST_CASE("impacts point at their shots and mark each kill once")
 			if (!im.splash) CHECK(im.to == s.to);
 			CHECK(im.soaked >= 0);
 			CHECK(im.hull >= 0);
+			if (im.stripped > 0) CHECK((s.weapon == Weapon::HexSpike && !im.splash));
+			if (im.broke) CHECK(im.soaked + im.stripped > 0);
+			if (im.wore) {
+				CHECK(im.hull > 0);
+				++wore;
+			}
 			if (im.killed) {
 				CHECK(before[size_t(im.to)]);
 				CHECK_FALSE(b.units[size_t(im.to)].alive);
@@ -250,6 +256,7 @@ TEST_CASE("impacts point at their shots and mark each kill once")
 		}
 	}
 	CHECK(kills > 0);
+	CHECK(wore > 0);
 }
 
 TEST_CASE("a standing move order carries the rig round after round until it arrives")

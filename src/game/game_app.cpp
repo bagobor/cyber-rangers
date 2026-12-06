@@ -287,6 +287,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 		if (!m_battle || m_battle->over() || !m_battlePaused || m_bview.animating()) return;
 		if (m_battleAuto) aiPlot(*m_battle, m_battle->player);
 		executeRound();
+		m_stepping = m_bview.animating();
 	};
 	m_hud.onSpeed = [this] {
 		m_battleSpeed = m_battleSpeed == 1 ? 2 : 1;
@@ -523,6 +524,24 @@ void GameApp::frameBattle()
 	if (m_battle) m_bview.frame(*m_battle, view(), m_hud.mapArea(view()));
 }
 
+namespace {
+
+/// What a hull hit looks like, by the weapon that dealt it.
+const char* hullHitEffect(Weapon w)
+{
+	switch (w) {
+	case Weapon::Icebreaker: return "breach_hit";
+	case Weapon::FragPacket: return "hull_hit";
+	case Weapon::LogicBomb: return "logic_hit";
+	case Weapon::PurgeSpike: return "corrupt_hit";
+	case Weapon::PurgeLance: return "lance_hit";
+	case Weapon::HexSpike: return "hex_hit";
+	}
+	return "hull_hit";
+}
+
+} // namespace
+
 void GameApp::executeRound()
 {
 	if (!m_battle || m_bview.animating()) return;
@@ -534,8 +553,9 @@ void GameApp::executeRound()
 	m_bview.beforeRound(b);
 	battleRound(b);
 	// a flash at each muzzle as its shot leaves, then what each hit does where
-	// it lands: the firewall flares, the hull sparks and smokes (a Purger
-	// spike leaves glitching shards), a packet or a bomb bursts, a unit falls
+	// it lands: the firewall flares (and shatters when it gives way, or crawls
+	// green where hex code eats it), the hull shows the weapon that hit it, a
+	// worn weapon or module shorts out, a packet or a bomb bursts, a unit falls
 	for (size_t i = 0; i < b.shots.size(); ++i) {
 		const Shot& s = b.shots[i];
 		const Combatant& from = b.units[size_t(s.from)];
@@ -554,10 +574,13 @@ void GameApp::executeRound()
 		const Combatant& c = b.units[size_t(imp.to)];
 		const float land = BattleView::shotLand(s, size_t(imp.shot)) + (imp.splash ? 0.05f : 0.f);
 		const glm::vec3 at = BattleView::toWorld(c.pos);
-		const float size = c.boss ? 2.2f : 1.f;
+		const float size = (c.boss ? 2.2f : 1.f) * (imp.splash ? 0.75f : 1.f);
 		if (imp.soaked > 0)
 			m_effects.spawn("shield_flare", at, land, glm::vec4(1.f), size * (0.75f + 0.5f * std::min(1.f, float(imp.soaked) / 20.f)));
-		if (imp.hull > 0) m_effects.spawn(s.weapon == Weapon::PurgeSpike || s.weapon == Weapon::PurgeLance || s.weapon == Weapon::HexSpike ? "corrupt_hit" : "hull_hit", at, land, glm::vec4(1.f), size);
+		if (imp.stripped > 0) m_effects.spawn("firewall_strip", at, land + 0.05f, glm::vec4(1.f), size);
+		if (imp.broke) m_effects.spawn("firewall_break", at, land + 0.03f, glm::vec4(1.f), size);
+		if (imp.hull > 0) m_effects.spawn(hullHitEffect(s.weapon), at, land, glm::vec4(1.f), size * 1.3f);
+		if (imp.wore) m_effects.spawn("system_short", at, land + 0.12f, glm::vec4(1.f), size);
 		if (imp.snapback) m_effects.spawn("snapback", at, land + 0.15f, glm::vec4(1.f), size);
 		if (imp.killed) m_effects.spawn(c.kind == AgentKind::Purger ? "purge_burst" : "rig_crash", at, land + 0.05f, glm::vec4(1.f), size);
 	}
@@ -956,11 +979,18 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int s = -1;
 		if (!(in >> s)) return false;
 		jump(s);
-	} else if (op == "effect") {	// effect NAME SUBNET: play an effect there now
+	} else if (op == "effect") {	// effect NAME SUBNET [DX DZ]: play an effect there now, DX DZ beside it
 		std::string name;
 		int s = -1;
 		if (!(in >> name >> s) || s < 0 || s >= int(m_world.subnets.size())) return false;
-		m_effects.spawn(name, m_map.subnetPos(m_world, s) + glm::vec3(0.f, 0.2f, 0.f));
+		glm::vec2 off{ 0.f };
+		in >> off.x >> off.y;
+		m_effects.spawn(name, m_map.subnetPos(m_world, s) + glm::vec3(off.x, 0.2f, off.y));
+	} else if (op == "hit") {	// hit NAME X Y: (debug) play an effect in the battle arena now, at battle units X Y
+		std::string name;
+		glm::vec2 at;
+		if (!m_battle || !(in >> name >> at.x >> at.y)) return false;
+		m_effects.spawn(name, BattleView::toWorld(at));
 	} else if (op == "look") {	// look SUBNET DISTANCE: camera on a subnet
 		int s = -1;
 		float d = 0.f;
@@ -1380,10 +1410,14 @@ void GameApp::frame(float dt, bool capture)
 		frameRift();
 	}
 
-	// a paused battle stops its clock: rigs, shots and effects hold still
-	const float battleDt = !m_battle ? dt : m_battlePaused && !m_battle->over() ? 0.f : dt * float(m_battleSpeed);
+	// a paused battle stops its clock: rigs, shots and effects hold still,
+	// except while a stepped round plays out
+	if (!m_battle || !m_battlePaused) m_stepping = false;
+	const bool held = m_battlePaused && !m_stepping && !m_battle->over();
+	const float battleDt = !m_battle ? dt : held ? 0.f : dt * float(m_battleSpeed);
 	m_map.update(dt);
 	m_bview.update(battleDt);
+	if (m_stepping && !m_bview.animating()) m_stepping = false;
 	m_rview.update(dt);
 	m_hud.tick(dt);
 	glm::vec2 riftAim{ 0.f };

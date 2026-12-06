@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <set>
 #include <sstream>
+#include <tuple>
 
 using namespace cr;
 
@@ -162,17 +163,26 @@ TEST_CASE("a hex spike strips the firewall behind its hit and corrupts more")
 		const int u = purgerUnit(b);
 		b.units[size_t(u)].pos = me.pos + glm::vec2(1.f, 0.f);	// point blank
 		float firewallLost = 0.f;
+		int stripped = 0, broke = 0;
 		for (int r = 0; r < 12; ++r) {
 			const int before = b.units[size_t(b.player)].firewall;
 			battleRound(b);
 			firewallLost += float(before - b.units[size_t(b.player)].firewall);
+			for (const Impact& im : b.impacts) {
+				stripped += im.stripped;
+				broke += im.broke;
+			}
 		}
-		return std::pair(firewallLost, b.units[size_t(b.player)].corruption);
+		return std::tuple(firewallLost, b.units[size_t(b.player)].corruption, stripped, broke);
 	};
-	const auto [spikeFw, spikeCorruption] = after(Strain::Swarm);
-	const auto [hexFw, hexCorruption] = after(Strain::Hex);
+	const auto [spikeFw, spikeCorruption, spikeStripped, spikeBroke] = after(Strain::Swarm);
+	const auto [hexFw, hexCorruption, hexStripped, hexBroke] = after(Strain::Hex);
 	CHECK(hexFw > spikeFw);
 	CHECK(hexCorruption >= spikeCorruption);
+	// the battle view shows the strip and the firewall giving way
+	CHECK(spikeStripped == 0);
+	CHECK(hexStripped > 0);
+	CHECK(hexBroke > 0);
 }
 
 TEST_CASE("lancers keep their distance, husks close in")

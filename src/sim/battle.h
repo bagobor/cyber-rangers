@@ -88,6 +88,9 @@ struct Impact {
 	bool splash = false;		///< caught in the blast around the target
 	bool killed = false;		///< this hit deleted it
 	bool snapback = false;		///< the Firewall Snapback relic refilled its firewall
+	bool broke = false;			///< this hit took the last of its firewall
+	int stripped = 0;			///< firewall a hex spike ate behind the hit
+	bool wore = false;			///< the hit wore one of its weapons or modules
 };
 
 /// Handshake: the player broadcast the handshake to Warden Prime (endgame.h).

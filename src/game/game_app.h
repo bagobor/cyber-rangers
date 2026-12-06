@@ -211,6 +211,7 @@ private:
 	std::optional<Battle> m_battle;
 	/// The battle clock: rounds play one after another unless paused.
 	bool m_battlePaused = true;
+	bool m_stepping = false;	///< a round stepped while paused plays out before the clock holds again
 	int m_battleSpeed = 1;
 	bool m_battleAuto = false;	///< the AI plots the player's rig every round
 	void syncBattleHud();
