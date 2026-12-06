@@ -6,6 +6,7 @@
 #include "sim/finance.h"
 #include "sim/wing.h"
 #include "sim/skills.h"
+#include "sim/offensive.h"
 #include "sim/rift.h"
 #include "sim/salvage.h"
 #include "sim/tech.h"
@@ -314,6 +315,15 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 		} else if (s.infection > 0.f) {
 			l.lines.push_back({ "infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%", ui::warn });
 		}
+		if (const Offensive* o = offensiveOn(m_w, i)) {
+			const int in = o->strikeAt - m_w.cycle;
+			l.lines.push_back({ o->launched ? std::string("offensive under way") : in <= 0 ? std::string("strike now")
+				: "strike in " + std::to_string(in) + (in == 1 ? " cycle" : " cycles"), glm::vec4(1.f, 0.35f, 0.2f, 1.f) });
+		}
+		if (const Offensive* o = offensiveFrom(m_w, i))
+			l.lines.push_back({ "host of " + std::to_string(o->size) + " musters", glm::vec4(1.f, 0.35f, 0.2f, 1.f) });
+		if (s.patched > 0 && !s.quarantined)
+			l.lines.push_back({ "patched " + std::to_string(s.patched), ui::good });
 		if (m_w.vexCorrin >= 0 && m_w.agents[size_t(m_w.vexCorrin)].alive && m_w.agents[size_t(m_w.vexCorrin)].subnet == i &&
 			!m_w.agents[size_t(m_w.vexCorrin)].travelling())
 			l.lines.push_back({ "Vex Corrin", ui::warn });
@@ -1290,6 +1300,26 @@ void Hud::turnPanel(fx::Painter& p, const fx::Box& b)
 	cell(1, 0, Icon::Liberated, m_w.subnetsLiberated, ui::good, "Subnets liberated");
 	cell(0, 1, Icon::Swarm, m_w.swarmsDeleted, ui::text, "Swarms deleted by all Rangers");
 	cell(1, 1, Icon::Player, me.kills + me.liberations, ui::cyan, "Your kills and liberations");
+	// the next offensive to strike
+	{
+		const Offensive* next = nullptr;
+		for (const Offensive& o : m_w.offensives)
+			if ((m_w.charted(o.target) || m_w.charted(o.from)) && (!next || o.launched < next->launched ||
+				(o.launched == next->launched && o.strikeAt < next->strikeAt)))
+				next = &o;
+		const fx::Box r{ in.x0, y + 62.f, in.x1, y + 80.f };
+		std::string t = "No offensive in sight";
+		glm::vec4 c = ui::dim;
+		if (next) {
+			const int left = next->strikeAt - m_w.cycle;
+			t = next->launched ? "Offensive on " + m_w.subnets[size_t(next->target)].name
+				: "Strike on " + m_w.subnets[size_t(next->target)].name + (left <= 0 ? " now" : " in " + std::to_string(left));
+			c = glm::vec4(1.f, 0.35f, 0.2f, 1.f);
+		}
+		p.text(r, t, c, fx::Align::Left, true);
+		tip(r, "Purger offensives: swarms mass in a fallen subnet, then strike a clean neighbour together. " + std::to_string(m_w.offensives.size()) +
+			" under way, at most " + std::to_string(offensiveSlots(m_w)) + " at once now.");
+	}
 	const fx::Box btn{ in.x0, in.y1 - 44.f, in.x1, in.y1 };
 	if (button(p, btn, busy ? Icon::Cycle : Icon::Speed, busy ? "THE NETWORK MOVES" : "END TURN   Space", !busy, true) && onEndTurn) onEndTurn();
 }

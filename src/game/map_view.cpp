@@ -454,6 +454,35 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	else if (!me.travelling() && preview >= 0 && preview != me.subnet && !w.linked(me.subnet, preview))
 		routeLine(me.subnet, findRoute(w, me.id, preview), true);
 
+	// Purger offensives: a red arrow from the staging ground to the target, its
+	// chevrons crawling while the host musters and racing once it strikes
+	for (const Offensive& o : w.offensives) {
+		if (!w.charted(o.target) && !w.charted(o.from)) continue;
+		const glm::vec3 up(0.f, 0.12f, 0.f);
+		const glm::vec3 a = subnetPos(w, o.from) + up, b = subnetPos(w, o.target) + up;
+		const glm::vec3 d = b - a;
+		const float len = glm::length(d);
+		if (len < 0.01f) continue;
+		const glm::vec3 dir = d / len, side(-dir.z, 0.f, dir.x);
+		const glm::vec4 c = o.launched ? glm::vec4(1.f, 0.12f, 0.16f, 0.95f) : glm::vec4(1.f, 0.35f, 0.2f, 0.75f + 0.25f * pulse);
+		// keep clear of the subnet rings at both ends
+		const float t0 = std::min(0.45f, 0.9f / len), t1 = std::max(0.55f, 1.f - 1.0f / len);
+		addLine(lines, a + d * t0, a + d * t1, glm::vec4(glm::vec3(c), 0.35f));
+		const float speed = o.launched ? 1.2f : 0.35f;
+		const int marks = std::max(2, int(len / 0.9f));
+		for (int k = 0; k < marks; ++k) {
+			const float u = t0 + (t1 - t0) * std::fmod(float(k) / float(marks) + m_time * speed / len, 1.f);
+			const glm::vec3 tip = a + d * u;
+			const float sz = 0.22f;
+			addLine(lines, tip - dir * sz + side * sz, tip, c);
+			addLine(lines, tip - dir * sz - side * sz, tip, c);
+		}
+		// the arrowhead at the target
+		const glm::vec3 head = a + d * t1;
+		addLine(lines, head - dir * 0.45f + side * 0.35f, head, c);
+		addLine(lines, head - dir * 0.45f - side * 0.35f, head, c);
+	}
+
 	// subnets and servers
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
 		const Subnet& s = w.subnets[size_t(i)];
@@ -467,6 +496,13 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 			const glm::mat4 m = glm::rotate(at, m_time * 0.3f, glm::vec3(0, 1, 0));
 			put(list, subnetId(i), m_meshes.deep, m, glm::vec4(1.f, 0.1f, 0.15f, 1.f), 1.5f + 1.5f * pulse);
 			continue;
+		}
+		// a subnet an offensive is aimed at: a red ring turning against the selection's way
+		bool aimed = false;
+		for (const Offensive& o : w.offensives) aimed = aimed || o.target == i;
+		if (aimed) {
+			const glm::mat4 m = glm::scale(glm::rotate(at, -m_time * 1.4f, glm::vec3(0, 1, 0)), glm::vec3(1.18f, 1.f, 1.18f));
+			put(list, subnetId(i), m_meshes.ring, m, glm::vec4(1.f, 0.2f, 0.12f, 1.f), 1.4f + 1.6f * pulse);
 		}
 		glm::vec4 trim = factionColor(s.owner);
 		float glow = 1.6f;

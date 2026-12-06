@@ -644,6 +644,50 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
 - **Save version 8** adds the builders (`Server::feeders`, `Agent::projectsBuilt`). Older
   saves load with nobody credited.
 
+## After milestone 8: Purger offensives
+
+Play feedback: late in the war the swarms struck many subnets at once and the player could
+not defend them, a game of whack-a-mole. Each swarm on fallen ground had a 50% chance a cycle
+to hop into any clean neighbour, so 40 swarms meant raids everywhere with no warning.
+
+- **Holding ground**: a swarm in a clean subnet stays until it falls, as before. On fallen
+  ground (quarantined subnets and the Deep Subnet) it holds: it joins a muster next door if
+  one needs swarms, drifts to another fallen subnet now and then (15% a cycle, 25% from the
+  Deep Subnet), and slips into a clean neighbour alone only 1% of cycles (× pressure).
+- **Offensives** (`World::offensives`, `src/sim/offensive.cpp`): once a cycle
+  `detail::runOffensives()` picks a staging subnet (fallen, holding swarms) and a clean
+  neighbour to strike. It scores each pair by the swarms that could gather (staging plus the
+  fallen subnets around it, at most 6), minus 0.6 a Coalition daemon at the target, minus 3
+  for a patched target, plus up to 2 at random. The NetFeed announces it; kMusterCycles (3)
+  later the host (`hostSize()`: 3 + cycle/50, at most 6) jumps together. It ends when the
+  target falls, when every swarm it sent is gone ("broken"), or when the staging subnet is
+  liberated first; the next one may muster 3 cycles later, and no two start in one cycle.
+- **Slots** (`offensiveSlots()`): 1, 2 from cycle 30, 3 from cycle 140; one more at High
+  pressure and one more on a Large network.
+- **Patches and fleets**: a liberated subnet is patched for 12 cycles (`Subnet::patched`):
+  its infection cannot rise. The Coalition stations one more daemon there (up to 4). Each
+  daemon cuts infection by 12% (`infectionRate()`). Factions send their 6-cycle
+  reinforcement to an announced target first, and AI hunters (aggression over 0.5, hull
+  over 60%) jump to a target next door or undock to defend one they stand in.
+- **What the player sees**: a red arrow of crawling chevrons from the staging subnet to the
+  target (racing once the host strikes), a red ring turning round the target, labels
+  ("strike in 2 cycles", "host of 4 musters", "offensive under way", "patched 9"), and the
+  next strike in the war panel.
+- **The pace** (player sitting the war out, 20 seeds, `fronts` probe; before → after):
+
+  | Network | Fallen by 50 | 100 | 150 | 200 | 300 | Mesh fell |
+  |---|---|---|---|---|---|---|
+  | default (18) | 23% → 13% | 52% → 37% | 65% → 56% | 69% → 68% | 68% → 71% | 15/20 at 171 → 9/20 at 208 |
+  | Standard (32) | 23% → 10% | 49% → 27% | 58% → 44% | 62% → 54% | 64% → 63% | 3/20 → 0/20 |
+
+  Clean subnets under attack at once stay near one; about 55% of offensives take their target
+  and 45% are broken. The opening is gentler, the late war about as hard, and the attacks
+  come where the map says they will.
+- **Save version 9** adds `World::offensives`, `nextOffensive` and `Subnet::patched`. Older
+  saves load with no offensive under way; the first musters on the next turn.
+- The `turns N` debug step ends N turns without the player's battles, for screenshots of the
+  later war.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

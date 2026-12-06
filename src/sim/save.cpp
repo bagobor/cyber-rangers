@@ -311,7 +311,18 @@ template <class A> void io(A& a, Subnet& x)
 	v(a, x.quarantined);
 	v(a, x.deep);
 	v(a, x.fleet);
+	if (a.version >= 9) v(a, x.patched);
 	a.line();
+}
+
+template <class A> void io(A& a, Offensive& x)
+{
+	v(a, x.from);
+	v(a, x.target);
+	v(a, x.strikeAt);
+	v(a, x.size);
+	v(a, x.launched);
+	v(a, x.host);
 }
 
 template <class A> void io(A& a, NewsItem& x)
@@ -395,6 +406,11 @@ template <class A> void io(A& a, World& w)
 	}
 	if (a.version >= 6) {
 		v(a, w.fields);
+		a.line();
+	}
+	if (a.version >= 9) {
+		v(a, w.offensives);
+		v(a, w.nextOffensive);
 		a.line();
 	}
 }
@@ -495,6 +511,13 @@ bool sane(const World& w, std::string* why)
 	if (!w.charts.empty() && w.charts.size() != w.subnets.size()) return fail(why, "bad charts");
 	for (Chart c : w.charts)
 		if (!enumOk(c, 3)) return fail(why, "bad chart");
+	for (const Subnet& s : w.subnets)
+		if (s.patched < 0) return fail(why, "bad subnet");
+	for (const Offensive& o : w.offensives) {
+		if (!in(o.from, subnets, false) || !in(o.target, subnets, false) || o.size < 0) return fail(why, "bad offensive");
+		for (int id : o.host)
+			if (!in(id, agents, false)) return fail(why, "bad offensive");
+	}
 	for (const PacketField& f : w.fields) {
 		if (!in(f.subnet, subnets, false) || f.cycles < -1) return fail(why, "bad packet field");
 		for (int u : f.units)

@@ -3,6 +3,7 @@
 #include "sim/world.h"
 #include "sim/salvage.h"
 #include "sim/tech.h"
+#include "sim/offensive.h"
 #include "sim/skills.h"
 #include "sim/contracts.h"
 #include "sim/endgame.h"
@@ -493,6 +494,19 @@ void thinkRanger(World& w, Agent& a)
 		if (a.docked >= 0) return;	// sit it out behind the server's firewall
 	}
 
+	// hunters answer an announced offensive here or next door
+	if (a.aggression > 0.5f && health > 0.6f)
+		for (const Offensive& o : w.offensives) {
+			if (o.target == a.subnet) {
+				orderUndock(w, a.id);
+				return;
+			}
+			if (w.linked(a.subnet, o.target) && !w.subnets[size_t(o.target)].quarantined) {
+				orderJump(w, a.id, o.target);
+				return;
+			}
+		}
+
 	// hunters go looking for swarms next door
 	if (a.aggression > 0.6f && health > 0.7f && w.rng.chance(0.6f)) {
 		int target = -1, most = 0;
@@ -553,17 +567,27 @@ void thinkPurger(World& w, Agent& a)
 {
 	if (a.id == w.wardenPrime) return;	// the kernel stays home
 	const Subnet& here = w.subnets[size_t(a.subnet)];
-	// infect until the subnet falls, then move on to clean ones
-	const float leave = here.deep ? 0.25f : here.quarantined ? 0.5f : 0.f;
-	if (!w.rng.chance(leave)) return;
-	std::vector<int> targets;
-	for (int l : here.links)
-		if (!w.subnets[size_t(l)].quarantined) targets.push_back(l);
-	if (targets.empty()) {
-		for (int l : here.links)
-			if (!w.subnets[size_t(l)].deep) targets.push_back(l);
+	// in a clean subnet: infect it until it falls
+	if (!here.quarantined && !here.deep) return;
+	// fallen ground: hold it, muster for an offensive (offensive.h), now and
+	// then slip across the border alone, else drift about the fallen subnets
+	if (detail::mustering(w, a)) return;
+	if (const int gather = detail::musterPoint(w, a); gather >= 0) {
+		orderJump(w, a.id, gather);
+		return;
 	}
-	if (!targets.empty()) orderJump(w, a.id, targets[size_t(w.rng.below(int(targets.size())))]);
+	std::vector<int> clean, held;
+	for (int l : here.links) {
+		const Subnet& n = w.subnets[size_t(l)];
+		if (!n.quarantined && !n.deep) clean.push_back(l);
+		else if (n.quarantined) held.push_back(l);
+	}
+	if (!clean.empty() && w.rng.chance(kRaidChance * w.options.pressure)) {
+		orderJump(w, a.id, clean[size_t(w.rng.below(int(clean.size())))]);
+		return;
+	}
+	if (held.empty() || !w.rng.chance(here.deep ? 0.25f : 0.15f)) return;
+	orderJump(w, a.id, held[size_t(w.rng.below(int(held.size())))]);
 }
 
 // --- combat ---------------------------------------------------------------
@@ -756,8 +780,10 @@ void spreadAndHeal(World& w)
 		Subnet& s = w.subnets[size_t(i)];
 		if (s.deep) continue;
 		const int purgers = w.countIn(i, AgentKind::Purger);
+		const float rate = infectionRate(s);	// patches and Coalition daemons slow it
+		if (s.patched > 0) --s.patched;
 		if (purgers > 0) {
-			s.infection = std::min(1.f, s.infection + 0.07f * float(purgers));
+			s.infection = std::min(1.f, s.infection + rate * float(purgers));
 			if (s.infection >= 1.f && !s.quarantined) {
 				s.quarantined = true;
 				w.events.push_back({ SimEvent::Type::Quarantined, i, -1 });
@@ -778,6 +804,8 @@ void spreadAndHeal(World& w)
 		s.infection = std::max(0.f, s.infection - heal);
 		if (s.quarantined && s.infection <= 0.f) {
 			s.quarantined = false;
+			s.patched = kPatchCycles;			// freshly patched: the swarms cannot take it straight back
+			s.fleet = std::min(4, s.fleet + 1);	// and the Coalition stations a daemon there
 			++w.subnetsLiberated;
 			w.events.push_back({ SimEvent::Type::Liberated, i, -1 });
 			for (int id : defenders) {
@@ -802,7 +830,7 @@ void reinforce(World& w)
 		for (int i = 0; i < int(w.subnets.size()); ++i) {
 			const Subnet& s = w.subnets[size_t(i)];
 			if (int(s.owner) != f || s.quarantined || s.fleet >= 4) continue;
-			float threat = s.infection;
+			float threat = s.infection + (offensiveOn(w, i) ? 1.5f : 0.f);	// an announced offensive draws the fleets
 			for (int l : s.links) threat += w.subnets[size_t(l)].infection;
 			if (threat > worst) { worst = threat; best = i; }
 		}
@@ -1023,6 +1051,7 @@ void endTurn(World& w)
 	spreadAndHeal(w);
 	reinforce(w);
 	spawn(w);
+	detail::runOffensives(w);
 	economy(w);
 	detail::develop(w);
 	repairDocked(w);

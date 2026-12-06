@@ -20,7 +20,9 @@
 // (Agent::salvage and recovering, World::fields); 7 adds tech tiers, hub
 // development and the price log (Server::tech, project, progress, starved,
 // playerFed, seenAt, seenBuy and seenSell); 8 adds the AI Rangers' shares of
-// hub projects (Server::feeders, Agent::projectsBuilt).
+// hub projects (Server::feeders, Agent::projectsBuilt); 9 adds Purger
+// offensives and patched subnets (World::offensives, nextOffensive,
+// Subnet::patched).
 
 #include "sim/world.h"
 
@@ -29,7 +31,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 8;
+constexpr int kSaveVersion = 9;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

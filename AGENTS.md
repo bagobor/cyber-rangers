@@ -31,6 +31,11 @@
   handshake, the endings and `finalScore()`. Once `World::ending` is set `endTurn` does nothing.
   After changing Warden Prime, rerun the fight with the rigs listed in docs/DESIGN.md,
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
+- Purger offensives live in `src/sim/offensive.cpp` (`tests/offensive_test.cpp`):
+  `thinkPurger()` keeps swarms on fallen ground and `detail::runOffensives()` (in `endTurn`,
+  after `spawn`) plans, launches and ends them. Re-check the war's pace after changing
+  `offensiveSlots()`, `hostSize()` or the constants in `offensive.h`, and update the table in
+  docs/DESIGN.md.
 - Tech tiers and hub development live in `src/sim/tech.cpp` (`tests/tech_test.cpp`): the
   tiers, the development tree (`projectSpec`), `detail::develop()` once a cycle after the
   economy, the builders' shares (player and AI Rangers) through `detail::noteSale()`,

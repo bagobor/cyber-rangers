@@ -284,6 +284,11 @@ TEST_CASE("a version 1 save still loads, without a route")
 		s.seenAt = -1;
 		s.seenBuy = s.seenSell = {};
 	}
+	// and no offensive is under way, nothing patched
+	CHECK(back.offensives.empty());
+	a.offensives.clear();
+	a.nextOffensive = back.nextOffensive;
+	for (Subnet& s : a.subnets) s.patched = 0;
 	// and nobody has built anything yet
 	for (size_t i = 0; i < a.agents.size(); ++i) {
 		CHECK(back.agents[i].projectsBuilt == 0);

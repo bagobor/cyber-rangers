@@ -221,6 +221,17 @@ struct Subnet {
 	bool quarantined = false;
 	bool deep = false;		///< the Deep Subnet the Purgers come from
 	int fleet = 0;			///< Coalition security strength stationed here
+	int patched = 0;		///< cycles left in which infection cannot rise here (after a liberation)
+};
+
+/// A Purger offensive (offensive.h): swarms mass in a fallen subnet, then strike a clean neighbour.
+struct Offensive {
+	int from = -1;			///< the fallen subnet (or the Deep Subnet) it musters in
+	int target = -1;		///< the clean subnet it strikes
+	int strikeAt = 0;		///< the cycle the host jumps
+	int size = 0;			///< swarms it means to send
+	bool launched = false;
+	std::vector<int> host;	///< the swarms it sent, once launched
 };
 
 // ---------------------------------------------------------------------------
@@ -413,6 +424,9 @@ struct World {
 	std::vector<Chart> charts;
 	/// Lost-packet fields, at most one per subnet (salvage.h).
 	std::vector<PacketField> fields;
+	/// Purger offensives mustering or under way, and the first cycle a new one may muster.
+	std::vector<Offensive> offensives;
+	int nextOffensive = 0;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
