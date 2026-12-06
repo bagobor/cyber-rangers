@@ -35,6 +35,7 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.kind = a.kind;
 	c.side = side;
 	if (a.kind == AgentKind::Purger) c.strain = a.strain;
+	c.chassis = a.chassis;
 	c.hull = a.hull;
 	c.maxHull = a.maxHull;
 	c.firewall = c.maxFirewall = a.maxFirewall;

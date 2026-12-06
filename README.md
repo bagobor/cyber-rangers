@@ -341,10 +341,12 @@ script never touches your own:
   (muzzle flash, shield flare, hull and corrupt hits, frag and logic blasts, snapback) with
   fxtool; change that script and rerun it rather than the files it writes.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
-  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All sixteen shapes
-  have one: `rig`, `pirate`, `swarm`, `platform`, `deep`, `hub`, `ranger_node`, `rnd`,
-  `exchange`, `clinic`, `darknet`, the rift daemons `rift_drone`, `rift_turret`,
-  `rift_sentinel`, `rift_warden`, and `warden_prime`, the Purger hive kernel. A shape without a file falls back to a stand-in built in
+  body and `<name>_trim.glb` the neon parts, which the game tints per faction. All twenty-one
+  shapes have one: `rig` (the Pathfinder, and the stand-in for any rig), the other chassis
+  `rig_courier`, `rig_hauler`, `rig_bulwark`, `rig_wraith` and `rig_arbiter`, `pirate`, `swarm`,
+  `platform`, `deep`, `hub`, `ranger_node`, `rnd`, `exchange`, `clinic`, `darknet`, the rift
+  daemons `rift_drone`, `rift_turret`, `rift_sentinel`, `rift_warden`, and `warden_prime`, the
+  Purger hive kernel. A shape without a file falls back to a stand-in built in
   `src/game/meshes.cpp`. Model in metres
   with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across. Keep trim
 parts on the body's surface: a neon part that floats free of the hull reads as debris once the

@@ -133,6 +133,7 @@ struct RiftRun {
 	float collapseAt = 90.f;		///< seconds
 
 	// the rig
+	int chassis = -1;				///< for its look
 	glm::vec2 pos{ 0.f }, vel{ 0.f }, facing{ 1.f, 0.f };
 	float hull = 100.f, maxHull = 100.f;
 	float firewall = 0.f, maxFirewall = 0.f;

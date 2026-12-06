@@ -323,6 +323,11 @@ void Meshes::load(fx::AssetCache& assets, const std::string& modelDir)
 	replace(clinic, "clinic");
 	replace(darknet, "darknet");
 	replace(rig, "rig");
+	static const char* chassisModels[kChassisShapes] = { "rig_courier", "rig", "rig_hauler", "rig_bulwark", "rig_wraith", "rig_arbiter" };
+	for (int k = 0; k < kChassisShapes; ++k) {
+		chassis[k] = rig;
+		replace(chassis[k], chassisModels[k]);
+	}
 	replace(pirate, "pirate");
 	replace(swarm, "swarm");
 	replace(datablock, "datablock");

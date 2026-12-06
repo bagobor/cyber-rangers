@@ -35,6 +35,7 @@ struct Combatant {
 	int agent = -1;				///< -1: a Coalition security daemon, or a Brood's mite
 	AgentKind kind = AgentKind::Ranger;
 	Strain strain = Strain::Swarm;	///< a Purger's
+	int chassis = -1;			///< a rig's (fitting.h), for its look
 	int parent = -1;			///< a mite: the Brood unit that compiled it
 	BattleSide side = BattleSide::Coalition;
 	glm::vec2 pos{ 0.f };		///< battle units, the arena centred on 0

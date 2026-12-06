@@ -418,6 +418,7 @@ RiftRun startRift(World& w)
 	r.rng = Rng(w.rng.next());
 	r.waves = r.grade >= 6 ? 5 : r.grade >= 2 ? 4 : 3;
 	r.collapseAt = 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
+	r.chassis = me.chassis;
 	r.hull = float(me.hull);
 	r.maxHull = float(me.maxHull);
 	r.maxFirewall = r.firewall = float(me.maxFirewall);

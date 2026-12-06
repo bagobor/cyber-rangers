@@ -4,6 +4,7 @@
 #include "sim/save.h"
 #include "sim/skills.h"
 #include "sim/finance.h"
+#include "sim/fitting.h"
 #include "sim/wing.h"
 #include "sim/salvage.h"
 #include "sim/strain.h"
@@ -1125,6 +1126,28 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int n = 0;
 		if (!(in >> n)) return false;
 		detail::addResearch(m_world, n);
+	} else if (op == "chassis") {	// chassis NAME [RANGER...]: (debug) the rig (or AI Ranger ids) on a chassis: courier, pathfinder, ..., arbiter
+		std::string name;
+		if (!(in >> name)) return false;
+		int c = -1;
+		for (int k = 0; k < kChassisCount; ++k) {
+			std::string lower = chassisSpec(k).name;
+			for (char& ch : lower) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+			if (lower == name) c = k;
+		}
+		if (c < 0) return false;
+		std::vector<int> ids;
+		for (int id; in >> id;) ids.push_back(id);
+		if (ids.empty()) ids.push_back(m_world.player);
+		for (int id : ids) {
+			if (id < 0 || id >= int(m_world.agents.size()) || m_world.agents[size_t(id)].chassis < 0) return false;
+			Agent& a = m_world.agents[size_t(id)];
+			a.chassis = c;
+			while (int(a.mounts.size()) > chassisSpec(c).mounts) a.mounts.pop_back();
+			while (int(a.modules.size()) > chassisSpec(c).slots) a.modules.pop_back();
+			refit(a);
+			a.hull = a.maxHull;
+		}
 	} else if (op == "fit") {	// fit arbiter: (debug) a Mk III Arbiter with the handshake loaded
 		std::string what;
 		if (!(in >> what) || what != "arbiter") return false;

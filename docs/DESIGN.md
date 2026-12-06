@@ -804,6 +804,21 @@ Play feedback: prices should climb on a log scale, each tier about 2 to 3 times 
   sits on the 75% line.
 - A rift cache's Mk III module is worth more to sell: 2,200 to 3,100 credits (was 1,400 to 2,000).
 
+## After milestone 8: chassis looks
+
+Play feedback: each chassis should look like itself.
+
+- Every chassis has its own model (`Meshes::rigShape()`, `data/models/rig_<name>.glb`, source
+  in `assets/models.blend`): the Courier a needle dart on a fat cargo pod; the Pathfinder the
+  jet it always was; the Hauler a ribbed cargo box with a cab and twin engine pods; the
+  Bulwark an armoured wedge with a ram prow and four guns on its shoulders; the Wraith a flat
+  swept wing on two tail prongs; the Arbiter a flagship spine with forward prongs, a halo,
+  side nacelles and five turrets. Sizes follow the class, from 0.34 long (Courier) to 0.48
+  (Arbiter), at the rig's old scale.
+- The map, battles and rifts draw the player, AI Rangers and wingmen on their own chassis
+  (`Combatant::chassis`, `RiftRun::chassis`). Coalition daemons keep the plain rig.
+- `chassis NAME [ID...]` (debug) puts the rig, or the AI Rangers given, on a chassis.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

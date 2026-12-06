@@ -23,7 +23,16 @@ struct Meshes {
 	Shape platform;		///< a subnet's hex platform
 	Shape deep;			///< the Deep Subnet's maw
 	Shape hub, rangerNode, rnd, exchange, clinic, darknet;
-	Shape rig;			///< player and Ranger rigs, nose along +X
+	Shape rig;			///< the Pathfinder and the stand-in for any rig, nose along +X
+	/// One shape a chassis (fitting.h's order: Courier, Pathfinder, Hauler,
+	/// Bulwark, Wraith, Arbiter), from data/models/rig_<name>.glb.
+	static constexpr int kChassisShapes = 6;
+	Shape chassis[kChassisShapes];
+	/// The shape for a rig on `chassis` (-1, no chassis: the plain rig).
+	const Shape& rigShape(int chassis) const
+	{
+		return chassis >= 0 && chassis < kChassisShapes && this->chassis[chassis].body ? this->chassis[chassis] : rig;
+	}
 	Shape pirate;
 	Shape swarm;
 	/// Rogue daemons in a Zero-Day Rift, about 0.12 across their middle

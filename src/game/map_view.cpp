@@ -698,13 +698,13 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 			put(list, agentId(a.id), m_meshes.pirate, banked(1.f), c, 2.5f);
 			break;
 		case AgentKind::Player:
-			put(list, agentId(a.id), m_meshes.rig, banked(1.6f), c, 3.f + pulse);
+			put(list, agentId(a.id), m_meshes.rigShape(a.chassis), banked(1.6f), c, 3.f + pulse);
 			break;
 		case AgentKind::Ranger:
-			put(list, agentId(a.id), m_meshes.rig, banked(1.15f), a.downTurns > 0 ? glm::vec4(0.4f, 0.4f, 0.4f, 1.f) : c, 2.f);
+			put(list, agentId(a.id), m_meshes.rigShape(a.chassis), banked(1.15f), a.downTurns > 0 ? glm::vec4(0.4f, 0.4f, 0.4f, 1.f) : c, 2.f);
 			break;
 		case AgentKind::Wingman:
-			put(list, agentId(a.id), m_meshes.rig, banked(1.2f), c, 2.5f);
+			put(list, agentId(a.id), m_meshes.rigShape(a.chassis), banked(1.2f), c, 2.5f);
 			break;
 		}
 	}

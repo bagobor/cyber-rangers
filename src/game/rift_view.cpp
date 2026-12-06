@@ -210,7 +210,7 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		const glm::vec4 cyan{ 0.2f, 0.95f, 1.f, 1.f };
 		glm::mat4 m = glm::translate(glm::mat4(1.f), toWorld(r.pos));
 		m = glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(1.7f));
-		put(list, kShipId, m_meshes.rig, m, blink ? glm::vec4(1.f) : cyan, blink ? 5.f : 3.f + pulse);
+		put(list, kShipId, m_meshes.rigShape(r.chassis), m, blink ? glm::vec4(1.f) : cyan, blink ? 5.f : 3.f + pulse);
 		// the firewall as a ring round the rig
 		if (r.maxFirewall > 0.f && r.firewall > 0.f)
 			circle(lines, toWorld(r.pos, 0.2f), 0.5f, cyan * glm::vec4(1, 1, 1, 0.15f + 0.5f * r.firewall / r.maxFirewall), 24, m_time);

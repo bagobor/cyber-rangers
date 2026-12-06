@@ -437,14 +437,14 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 				c.boss ? 3.2f : 2.5f);
 			break;
 		case AgentKind::Player:
-			put(list, unitId(u), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.8f)), col, 3.f + pulse);
+			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.8f)), col, 3.f + pulse);
 			break;
 		case AgentKind::Ranger:
-			put(list, unitId(u), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.agent < 0 ? 1.8f : 2.3f)),
+			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(c.agent < 0 ? 1.8f : 2.3f)),
 				col, 2.f);
 			break;
 		case AgentKind::Wingman:
-			put(list, unitId(u), m_meshes.rig, glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.5f)), col, 2.5f);
+			put(list, unitId(u), m_meshes.rigShape(c.chassis), glm::scale(glm::rotate(m, yaw, glm::vec3(0, 1, 0)), glm::vec3(2.5f)), col, 2.5f);
 			break;
 		}
 	}
