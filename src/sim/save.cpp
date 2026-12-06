@@ -449,7 +449,7 @@ template <class A> void io(A& a, World& w)
 		v(a, w.standing);
 		a.line();
 	} else if constexpr (A::reading) {
-		detail::initStanding(w);	// an older save: the OS faction Friendly, the rest Neutral
+		w.standing.fill(0);	// readSave() sets an older save's start values once sane() has passed
 	}
 }
 
@@ -662,6 +662,8 @@ bool readSave(std::istream& in, World& w, std::string* why)
 			for (int t = std::clamp(s.tech, 1, 3); t >= 1; --t) at = s.shop.insert(at, { ShopItem::Kind::Core, 0, t, corePrice(t) });
 		}
 	}
+	// and from before faction standing: the OS faction Friendly, the rest Neutral
+	if (info.version < 15) detail::initStanding(loaded);
 	w = std::move(loaded);
 	return true;
 }

@@ -224,3 +224,23 @@ TEST_CASE("standing survives a save and an older save starts it fresh")
 	CHECK(standingValue(older, Faction::IronNodes) == 0);
 	CHECK(standingWith(older, older.me().faction) == StandingTier::Friendly);
 }
+
+TEST_CASE("an older save with a bad player index fails before standing reads it")
+{
+	World w = generate(1);
+	w.swarmsDeleted = 987654321;	// marks the line that starts with the player index
+	std::stringstream old;
+	detail::writeSaveVersion(w, old, 14);
+	std::string text = old.str();
+	const size_t mark = text.find(" 987654321");
+	REQUIRE(mark != std::string::npos);
+	const size_t line = text.rfind('\n', mark) + 1;
+	const size_t first = text.find(' ', line);
+	REQUIRE(first < mark);
+	text.replace(line, first - line, "100000");	// past every agent: sane() must refuse it before initStanding() runs
+	std::stringstream bad(text);
+	World back;
+	std::string why;
+	CHECK_FALSE(readSave(bad, back, &why));
+	CHECK(why.find("player") != std::string::npos);
+}
