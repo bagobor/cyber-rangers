@@ -205,6 +205,8 @@ private:
 	float trendRow(fx::Painter& p, float x, float y, const Server& s, float tile);
 	/// A hub's project, its progress and the goods it needs, under its row; returns the y below.
 	float hubDevLine(fx::Painter& p, const fx::Box& r, const Server& s);
+	/// "Kestrel 30%, you 12% and 2 more": who has supplied the server's project, "" for nobody.
+	std::string buildersLine(int server, size_t most = 3) const;
 	/// The card for the market under the cursor in the subnet panel (set m_priceServer and m_priceAt).
 	void priceCard(fx::Painter& p, const fx::Box& area);
 

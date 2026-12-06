@@ -1189,6 +1189,13 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 			f = &m_world.fields.back();
 		}
 		for (int k = 0; k < n; ++k) ++f->units[size_t(k % kSalvage)];
+	} else if (op == "turns") {	// turns N: (debug) end N turns at once, skipping the player's battles
+		int n = 0;
+		if (!(in >> n) || n <= 0 || m_battle) return false;
+		for (int k = 0; k < n && m_world.ending == Ending::None; ++k) {
+			endTurn(m_world);
+			m_world.pendingBattle = -1;
+		}
 	} else if (op == "credits") {	// credits N: (debug) set the player's credits
 		if (!(in >> m_world.me().credits)) return false;
 	} else if (op == "select") {

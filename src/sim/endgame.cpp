@@ -409,6 +409,7 @@ FinalScore finalScore(const World& w)
 	line("Contracts (" + std::to_string(p.contractsDone) + ")", p.contractsDone * 50);
 	line("Console quests won (" + std::to_string(p.questsWon) + ")", p.questsWon * 300);
 	line("Zero-Day Rifts cleared (" + std::to_string(p.riftsCleared) + ")", p.riftsCleared * 500);
+	line("Hub projects built (" + std::to_string(p.projectsBuilt) + ")", p.projectsBuilt * 150);
 	const std::vector<int> board = leaderboard(w);
 	f.rank = int(std::find(board.begin(), board.end(), w.player) - board.begin()) + 1;
 	static const int kRankBonus[] = { 2000, 1200, 600 };

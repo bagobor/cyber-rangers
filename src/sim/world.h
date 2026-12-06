@@ -176,6 +176,12 @@ struct Rift {
 
 struct Agent;
 
+/// Units an agent sold a hub toward its current project (tech.h).
+struct Feeder {
+	int agent = -1;
+	int units = 0;
+};
+
 struct Server {
 	std::string name;
 	ServerKind kind = ServerKind::Hub;
@@ -195,6 +201,7 @@ struct Server {
 	int progress = 0;
 	int starved = 0;
 	int playerFed = 0;
+	std::vector<Feeder> feeders;	///< AI Rangers' shares of the project
 	std::vector<ShopItem> shop;	///< hubs and darknet relays; restocked now and then
 	/// Ranger Nodes: Rangers for hire as wingmen (wing.h), id -1 until hired.
 	std::vector<Agent> recruits;
@@ -273,6 +280,7 @@ struct Agent {
 	int riftsCleared = 0;
 	int fragments = 0;			///< Purger code fragments in the hold (no hold space)
 	int fragmentsDelivered = 0;	///< to R&D Sandbox Servers
+	int projectsBuilt = 0;		///< hub projects it supplied a quarter of (tech.h)
 	bool handshake = false;		///< carries the compiled handshake protocol (endgame.h)
 	int xp = 0;					///< experience (skills.h)
 	std::array<int, kSkills> skills{};			///< points spent in each skill
@@ -300,7 +308,7 @@ struct Agent {
 	int cargoUsed() const;
 	bool hostileToCoalition() const { return kind == AgentKind::Purger || kind == AgentKind::Pirate; }
 	int rankPoints() const { return kills * 10 + liberations * 50 + tradeProfit / 100 + contractsDone * 15 + questsWon * 30 + riftsCleared * 40 +
-		fragmentsDelivered * 2; }
+		fragmentsDelivered * 2 + projectsBuilt * 20; }
 };
 
 // ---------------------------------------------------------------------------

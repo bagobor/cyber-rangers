@@ -19,7 +19,8 @@
 // 5 adds the player's charts (World::charts); 6 adds lost packets
 // (Agent::salvage and recovering, World::fields); 7 adds tech tiers, hub
 // development and the price log (Server::tech, project, progress, starved,
-// playerFed, seenAt, seenBuy and seenSell).
+// playerFed, seenAt, seenBuy and seenSell); 8 adds the AI Rangers' shares of
+// hub projects (Server::feeders, Agent::projectsBuilt).
 
 #include "sim/world.h"
 
@@ -28,7 +29,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 7;
+constexpr int kSaveVersion = 8;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

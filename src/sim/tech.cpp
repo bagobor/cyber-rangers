@@ -113,6 +113,34 @@ int marketTrend(const Server& s, Good g)
 	return f >= 1.f ? 1 : f <= -1.f ? -1 : 0;
 }
 
+float projectAppeal(const World& w, const Agent& a, int server, Good g)
+{
+	const Server& s = w.servers[size_t(server)];
+	if (s.kind != ServerKind::Hub || !projectNeeds(s, g)) return 1.f;
+	// no bonus worth chasing while the work stalls or the store already feeds it in full
+	const Subnet& sn = w.subnets[size_t(s.subnet)];
+	if (sn.quarantined || sn.infection > 0.3f || s.stock[size_t(g)] >= kFullStore) return 1.f;
+	const bool home = w.subnets[size_t(s.subnet)].owner == a.faction;
+	return 1.15f + 0.35f * (1.f - std::clamp(a.aggression, 0.f, 1.f)) + (home ? 0.15f : 0.f);
+}
+
+std::vector<Feeder> builders(const World& w, int server)
+{
+	const Server& s = w.servers[size_t(server)];
+	std::vector<Feeder> out = s.feeders;
+	std::stable_sort(out.begin(), out.end(), [](const Feeder& x, const Feeder& y) { return x.units > y.units; });
+	if (s.playerFed > 0) out.insert(out.begin(), { w.player, s.playerFed });
+	return out;
+}
+
+int buildBase(const World& w, int server)
+{
+	const Server& s = w.servers[size_t(server)];
+	int total = s.playerFed;
+	for (const Feeder& f : s.feeders) total += f.units;
+	return std::max(total, s.project < 0 ? 1 : projectSpec(s.project).goal);
+}
+
 int pricesAge(const World& w, int server)
 {
 	const Server& s = w.servers[size_t(server)];
@@ -132,6 +160,7 @@ void detail::assignTech(World& w, bool shapeMarkets)
 		s.tech = std::clamp(tier, 1, 3);
 		s.project = -1;
 		s.progress = s.starved = s.playerFed = 0;
+		s.feeders.clear();
 		if (s.kind != ServerKind::Hub) continue;
 		s.project = pickProject(r, s.tech, -1);
 		s.progress = r.below(projectSpec(s.project).goal / 3);	// hubs are mid-way through things
@@ -163,7 +192,7 @@ void detail::develop(World& w)
 		for (Good g : p.needs) {
 			// a full store feeds the project fast; a thin one barely at all
 			int& stock = s.stock[size_t(g)];
-			const int take = std::min({ stock, kProjectFeed, stock / 12 + (stock > 0 ? 1 : 0) });
+			const int take = std::min({ stock, kProjectFeed, stock * kProjectFeed / kFullStore + (stock > 0 ? 1 : 0) });
 			stock -= take;
 			fed += take;
 		}
@@ -186,15 +215,29 @@ void detail::develop(World& w)
 				if (known)
 					w.say(NewsKind::Market, where + " opens its " + p.name + ": more " + std::string(goodName(p.boost)) + " for sale.");
 			}
-			// the player's share: a bonus for real help
-			if (s.playerFed * 4 >= p.goal && w.me().alive) {
-				Agent& me = w.me();
-				const int bonus = s.playerFed * 6;
-				me.credits += bonus;
-				detail::gainXp(w, me, XpSource::Trade, s.playerFed / 2);
-				w.say(NewsKind::Player, "Your deliveries built " + std::to_string(s.playerFed * 100 / p.goal) + "% of the " + p.name + " at " + where +
-					". The admins send " + std::to_string(bonus) + " credits.");
+			// the builders: a bonus for real help, the player's and the AI Rangers'
+			std::vector<std::string> named;
+			const int whole = buildBase(w, int(i));
+			for (const Feeder& f : builders(w, int(i))) {
+				Agent& b = w.agents[size_t(f.agent)];
+				if (f.units * 4 < whole || !b.alive) continue;
+				const int share = f.units * p.goal / whole;	// units of the goal this builder stands for
+				const int bonus = share * kBuildBonus;
+				b.credits += bonus;
+				++b.projectsBuilt;
+				detail::gainXp(w, b, XpSource::Trade, share / 2);
+				if (b.kind == AgentKind::Player)
+					w.say(NewsKind::Player, "Your deliveries built " + std::to_string(f.units * 100 / whole) + "% of the " + p.name + " at " + where +
+						". The admins send " + std::to_string(bonus) + " credits.");
+				else
+					named.push_back(b.name);
 			}
+			if (!named.empty() && w.charted(s.subnet)) {
+				std::string who = named[0];
+				for (size_t k = 1; k < named.size(); ++k) who += (k + 1 == named.size() ? " and " : ", ") + named[k];
+				w.say(NewsKind::Ranger, who + " supplied the " + p.name + " at " + where + ".");
+			}
+			s.feeders.clear();
 			Rng r = streamFor(w, i, 2, uint64_t(w.cycle));
 			s.project = pickProject(r, s.tech, done);
 			s.progress = 0;
@@ -211,6 +254,7 @@ void detail::develop(World& w)
 				s.project = pickProject(r, 2, -1);
 				s.progress = 0;
 				s.playerFed = 0;
+				s.feeders.clear();
 				stockShop(r, s, sn.owner);
 				if (known) w.say(NewsKind::Market, s.name + " cannot feed its " + p.name + " and falls back to a tier 2 town.");
 			}
@@ -221,7 +265,14 @@ void detail::develop(World& w)
 void detail::noteSale(World& w, Agent& a, int server, Good g, int qty)
 {
 	Server& s = w.servers[size_t(server)];
-	if (a.kind == AgentKind::Player && qty > 0 && projectNeeds(s, g)) s.playerFed += qty;
+	if (qty <= 0 || !projectNeeds(s, g)) return;
+	if (a.kind == AgentKind::Player) {
+		s.playerFed += qty;
+	} else if (a.kind == AgentKind::Ranger) {
+		const auto it = std::find_if(s.feeders.begin(), s.feeders.end(), [&](const Feeder& f) { return f.agent == a.id; });
+		if (it != s.feeders.end()) it->units += qty;
+		else s.feeders.push_back({ a.id, qty });
+	}
 }
 
 void detail::notePrices(World& w, int subnet)

@@ -31,7 +31,8 @@ Saves stay in the browser.
   through a development tree, one project at a time. The two goods a project needs are what
   the hub wants most, and selling them there speeds it up. A finished project raises the tier
   or makes the hub produce more of one good; a core that goes short slips back to a town.
-  Supply a quarter of a project and the admins pay a bonus. Visited subnets show each
+  AI Rangers build too: they plan trades around projects. Supply a quarter of a project's
+  goods, you or any Ranger, and the admins pay a bonus and credit you with it. Visited subnets show each
   market's tier and what it makes and wants; hover a market in the subnet panel for its
   prices from your last visit.
 - Lost packets: data cubes drift round some subnets, and deleted swarms and black-hats leave

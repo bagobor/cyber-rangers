@@ -267,7 +267,7 @@ The rules live in `src/sim/endgame.h`; the war now has an end.
 
 **The final score** adds 100 a hostile deleted, 400 a subnet liberated, 40 a fragment delivered,
 a tenth of the credits, a twentieth of the trade profit, 50 a contract, 300 a console quest won,
-500 a rift cleared, 2000, 1200 or 600 for Ranger rank 1 to 3, and the ending's bonus. A victory
+500 a rift cleared, 150 a hub project built, 2000, 1200 or 600 for Ranger rank 1 to 3, and the ending's bonus. A victory
 multiplies it by 2 − cycle/200, between 1 and 1.75: ×1.75 up to cycle 50, ×1.5 at cycle 100,
 ×1 from cycle 200. A fallen Mesh multiplies it by 0.5. The ending screen shows every line, the
 epilogue and a NEW NETWORK button.
@@ -613,22 +613,36 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
   `Server::starved`, a fed cycle takes one off. At 12 the hub loses half its progress, and a
   core falls back to a tier 2 town. Infection over 30% stalls the work; a quarantined hub
   loses 2 units of progress a cycle.
-- **The player's part**: what the player sells a hub of its project's goods counts in
-  `Server::playerFed`. If that reaches a quarter of the project when it is done, the player
-  gets 6 credits a unit and Trade experience.
+- **Builders**: what anyone sells a hub of its project's goods counts toward their share:
+  the player's in `Server::playerFed`, each AI Ranger's in `Server::feeders`. When the
+  project is done, shares are measured against `buildBase()`: the goal, or everything sold
+  to it when that is more. A builder with a quarter of it gets 6 credits for each unit of the
+  goal its share stands for (so the admins never pay out more than goal × 6), Trade
+  experience, and one more `Agent::projectsBuilt` (20 rank points, 150 final score). The
+  NetFeed names the AI builders of charted hubs.
+- **AI Rangers plan for it**: `bestTrade()` values a good sold to a hub whose project needs
+  it at the posted price × `projectAppeal()`: 1.15, plus up to 0.35 for a trader (low
+  aggression), plus 0.15 at a hub of the Ranger's own faction. The appeal drops to 1 while
+  the work stalls (infection over 30%, quarantine) or the store already holds 48 units, so
+  Rangers do not flood a hub that cannot use it. Over 60 seeds of 300 idle-player cycles,
+  Rangers sell about 50% more project goods than without the appeal, yet hubs finish about
+  the same 2.8 projects each: infection stalls half of all hub-cycles, and a running hub's
+  store already sits near the feed cap.
 - **Over a war** (no player, Standard network, 300 cycles, 6 seeds): about 29 hubs make
   20 to 40 tier changes, up and down in roughly equal numbers, and each hub finishes a project
   every 45 cycles or so. The tiers stay mixed: seed 1 runs 5/13/11 (tier 1/2/3) at cycle 0
   and 2/15/12 at cycle 300.
 - **What the player sees**: a tier badge on each market in the subnet panel, with the hub's
   project, progress and needed goods under it. Hovering a market shows a price card: tier,
-  project, and every good's buy and sell price, live where the rig stands, else from the
+  project, its builders' shares, and every good's buy and sell price, live where the rig stands, else from the
   price log (`Server::seenAt`, `seenBuy`, `seenSell`, written whenever the player stands in
   the subnet), with its age. The map's hover card lists each visited market's tier, what it
   makes and what it wants (a bar under goods its project needs). The market tab names the
-  project and marks goods made and wanted.
+  project and its builders and marks goods made and wanted.
 - **Save version 7** adds the tiers, the projects and the price log. Older saves get tiers
   and projects from the seed, with their markets as they were, and an empty price log.
+- **Save version 8** adds the builders (`Server::feeders`, `Agent::projectsBuilt`). Older
+  saves load with nobody credited.
 
 ## Later milestones
 

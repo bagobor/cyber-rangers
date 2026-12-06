@@ -33,14 +33,16 @@
   Milestone 6. `fit arbiter`, `battle -1`, `handshake` and `ending NAME CYCLE` show it headless.
 - Tech tiers and hub development live in `src/sim/tech.cpp` (`tests/tech_test.cpp`): the
   tiers, the development tree (`projectSpec`), `detail::develop()` once a cycle after the
-  economy, the player's share through `detail::noteSale()` and the price log. Change a hub's
+  economy, the builders' shares (player and AI Rangers) through `detail::noteSale()`,
+  `projectAppeal()` for the AI's trade plans, and the price log. Change a hub's
   tier only through `setTier()` there, which moves the market's flows with it. After
   changing the tree or its numbers, rerun the 200-cycle test and compare with docs/DESIGN.md.
 - Lost packets live in `src/sim/salvage.cpp` (`tests/salvage_test.cpp`): the fields, recovery
   in `endTurn`, debris from `detail::deleted()`, selling and R&D analysis. Every random choice
   there comes from its own stream (seed, cycle, place); never draw from `World::rng` in it, so
   seeds play as they did before salvage. `undock; recover` and `packets SUBNET N` show it
-  headless.
+  headless. `turns N` (debug) ends N turns at once without the player's battles, for
+  screenshots of a later war.
 - Skills and experience live in `src/sim/skills.cpp` (`tests/skills_test.cpp`). Grant
   experience through `detail::gainXp()` so the specialization and the level news stay right;
   apply a skill through its factor function (`wearFactor()`, `rewardFactor()`, ...), never by

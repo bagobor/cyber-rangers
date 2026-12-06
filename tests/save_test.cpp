@@ -280,8 +280,14 @@ TEST_CASE("a version 1 save still loads, without a route")
 		s.progress = o.progress;
 		s.starved = o.starved;
 		s.playerFed = o.playerFed;
+		s.feeders = o.feeders;
 		s.seenAt = -1;
 		s.seenBuy = s.seenSell = {};
+	}
+	// and nobody has built anything yet
+	for (size_t i = 0; i < a.agents.size(); ++i) {
+		CHECK(back.agents[i].projectsBuilt == 0);
+		a.agents[i].projectsBuilt = 0;
 	}
 	CHECK(text(back) == text(a));
 }

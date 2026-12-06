@@ -22,7 +22,10 @@
 // picks its next project for its tier. Hunger builds each cycle a project
 // gets nothing (a core: under kCoreUpkeep units) and ebbs when it is fed; at
 // kStarveCycles the hub loses half its progress, and a core drops to tier 2.
-// A player who supplied a fair share of a finished project gets a bonus.
+// Whoever supplied a quarter of a finished project's goods (the player or an
+// AI Ranger, counted by buildBase) gets a bonus for that share and a project
+// to their name. AI Rangers plan trades
+// with projectAppeal(): a project's goods count above the posted price.
 //
 // The player keeps a price log: standing in a subnet notes what each market
 // there asks and pays, so the map can show prices from the last visit.
@@ -33,7 +36,9 @@ namespace cr {
 
 constexpr int kStarveCycles = 12;	///< cycles a project can go hungry before the hub slips back
 constexpr int kProjectFeed = 4;		///< most units of each needed good a project takes a cycle
+constexpr int kFullStore = 48;		///< stock of a needed good at which the project takes kProjectFeed a cycle
 constexpr int kCoreUpkeep = 3;		///< units a cycle a tier-3 core's project must get, or it goes hungry
+constexpr int kBuildBonus = 6;		///< credits for each unit of a project's goal a builder's share stands for
 
 /// How advanced a good is, 1..3: which tier makes it best.
 int goodTech(Good g);
@@ -56,6 +61,17 @@ bool projectNeeds(const Server& s, Good g);
 /// +1 the server makes the good, -1 it wants it (its own consumption or its
 /// project), 0 neither.
 int marketTrend(const Server& s, Good g);
+/// What an AI Ranger reckons a unit sold to the server is worth against its
+/// posted price: above 1 for goods its project needs (traders and Rangers of
+/// the hub's faction most), else 1, and 1 while the work stalls (infection)
+/// or the store already holds kFullStore.
+float projectAppeal(const World& w, const Agent& a, int server, Good g);
+/// Who has supplied the current project, the player first: agent and units, most first.
+std::vector<Feeder> builders(const World& w, int server);
+/// What builders' shares are counted against: the project's goal, or all the
+/// units sold to it when that is more. A builder with a quarter of it earns
+/// kBuildBonus for each unit of the goal its share stands for.
+int buildBase(const World& w, int server);
 /// Cycles since the player last saw the server's prices, -1 for never.
 int pricesAge(const World& w, int server);
 

@@ -140,7 +140,7 @@ TEST_CASE("the network lives on its own")
 	}
 	for (const Subnet& s : w.subnets) quarantined += s.quarantined && !s.deep;
 	deleted = w.swarmsDeleted;
-	CHECK(w.cycle == 120);
+	CHECK((w.cycle == 120 || w.ending != Ending::None));	// an idle player may lose the war first
 	CHECK(int(w.agents.size()) > startAgents);	// swarms spawned
 	CHECK(quarantined + deleted > 0);			// the war moved
 	CHECK(w.news.size() > 5);

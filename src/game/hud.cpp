@@ -857,13 +857,17 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 		if (s.project >= 0) {
 			const ProjectSpec& pr = projectSpec(s.project);
 			line += ", building " + std::string(pr.name) + " " + std::to_string(std::clamp(s.progress * 100 / std::max(1, pr.goal), 0, 100)) + "%";
-			if (s.playerFed > 0) line += ", " + std::to_string(s.playerFed) + " from you";
 		}
 		p.text({ x + 8.f, y, in.x1, y + 16.f }, line, ui::text, fx::Align::Left, true);
 		if (s.project >= 0) {
 			const ProjectSpec& pr = projectSpec(s.project);
 			tip({ in.x0, y, in.x1, y + 16.f }, std::string(pr.blurb) + " Sell it " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) +
-				": a quarter of the work earns a bonus.");
+				": whoever supplies a quarter of the work, you or an AI Ranger, earns a bonus.");
+			const std::string who = buildersLine(me.docked);
+			if (!who.empty()) {
+				y += 18.f;
+				p.text({ x + 8.f, y, in.x1, y + 16.f }, "Supplied by " + who, ui::dim, fx::Align::Left, true);
+			}
 		}
 		y += 22.f;
 	}
@@ -1240,7 +1244,9 @@ void Hud::leaderPanel(fx::Painter& p, const fx::Box& b)
 		p.text({ r.x1 - 110.f, r.y0, r.x1 - 56.f, r.y1 }, std::to_string(a.rankPoints()), c, fx::Align::Right, true);
 		char buf[96];
 		std::snprintf(buf, sizeof buf, "Level %d, %d points, %d %s", level(a), a.rankPoints(), a.kills, a.kills == 1 ? "kill" : "kills");
-		tip(r, buf);
+		std::string t = buf;
+		if (a.projectsBuilt > 0) t += ", " + std::to_string(a.projectsBuilt) + (a.projectsBuilt == 1 ? " project built" : " projects built");
+		tip(r, t);
 		y += 24.f;
 	}
 }

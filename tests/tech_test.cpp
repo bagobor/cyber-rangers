@@ -93,6 +93,7 @@ int hubWith(World& w, int project)
 		s.tech = projectSpec(project).tier;
 		s.project = project;
 		s.progress = s.starved = s.playerFed = 0;
+		s.feeders.clear();
 		return i;
 	}
 	FAIL("no open hub");
@@ -214,6 +215,122 @@ TEST_CASE("the player's sales feed a project and earn a bonus when it is done")
 	CHECK(s.playerFed == 0);
 }
 
+namespace {
+
+/// Two AI Rangers of the network, docked at server `i` with nothing in the hold.
+std::vector<int> rangersAt(World& w, int i)
+{
+	std::vector<int> out;
+	for (Agent& a : w.agents) {
+		if (a.kind != AgentKind::Ranger || !a.alive || out.size() == 2) continue;
+		a.subnet = w.servers[size_t(i)].subnet;
+		a.destination = -1;
+		a.docked = i;
+		a.cargo = {};
+		a.costBasis = {};
+		out.push_back(a.id);
+	}
+	REQUIRE(out.size() == 2);
+	return out;
+}
+
+} // namespace
+
+TEST_CASE("AI Rangers' sales feed a project; everyone who supplied a quarter gets a bonus and the credit")
+{
+	World w = generate(1);
+	const int k = projectNamed("Patch depot");
+	const int i = hubWith(w, k);
+	Server& s = w.servers[size_t(i)];
+	const ProjectSpec& p = projectSpec(k);
+	const Good need = p.needs[0];
+	const std::vector<int> r = rangersAt(w, i);
+	Agent& big = w.agents[size_t(r[0])];
+	Agent& small = w.agents[size_t(r[1])];
+	big.cargo[size_t(need)] = 20;
+	REQUIRE(sell(w, big.id, need, 12));
+	REQUIRE(sell(w, big.id, need, 8));
+	small.cargo[size_t(need)] = 5;
+	REQUIRE(sell(w, small.id, need, 5));
+	REQUIRE(s.feeders.size() == 2);
+	CHECK(s.feeders[0].agent == big.id);
+	CHECK(s.feeders[0].units == 20);
+	// the player too, and the builders list puts them first
+	Agent& me = w.me();
+	me.subnet = s.subnet;
+	me.destination = -1;
+	REQUIRE(orderDock(w, w.player, i));
+	me.cargo[size_t(need)] = 18;
+	REQUIRE(sell(w, w.player, need, 18));
+	const std::vector<Feeder> list = builders(w, i);
+	REQUIRE(list.size() == 3);
+	CHECK(list[0].agent == w.player);
+	CHECK(list[1].agent == big.id);
+	CHECK(list[2].units == 5);
+
+	const int bigCredits = big.credits, smallCredits = small.credits, mine = me.credits;
+	REQUIRE(20 * 4 >= p.goal);
+	REQUIRE(5 * 4 < p.goal);
+	s.progress = p.goal - 1;
+	detail::develop(w);
+	CHECK(big.credits == bigCredits + 20 * kBuildBonus);
+	CHECK(big.projectsBuilt == 1);
+	CHECK(small.credits == smallCredits);	// five units is not a quarter
+	CHECK(small.projectsBuilt == 0);
+	CHECK(me.credits == mine + 18 * kBuildBonus);
+	CHECK(me.projectsBuilt == 1);
+	CHECK(s.feeders.empty());
+	CHECK(builders(w, i).empty());
+
+	// a flood of sales: shares of the whole, and no more than the goal paid out
+	s.project = k;
+	s.progress = p.goal - 1;
+	s.feeders = { { big.id, 3 * p.goal }, { small.id, p.goal } };
+	REQUIRE(buildBase(w, i) == 4 * p.goal);
+	const int bigBefore = big.credits, smallBefore = small.credits;
+	detail::develop(w);
+	CHECK(big.credits == bigBefore + (3 * p.goal / 4) * kBuildBonus);
+	CHECK(small.credits == smallBefore + (p.goal / 4) * kBuildBonus);
+	CHECK(big.projectsBuilt == 2);
+}
+
+TEST_CASE("AI Rangers count a project's goods above the posted price, traders and locals most")
+{
+	World w = generate(1);
+	const int k = projectNamed("Patch depot");
+	const int i = hubWith(w, k);
+	const Server& s = w.servers[size_t(i)];
+	const std::vector<int> r = rangersAt(w, i);
+	Agent& a = w.agents[size_t(r[0])];
+	const Good need = projectSpec(k).needs[0];
+	REQUIRE_FALSE(projectNeeds(s, Good::LuxurySims));
+	CHECK(projectAppeal(w, a, i, Good::LuxurySims) == 1.f);
+	a.aggression = 1.f;
+	a.faction = w.subnets[size_t(s.subnet)].owner == Faction::IronNodes ? Faction::ProxyGuild : Faction::IronNodes;
+	const float hunter = projectAppeal(w, a, i, need);
+	a.aggression = 0.f;
+	const float trader = projectAppeal(w, a, i, need);
+	a.faction = w.subnets[size_t(s.subnet)].owner;
+	const float local = projectAppeal(w, a, i, need);
+	CHECK(hunter > 1.f);
+	CHECK(trader > hunter);
+	CHECK(local > trader);
+	// only hubs build
+	for (int sv = 0; sv < int(w.servers.size()); ++sv)
+		if (w.servers[size_t(sv)].kind != ServerKind::Hub) CHECK(projectAppeal(w, a, sv, need) == 1.f);
+}
+
+TEST_CASE("AI Rangers finish projects over a long war")
+{
+	World w = generate(4, campaignOptions(NetworkSize::Standard, Pressure::Standard));
+	for (int c = 0; c < 200 && w.ending == Ending::None; ++c) endTurn(w);
+	int built = 0;
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Ranger) built += a.projectsBuilt;
+	MESSAGE("200 cycles: AI Rangers credited with ", built, " projects");
+	CHECK(built > 0);
+}
+
 TEST_CASE("over a long war hubs climb and slip back, and the tiers stay mixed")
 {
 	World w = generate(4, campaignOptions(NetworkSize::Standard, Pressure::Standard));
@@ -278,6 +395,29 @@ TEST_CASE("tiers and the price log save; an older save gets tiers and keeps its 
 		World back;
 		REQUIRE(readSave(in, back));
 		CHECK(text(back) == text(w));
+	}
+	{
+		// builders' shares and credits save; a version-7 save has none
+		World b = w;
+		const int i = hubWith(b, projectNamed("Patch depot"));
+		const std::vector<int> r = rangersAt(b, i);
+		b.servers[size_t(i)].feeders = { { r[0], 7 }, { r[1], 3 } };
+		b.agents[size_t(r[0])].projectsBuilt = 2;
+		std::istringstream in(text(b));
+		World back;
+		REQUIRE(readSave(in, back));
+		CHECK(back.servers[size_t(i)].feeders.size() == 2);
+		CHECK(back.agents[size_t(r[0])].projectsBuilt == 2);
+		CHECK(text(back) == text(b));
+		std::ostringstream old;
+		detail::writeSaveVersion(b, old, 7);
+		std::istringstream oin(old.str());
+		World seven;
+		std::string why;
+		REQUIRE_MESSAGE(readSave(oin, seven, &why), why);
+		CHECK(seven.servers[size_t(i)].feeders.empty());
+		CHECK(seven.agents[size_t(r[0])].projectsBuilt == 0);
+		CHECK(seven.servers[size_t(i)].project == b.servers[size_t(i)].project);
 	}
 	{
 		std::ostringstream out;

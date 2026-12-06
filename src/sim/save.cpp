@@ -188,6 +188,12 @@ template <class A> void io(A& a, QuestOffer& x)
 	a.line();
 }
 
+template <class A> void io(A& a, Feeder& x)
+{
+	v(a, x.agent);
+	v(a, x.units);
+}
+
 template <class A> void io(A& a, PacketField& x)
 {
 	v(a, x.subnet);
@@ -264,6 +270,7 @@ template <class A> void io(A& a, Agent& x)
 		v(a, x.salvage);
 		v(a, x.recovering);
 	}
+	if (a.version >= 8) v(a, x.projectsBuilt);
 	a.line();
 }
 
@@ -289,6 +296,7 @@ template <class A> void io(A& a, Server& x)
 		v(a, x.seenBuy);
 		v(a, x.seenSell);
 	}
+	if (a.version >= 8) v(a, x.feeders);
 	a.line();
 }
 
@@ -459,6 +467,8 @@ bool sane(const World& w, std::string* why)
 		if (!in(s.subnet, subnets, false) || !enumOk(s.kind, kServerKinds) || s.tech < 1 || s.tech > 3 || s.seenAt < -1 ||
 			s.project < -1 || s.project >= projectCount() || s.progress < 0)
 			return fail(why, "bad server");
+		for (const Feeder& f : s.feeders)
+			if (!in(f.agent, agents, false) || f.units < 0) return fail(why, "bad builder");
 		for (const Agent& r : s.recruits)
 			if (!agentOk(r)) return fail(why, "bad recruit");
 		for (const ShopItem& i : s.shop) {

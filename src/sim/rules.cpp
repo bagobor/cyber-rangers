@@ -458,7 +458,9 @@ TradePlan bestTrade(const World& w, const Agent& a)
 			const Subnet& s = w.subnets[size_t(l)];
 			if (s.quarantined) continue;
 			for (int sv : s.servers) {
-				const int gain = sellPrice(w.servers[size_t(sv)], Good(g)) - cost;
+				// a hub's project counts its goods above the posted price: the admins pay builders a bonus
+				const float worth = float(sellPrice(w.servers[size_t(sv)], Good(g))) * projectAppeal(w, a, sv, Good(g));
+				const int gain = int(worth) - cost;
 				if (gain > best.perUnit) best = { g, sv, gain };
 			}
 		}
@@ -1072,7 +1074,7 @@ int score(const World& w)
 {
 	const Agent& p = w.me();
 	return p.kills * 100 + p.liberations * 400 + p.fragmentsDelivered * 40 + netWorth(w, p) / 10 + std::max(0, p.tradeProfit) / 20 +
-		p.contractsDone * 50 + p.questsWon * 300 + p.riftsCleared * 500;
+		p.contractsDone * 50 + p.questsWon * 300 + p.riftsCleared * 500 + p.projectsBuilt * 150;
 }
 
 } // namespace cr

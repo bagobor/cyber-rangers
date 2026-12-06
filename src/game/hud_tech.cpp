@@ -87,6 +87,20 @@ float Hud::hubDevLine(fx::Painter& p, const fx::Box& r, const Server& s)
 	return r.y0 + 22.f;
 }
 
+std::string Hud::buildersLine(int server, size_t most) const
+{
+	const std::vector<Feeder> list = builders(m_w, server);
+	const int whole = buildBase(m_w, server);
+	std::string out;
+	for (size_t k = 0; k < list.size() && k < most; ++k) {
+		const Agent& a = m_w.agents[size_t(list[k].agent)];
+		if (k > 0) out += ", ";
+		out += (a.kind == AgentKind::Player ? std::string("you") : a.name) + " " + std::to_string(list[k].units * 100 / whole) + "%";
+	}
+	if (list.size() > most) out += " and " + std::to_string(list.size() - most) + " more";
+	return out;
+}
+
 void Hud::priceCard(fx::Painter& p, const fx::Box& area)
 {
 	const int sv = m_priceServer;
@@ -103,7 +117,8 @@ void Hud::priceCard(fx::Painter& p, const fx::Box& area)
 	const float rowH = 20.f;
 	const float w = 300.f;
 	const bool dev = s.project >= 0;
-	const float h = 60.f + (dev ? 44.f : 0.f) + (age < 0 && !live ? 20.f : 18.f + rowH * float(goods.size()));
+	const std::string who = dev ? buildersLine(sv) : std::string();
+	const float h = 60.f + (dev ? 44.f : 0.f) + (who.empty() ? 0.f : 18.f) + (age < 0 && !live ? 20.f : 18.f + rowH * float(goods.size()));
 	fx::Box b{ m_priceAt.x, m_priceAt.y, m_priceAt.x + w, m_priceAt.y + h };
 	if (b.y1 > area.y1 - 8.f) { b.y0 -= b.y1 - (area.y1 - 8.f); b.y1 = area.y1 - 8.f; }
 	p.roundRect(b, ui::withAlpha(ui::panel, 0.97f), 2.f, ui::plate, 1.f);
@@ -120,10 +135,12 @@ void Hud::priceCard(fx::Painter& p, const fx::Box& area)
 	if (dev) {
 		const ProjectSpec& pr = projectSpec(s.project);
 		const int pct = std::clamp(s.progress * 100 / std::max(1, pr.goal), 0, 100);
-		std::string line = std::string("Building ") + pr.name + ": " + std::to_string(pct) + "%";
-		if (s.playerFed > 0) line += ", " + std::to_string(s.playerFed) + " from you";
-		p.text(row(in, y, 16.f), line, ui::text, fx::Align::Left, true);
+		p.text(row(in, y, 16.f), std::string("Building ") + pr.name + ": " + std::to_string(pct) + "%", ui::text, fx::Align::Left, true);
 		y += 18.f;
+		if (!who.empty()) {
+			p.text(row(in, y, 16.f), "Supplied by " + who, ui::dim, fx::Align::Left, true);
+			y += 18.f;
+		}
 		p.text(row(in, y, 16.f), pr.tierChange > 0 ? "Done, it grows a tier." : std::string("Done, more ") + goodName(pr.boost) + ".", ui::dim,
 			fx::Align::Left, true);
 		y += 26.f;
