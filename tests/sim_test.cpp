@@ -175,7 +175,7 @@ TEST_CASE("patching costs credits")
 	const int credits = me.credits;
 	REQUIRE(patch(w, w.player));
 	CHECK(me.hull == me.maxHull);
-	CHECK(me.credits == credits - 200);
+	CHECK(me.credits == credits - 120);	// 100 hull points at kHullPatchCost (200 before the 40% cut)
 	CHECK_FALSE(patch(w, w.player));
 }
 

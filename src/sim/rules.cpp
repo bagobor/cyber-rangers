@@ -1097,9 +1097,9 @@ void repairDocked(World& w)
 			std::any_of(a.modules.begin(), a.modules.end(), [](const Module& m) { return m.wear > 0.f; });
 		if (a.hull >= a.maxHull && !(wing && worn)) continue;
 		// a wingman patches up on its leader's credits
-		// at the player's rate: 2 credits a hull point on the starting rig, times repairScale()
+		// at the player's rate: kHullPatchCost a hull point on the starting rig, times repairScale()
 		Agent& pays = detail::payee(w, a);
-		const float rate = 2.f * repairScale(a);
+		const float rate = kHullPatchCost * repairScale(a);
 		const int fix = std::min({ 25, a.maxHull - a.hull, int(float(pays.credits) / rate) });
 		a.hull += fix;
 		pays.credits -= int(std::lround(float(fix) * rate * patchFactor(a)));
@@ -1111,18 +1111,13 @@ void repairDocked(World& w)
 
 } // namespace
 
-namespace {
-constexpr float kMountPatchCost = 120.f;	///< a fully worn part, on the starting rig
-constexpr float kHullPatchCost = 2.f;		///< a hull point, on the starting rig
-}
-
 int patchCost(const Agent& a)
 {
 	// the bill grows with what the rig is worth (repairScale)
 	const float s = repairScale(a);
 	float cost = float(a.maxHull - a.hull) * kHullPatchCost * s;
-	for (const Mount& m : a.mounts) cost += std::min(m.wear, 1.f) * kMountPatchCost * s;
-	for (const Module& m : a.modules) cost += std::min(m.wear, 1.f) * kMountPatchCost * s;
+	for (const Mount& m : a.mounts) cost += std::min(m.wear, 1.f) * kPartPatchCost * s;
+	for (const Module& m : a.modules) cost += std::min(m.wear, 1.f) * kPartPatchCost * s;
 	return int(std::lround(cost * patchFactor(a)));
 }
 
@@ -1140,7 +1135,7 @@ bool patch(World& w, int id, std::string* why)
 	const int before = a.credits;
 	// hull first, then the mounts, as far as the credits go, at the rig's rates
 	const float s = repairScale(a);
-	const float hullRate = kHullPatchCost * s, partRate = kMountPatchCost * s;
+	const float hullRate = kHullPatchCost * s, partRate = kPartPatchCost * s;
 	const int points = std::min(a.maxHull - a.hull, int(float(a.credits) / hullRate));
 	a.hull += points;
 	a.credits -= int(std::lround(float(points) * hullRate));

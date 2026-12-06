@@ -67,7 +67,8 @@ a battle (`src/sim/battle.h`) and the network clock waits until it ends.
   (range 4.5). Accuracy falls with range, wear and the target's evasion.
 - **Wear.** Every shot wears its mount, and a hull hit can wear a random one. Wear lowers
   accuracy and damage; a mount at full wear stops firing. Patching at a server pays for wear,
-  120 credits for a fully worn mount, on top of the hull.
+  72 credits for a fully worn mount, on top of the hull (120 before the cut in "repairs scale
+  with the rig").
 - **The AI.** Swarms (speed 4) outrun rigs (3.2 to 3.5) and close to half their reach,
   leading the target by its last move. Rigs and daemons hold at three quarters of their longest
   range. Black-hats pick the weakest target. The player's AUTOPILOT button plots the same way.
@@ -1254,16 +1255,20 @@ A patch bill grows with what the rig is worth. `rigValue()` (src/sim/fitting.cpp
 price of the chassis, the energy core, the attack suites and the core modules. Relics count for
 nothing: they never wear and never need a patch. `repairScale()` divides that by
 `kStartRigValue` (8,500 credits, the Pathfinder you start with), and every hull point and every
-worn part costs that many times the old rate: 2 credits a hull point, 120 credits a fully worn
-mount or module. A rig cheaper than the starting one pays less. Systems Engineering and faction
+worn part costs that many times the base rate: 1.2 credits a hull point, 72 credits a fully
+worn mount or module (`kHullPatchCost`, `kPartPatchCost` in src/sim/world.h). A rig cheaper than the starting one pays less. Systems Engineering and faction
 standing still cut the bill after the scale.
 
 | Rig | Worth | Repairs | Full hull, cr |
 |---|---|---|---|
-| starting Pathfinder | 8,500 | x1.0 | 240 |
-| Mk II Bulwark | 28,250 | x3.3 | about 1,500 |
-| Mk III Arbiter | 88,563 | x10.4 | about 3,750 |
-| Mk IV Leviathan | 210,340 | x24.7 | about 13,900 |
+| starting Pathfinder | 8,500 | x1.0 | 144 |
+| Mk II Bulwark | 28,250 | x3.3 | about 900 |
+| Mk III Arbiter | 88,563 | x10.4 | about 2,250 |
+| Mk IV Leviathan | 210,340 | x24.7 | about 8,300 |
+
+The base rates were 2 credits a hull point and 120 a worn part, which put a Leviathan's full
+hull at about 13,900 credits against about 9,500 for an S rift. A later pass cut every repair
+by 40% flat: the rates above are 60% of those, and the multiplier is unchanged.
 
 The YOUR RIG tab shows the multiplier beside the PATCH button ("repairs x10.4", orange above
 x1.05), and its tooltip gives the rig's worth. AI Rangers and wingmen patch hull at hubs on the

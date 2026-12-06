@@ -176,7 +176,7 @@ TEST_CASE("modules: firewall, speed, jumps, wear")
 	me.docked = w.subnets[size_t(me.subnet)].servers[0];
 	me.hull = me.maxHull;
 	me.mounts.clear();
-	CHECK(patchCost(me) == int(std::lround(120.f * repairScale(me))));	// no guns: a cheaper rig, a cheaper patch
+	CHECK(patchCost(me) == int(std::lround(kPartPatchCost * repairScale(me))));	// no guns: a cheaper rig, a cheaper patch
 	CHECK(repairScale(me) < 1.f);
 	CHECK(patch(w, w.player));
 	CHECK(me.modules[0].wear == 0.f);
@@ -423,7 +423,8 @@ TEST_CASE("patching costs scale with what the rig is worth")
 	me.hull = me.maxHull - 50;
 	me.mounts[0].wear = 0.5f;
 	const int start = patchCost(me);
-	CHECK(start == 50 * 2 + 60);	// the starting rates
+	CHECK(start == int(std::lround(50.f * kHullPatchCost + 0.5f * kPartPatchCost)));	// the starting rates: 60 + 36
+	CHECK(start == 96);
 
 	// the same damage on a rig worth twice as much costs twice as much
 	Agent rich = me;
@@ -433,7 +434,7 @@ TEST_CASE("patching costs scale with what the rig is worth")
 	const float s = repairScale(rich);
 	CHECK(s > 1.f);
 	CHECK(rigValue(rich) == rigValue(me) - chassisSpec(1).price + chassisSpec(3).price);
-	CHECK(patchCost(rich) == int(std::lround((50.f * 2.f + 60.f) * s)));
+	CHECK(patchCost(rich) == int(std::lround((50.f * kHullPatchCost + 0.5f * kPartPatchCost) * s)));
 
 	// a full Mk IV Leviathan: about 25 times the starting rates
 	Agent big = me;
@@ -444,7 +445,7 @@ TEST_CASE("patching costs scale with what the rig is worth")
 	refit(big);
 	CHECK(repairScale(big) > 15.f);
 	big.hull = big.maxHull - 10;
-	CHECK(patchCost(big) == int(std::lround(10.f * 2.f * repairScale(big))));
+	CHECK(patchCost(big) == int(std::lround(10.f * kHullPatchCost * repairScale(big))));
 
 	// patch() charges what patchCost() quoted
 	me.credits = 10000;

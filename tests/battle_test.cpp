@@ -99,7 +99,7 @@ TEST_CASE("the player beats one swarm and collects the bounty")
 	float wear = 0.f;
 	for (const Mount& m : w.me().mounts) wear += m.wear;
 	CHECK(wear > 0.f);
-	CHECK(patchCost(w.me()) > (w.me().maxHull - w.me().hull) * 2);
+	CHECK(patchCost(w.me()) > int(float(w.me().maxHull - w.me().hull) * kHullPatchCost));
 	finishBattle(w, b);	// once only
 	CHECK(w.me().kills == 1);
 }
@@ -122,7 +122,7 @@ TEST_CASE("worn mounts miss more, broken ones stay silent, patching fixes them")
 	Agent& me = w.me();
 	me.mounts[0].wear = 0.5f;
 	me.docked = w.subnets[size_t(me.subnet)].servers[0];
-	CHECK(patchCost(me) == 60);
+	CHECK(patchCost(me) == int(std::lround(0.5f * kPartPatchCost)));	// 36
 	CHECK(patch(w, w.player));
 	CHECK(me.mounts[0].wear == 0.f);
 	CHECK(patchCost(me) == 0);
