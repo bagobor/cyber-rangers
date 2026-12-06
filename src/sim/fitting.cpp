@@ -4,6 +4,7 @@
 #include "sim/skills.h"
 #include "sim/internal.h"
 #include "sim/standing.h"
+#include "sim/strain.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,15 +20,15 @@ bool fail(std::string* why, const char* msg)
 }
 
 const ChassisSpec kChassis[kChassisCount] = {
-	// name        hull cargo mounts slots speed evasion core price  tier maker
-	{ "Courier", 90, 60, 2, 2, 3.6f, 0.14f, 1, 2500, 1, Faction::None, "Cheap and quick, a big hold, thin skin" },
-	{ "Pathfinder", 120, 40, 3, 3, 3.5f, 0.12f, 2, 4000, 1, Faction::StandardOS, "The Ranger standard: good at everything" },
-	{ "Hauler", 140, 110, 2, 3, 3.0f, 0.06f, 2, 8500, 2, Faction::ProxyGuild, "A smuggler's hold with an engine" },
-	{ "Bulwark", 230, 50, 4, 3, 2.9f, 0.04f, 3, 11000, 2, Faction::IronNodes, "Iron-Nodes armour: slow, and hard to kill" },
-	{ "Wraith", 110, 35, 3, 4, 4.4f, 0.22f, 2, 24000, 3, Faction::NeuralWeavers, "Light, fast and hard to hit" },
-	{ "Arbiter", 180, 60, 5, 5, 3.8f, 0.15f, 3, 32000, 3, Faction::CoreArchitects, "Core-Architect flagship: five mounts" },
+	// name        hull cargo mounts slots speed evasion turn core price  tier maker
+	{ "Courier", 90, 60, 2, 2, 3.6f, 0.14f, 1.8f, 1, 2500, 1, Faction::None, "Cheap and quick, a big hold, thin skin" },
+	{ "Pathfinder", 120, 40, 3, 3, 3.5f, 0.12f, 1.5f, 2, 4000, 1, Faction::StandardOS, "The Ranger standard: good at everything" },
+	{ "Hauler", 140, 110, 2, 3, 3.0f, 0.06f, 1.0f, 2, 8500, 2, Faction::ProxyGuild, "A smuggler's hold with an engine" },
+	{ "Bulwark", 230, 50, 4, 3, 2.9f, 0.04f, 1.0f, 3, 11000, 2, Faction::IronNodes, "Iron-Nodes armour: slow, and hard to kill" },
+	{ "Wraith", 110, 35, 3, 4, 4.4f, 0.22f, 2.0f, 2, 24000, 3, Faction::NeuralWeavers, "Light, fast and hard to hit" },
+	{ "Arbiter", 180, 60, 5, 5, 3.8f, 0.15f, 1.3f, 3, 32000, 3, Faction::CoreArchitects, "Core-Architect flagship: five mounts" },
 	// tier 4: no hub makes it; an R&D Sandbox's prototype bay builds it from a blueprint (prototypes.h)
-	{ "Leviathan", 280, 70, 6, 5, 3.6f, 0.10f, 4, 52000, 4, Faction::None, "A Carrier's frame rebuilt for a Ranger: six mounts, a Mk IV core bay" },
+	{ "Leviathan", 280, 70, 6, 5, 3.6f, 0.10f, 1.1f, 4, 52000, 4, Faction::None, "A Carrier's frame rebuilt for a Ranger: six mounts, a Mk IV core bay" },
 };
 
 // energy cores: Mk I just feeds the starting Pathfinder's three guns, so a
@@ -396,6 +397,14 @@ int rigValue(const Agent& a)
 }
 
 float repairScale(const Agent& a) { return float(rigValue(a)) / float(kStartRigValue); }
+
+float turnRate(const Agent& a)
+{
+	if (a.kind == AgentKind::Purger) return strainSpec(a.strain).turn;
+	if (a.chassis < 0) return 1.6f;
+	const float engines = 1.f + 0.1f * moduleStrength(a, ModuleKind::Router) + (a.stimCycles > 0 ? 0.1f : 0.f);
+	return chassisSpec(a.chassis).turn * engines * systemsFactor(a);
+}
 
 int sellValue(const Agent& a, ShopItem::Kind kind, int index)
 {

@@ -82,16 +82,20 @@ const WeaponSpec& weaponSpec(Weapon w)
 	// The Cruiser's missile salvo and the Bombarder's purge shell outrange every
 	// rig gun; a shell lands a round after it is fired, in a kShellBlast blast
 	// (battle.h), and cannot be lobbed at anything nearer than its minimum range.
-	//                          name               range dmg  acc  homing splash reload wear energy min range
+	// Arc: how far off the nose a mount fires. The icebreaker is a forward beam, the
+	// frag packet a broadside launcher, the logic-bomb and the missiles go up and home
+	// in from any side; the purge lance is a spine weapon the Lancer has to aim with its
+	// whole body, the Bombarder's barrel swings a quarter turn either way.
+	//                          name               range dmg  acc  homing splash reload wear energy min range arc
 	static const WeaponSpec specs[kWeapons] = {
-		{ "Laser-icebreaker", 9.f, 8, 0.85f, false, 0.f, 0, 0.015f, 2, 0.f },
-		{ "Fragmentation packet", 5.f, 11, 0.7f, false, 2.f, 0, 0.02f, 3, 0.f },
-		{ "Homing logic-bomb", 12.f, 18, 0.9f, true, 0.f, 2, 0.04f, 4, 0.f },
-		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f, 0, 0.f },
-		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f, 0, 0.f },
-		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f, 0, 0.f },
-		{ "Missile salvo", 14.f, 13, 0.7f, true, 0.f, 1, 0.f, 0, 0.f },
-		{ "Purge shell", 16.f, 22, 1.f, false, 0.f, 2, 0.f, 0, 4.f },
+		{ "Laser-icebreaker", 9.f, 10, 0.85f, false, 0.f, 0, 0.015f, 2, 0.f, 1.6f },
+		{ "Fragmentation packet", 5.f, 13, 0.7f, false, 2.f, 0, 0.02f, 3, 0.f, 2.6f },
+		{ "Homing logic-bomb", 12.f, 18, 0.9f, true, 0.f, 2, 0.04f, 4, 0.f, kAllRound },
+		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
+		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f, 0, 0.f, 0.45f },
+		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
+		{ "Missile salvo", 14.f, 13, 0.7f, true, 0.f, 1, 0.f, 0, 0.f, kAllRound },
+		{ "Purge shell", 16.f, 22, 1.f, false, 0.f, 2, 0.f, 0, 4.f, 1.6f },
 	};
 	return specs[int(w)];
 }

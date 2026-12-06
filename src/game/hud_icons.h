@@ -33,6 +33,8 @@ enum class Icon : uint8_t {
 	Carrier, CarrierCore, Blueprint,
 	// a corrupted rig
 	Corruption,
+	// battle handling: how fast a rig turns, how far off the nose a gun fires
+	Turn, Arc,
 	Count
 };
 

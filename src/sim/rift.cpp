@@ -33,13 +33,25 @@ float steep(int grade, float per) { return std::pow(per, float(std::max(0, grade
 float hpScale(int grade) { return (1.f + 0.2f * float(grade)) * steep(grade, kSteepHp); }
 float hitScale(int grade) { return (1.f + 0.15f * float(grade)) * steep(grade, kSteepHit); }
 
+/// A gun's hit in a rift. Rift guns aim anywhere, so the icebreaker and the frag
+/// packet hit as hard as before battles gave them arcs (and more damage for them).
+float riftDamage(const Mount& m)
+{
+	const float d = float(weaponDamage(m));
+	switch (m.weapon) {
+	case Weapon::Icebreaker: return d * 0.8f;		// 8 of the battle's 10
+	case Weapon::FragPacket: return d * 11.f / 13.f;
+	default: return d;
+	}
+}
+
 /// A rig's damage a second in a rift, roughly, and how much it can take.
 float rawFirepower(const Agent& a)
 {
 	float f = 0.f;
 	for (const Mount& m : a.mounts) {
 		if (!m.armed || m.broken()) continue;
-		const float d = float(weaponDamage(m));
+		const float d = riftDamage(m);
 		switch (m.weapon) {
 		case Weapon::Icebreaker: f += d * 0.6f / 0.18f; break;
 		case Weapon::FragPacket: f += d * 6.f * 0.45f / 0.7f * 0.6f; break;	// about 60% of the spread lands
@@ -315,7 +327,7 @@ void fireGuns(RiftRun& r, const RiftInput& in)
 	for (RiftGun& g : r.guns) {
 		if (g.cooldown > 0.f) continue;
 		const Mount m{ g.weapon, g.tier };
-		const float dmg = float(weaponDamage(m)) * r.damageMul;
+		const float dmg = riftDamage(m) * r.damageMul;
 		switch (g.weapon) {
 		case Weapon::Icebreaker: {
 			if (!in.fire) break;

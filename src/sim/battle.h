@@ -8,9 +8,10 @@
 //
 //   1. everyone plots: the player a move (up to its speed) and a target
 //      lock, the AI the same for its units;
-//   2. all units move at once;
+//   2. all units move at once, each turning its nose as far as its turn rate
+//      lets it; one that holds still turns to face its target instead;
 //   3. every armed mount fires at once, at the locked target when it is in
-//      range, else at the nearest hostile in range;
+//      range and the mount's arc, else at the nearest hostile in range and arc;
 //   4. damage lands: firewall first, then hull; firewalls recharge a little,
 //      and each rig's energy core charges its store.
 //
@@ -34,12 +35,21 @@ namespace cr {
 
 enum class BattleSide : uint8_t { Coalition, Purger, Pirate };
 
-/// A full-speed move turns a rig's heading at most this far (radians); a
-/// shorter, slower move turns tighter, and a unit barely moving turns on the spot.
-constexpr float kMaxTurn = 1.4f;
-/// Purger swarms are agile: a full-speed move turns them this far (Cruisers
-/// and Bombarders are heavy and turn like rigs).
-constexpr float kSwarmTurn = 2.4f;
+/// Turning (steer()): a unit's turn rate (Combatant::turn: a rig's hull type and
+/// engines, a Purger's strain; fitting.h turnRate()) is how far a full-speed move
+/// turns its nose. A slower move turns further, up to kPivot times that for a unit
+/// that holds still and only turns, and every turn costs way: a move loses
+/// kTurnDrag of its length for a half turn. A unit that holds turns to face its
+/// target, since most guns fire only ahead (WeaponSpec::arc). A short hop more than
+/// kBackArc off the nose, no longer than kReverse of its speed, backs it off on its
+/// thrusters with its nose kept on the enemy.
+constexpr float kMaxTurn = 1.5f;		///< the default turn rate (a Pathfinder's)
+constexpr float kPivot = 2.f;
+constexpr float kTurnDrag = 0.35f;
+constexpr float kReverse = 0.55f;
+constexpr float kBackArc = 2.2f;
+/// A Brood's mites are the nimblest things in a fight.
+constexpr float kMiteTurn = 2.8f;
 
 struct Combatant {
 	std::string name;
@@ -54,7 +64,7 @@ struct Combatant {
 	glm::vec2 plot{ 0.f };		///< where this round's move goes
 	glm::vec2 goal{ 0.f };		///< a standing move order (orderMove), followed round by round
 	glm::vec2 heading{ 1.f, 0.f };	///< the way it faces and flies: a move turns it at most `turn` (steer())
-	float turn = kMaxTurn;		///< the most a full-speed move turns it, radians: swarms turn tighter than rigs
+	float turn = kMaxTurn;		///< its turn rate: how far a full-speed move turns it, radians (steer())
 	glm::vec2 lastMove{ 0.f };	///< the move before this round's (pos - from of the round before), for smooth paths
 	bool hasGoal = false;
 	int target = -1;			///< locked unit, or -1 for the nearest
@@ -155,12 +165,21 @@ Battle startBattle(World& w, int subnet);
 
 /// Where a move toward `to` ends: no further than the unit's speed.
 glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to);
-/// Where a move toward `to` really ends this round: as far as clampMove allows,
-/// along a heading turned at most the move's turn limit from `heading`; never
-/// out through the ring unless `to` lies past it. The view draws paths with it.
-glm::vec2 steer(const Battle& b, int unit, glm::vec2 to);
+/// Where a move toward `to` really ends this round: along a heading turned at most
+/// the move's turn limit from the unit's, shortened by the turn (kTurnDrag), no
+/// further than clampMove allows; never out through the ring unless `to` lies past
+/// it. A short hop well behind the nose backs the unit off instead (kReverse). Sets
+/// `nose` to the way it faces after the move. The view draws paths with it.
+glm::vec2 steer(const Battle& b, int unit, glm::vec2 to, glm::vec2* nose = nullptr);
 /// steer() for a unit at `pos` facing `heading`, with `speed` (for predicting paths).
-glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius, glm::vec2 to, float turn = kMaxTurn);
+glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius, glm::vec2 to, float turn = kMaxTurn, glm::vec2* nose = nullptr);
+/// Turns `heading` toward `dir` by at most `limit` radians.
+glm::vec2 turnToward(glm::vec2 heading, glm::vec2 dir, float limit);
+/// The narrowest arc among the unit's working mounts (kAllRound when every one fires all round).
+float narrowestArc(const Combatant& c);
+/// Whether `mount` of the unit can bear on a point: it lies within the weapon's arc
+/// either side of the unit's heading (WeaponSpec::arc).
+bool inArc(const Combatant& c, int mount, glm::vec2 at);
 /// Whether a purge shell in the air lands within its blast of `at`, and hurts `unit` there.
 bool underStrike(const Battle& b, int unit, glm::vec2 at);
 /// The longest reach of the unit's working weapons (battle units).

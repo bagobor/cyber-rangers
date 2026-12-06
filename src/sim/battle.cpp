@@ -47,6 +47,7 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.mounts = a.mounts;
 	c.modules = a.modules;
 	c.corruption = a.corruption;
+	c.turn = turnRate(a);
 	c.wearMul = wearFactor(a);
 	if (a.core > 0) {
 		const CoreSpec& core = coreSpec(a.core);
@@ -75,6 +76,7 @@ Combatant drone(int n, int skill)
 	c.kind = AgentKind::Ranger;
 	c.side = BattleSide::Coalition;
 	c.botnet = true;
+	c.turn = 2.f;
 	c.hull = c.maxHull = 24 + 4 * skill;
 	c.firewall = c.maxFirewall = skill;
 	c.speed = 3.2f;
@@ -93,16 +95,52 @@ Combatant daemon(int n)
 	c.hull = c.maxHull = 45;
 	c.firewall = c.maxFirewall = 10;
 	c.speed = 2.6f;
+	c.turn = 1.3f;
 	c.evasion = 0.05f;
 	c.mounts = { { Weapon::Icebreaker } };
 	return c;
 }
 
-/// Heavy strains turn like rigs; the rest of the Purgers turn tighter.
-float turnOf(const Combatant& c)
+/// The angle between a heading and a direction, 0..pi (0 with either of no length).
+float offNose(glm::vec2 heading, glm::vec2 dir)
 {
-	if (c.side != BattleSide::Purger || c.strain == Strain::Cruiser || c.strain == Strain::Bombarder) return kMaxTurn;
-	return kSwarmTurn;
+	const float hl = glm::length(heading), dl = glm::length(dir);
+	if (hl < 1e-4f || dl < 1e-4f) return 0.f;
+	return std::acos(std::clamp(glm::dot(heading, dir) / (hl * dl), -1.f, 1.f));
+}
+
+} // namespace
+
+glm::vec2 turnToward(glm::vec2 heading, glm::vec2 dir, float limit)
+{
+	const float hl = glm::length(heading), dl = glm::length(dir);
+	if (dl < 1e-4f) return heading;
+	const glm::vec2 want = dir / dl;
+	if (hl < 1e-4f) return want;
+	const glm::vec2 h = heading / hl;
+	const float angle = std::atan2(h.x * want.y - h.y * want.x, glm::dot(h, want));
+	if (std::abs(angle) <= limit) return want;
+	const float a = angle > 0.f ? limit : -limit;
+	return { h.x * std::cos(a) - h.y * std::sin(a), h.x * std::sin(a) + h.y * std::cos(a) };
+}
+
+float narrowestArc(const Combatant& c)
+{
+	float a = kAllRound;
+	for (const Mount& m : c.mounts)
+		if (!m.broken()) a = std::min(a, weaponSpec(m.weapon).arc);
+	return a;
+}
+
+namespace {
+
+/// The largest minimum range among the unit's working mounts.
+float minReach(const Combatant& c)
+{
+	float r = 0.f;
+	for (const Mount& m : c.mounts)
+		if (!m.broken()) r = std::max(r, weaponSpec(m.weapon).minRange);
+	return r;
 }
 
 } // namespace
@@ -113,6 +151,12 @@ float maxReach(const Combatant& c)
 	for (const Mount& m : c.mounts)
 		if (!m.broken()) r = std::max(r, weaponSpec(m.weapon).range);
 	return r;
+}
+
+bool inArc(const Combatant& c, int mount, glm::vec2 at)
+{
+	const float arc = weaponSpec(c.mounts[size_t(mount)].weapon).arc;
+	return arc >= kAllRound || offNose(c.heading, at - c.pos) <= arc + 1e-3f;
 }
 
 bool underStrike(const Battle& b, int unit, glm::vec2 at)
@@ -192,7 +236,6 @@ Battle startBattle(World& w, int subnet)
 		c.boss = c.agent >= 0 && (c.agent == w.wardenPrime || c.agent == w.vexCorrin);
 		c.from = c.plot = c.pos;
 		c.heading = glm::vec2(c.side == BattleSide::Coalition ? 1.f : -1.f, 0.f);
-		c.turn = turnOf(c);
 		c.cooldown.assign(c.mounts.size(), 0);
 	}
 
@@ -218,7 +261,7 @@ glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to)
 	return c.pos + d * (c.speed / len);
 }
 
-glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius, glm::vec2 to, float turn)
+glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius, glm::vec2 to, float turn, glm::vec2* nose)
 {
 	glm::vec2 d = to - pos;
 	float len = glm::length(d);
@@ -230,26 +273,30 @@ glm::vec2 steerFrom(glm::vec2 pos, glm::vec2 heading, float speed, float radius,
 	const glm::vec2 want = d / len;
 	const float hl = glm::length(heading);
 	const glm::vec2 h = hl > 1e-4f ? heading / hl : want;
-	// a full-speed move turns `turn` at most; a slow one turns tighter
-	const float slow = 1.f - std::min(1.f, len / speed);
-	const float limit = turn + (3.1416f - turn) * slow * slow;
-	const float cross = h.x * want.y - h.y * want.x;
-	const float angle = std::atan2(cross, glm::dot(h, want));
-	glm::vec2 dir = want;
-	if (std::abs(angle) > limit) {
-		const float a = angle > 0.f ? limit : -limit;
-		dir = glm::vec2(h.x * std::cos(a) - h.y * std::sin(a), h.x * std::sin(a) + h.y * std::cos(a));
+	if (nose) *nose = h;
+	// a short hop well behind the nose: the unit backs off on its thrusters, nose kept
+	if (offNose(h, want) > kBackArc && len <= speed * kReverse) {
+		glm::vec2 end = to;
+		if (glm::length(end) > radius * 0.97f && glm::length(to) <= radius) end *= radius * 0.97f / glm::length(end);
+		return end;
 	}
+	// a full-speed move turns `turn` at most; a slower one further, up to kPivot times that
+	const float slow = 1.f - std::min(1.f, len / speed);
+	const float limit = std::min(kAllRound, turn * (1.f + (kPivot - 1.f) * slow));
+	const glm::vec2 dir = turnToward(h, want, limit);
+	// the turn costs way: a half turn takes kTurnDrag off the move
+	len *= 1.f - kTurnDrag * offNose(h, dir) / kAllRound;
 	glm::vec2 end = pos + dir * len;
+	if (nose) *nose = dir;
 	// a swing wide never takes the unit out through the ring by itself
 	if (glm::length(end) > radius * 0.97f && glm::length(to) <= radius) end *= radius * 0.97f / glm::length(end);
 	return end;
 }
 
-glm::vec2 steer(const Battle& b, int unit, glm::vec2 to)
+glm::vec2 steer(const Battle& b, int unit, glm::vec2 to, glm::vec2* nose)
 {
 	const Combatant& c = b.units[size_t(unit)];
-	return steerFrom(c.pos, c.heading, c.speed, b.radius, to, c.turn);
+	return steerFrom(c.pos, c.heading, c.speed, b.radius, to, c.turn, nose);
 }
 
 void plotMove(Battle& b, int unit, glm::vec2 to) { b.units[size_t(unit)].plot = clampMove(b, unit, to); }
@@ -347,6 +394,42 @@ void aiPlot(Battle& b, int u)
 	glm::vec2 want = to + dir * (maxReach(c) * reach);
 	if (glm::length(want) > b.radius * 0.9f) want = glm::normalize(want) * b.radius * 0.9f;
 	c.plot = clampMove(b, u, want);
+	// guns that fire only ahead: near its target, a unit picks the stretch (its plan, a
+	// turn on the spot, a back-off on its thrusters, a half or full move in one of 16
+	// ways) that ends nearest where it wants to be with the target in front of its
+	// narrowest gun, where the target is heading, and out of the reach of enemies it
+	// outranges (unless the target is too close for its guns, when it backs off as it
+	// planned)
+	const float arc = narrowestArc(c), gap = glm::distance(c.pos, t.pos);
+	if (arc < kAllRound && gap <= maxReach(c) * 1.2f && gap >= minReach(c)) {
+		const glm::vec2 wanted = steer(b, u, c.plot);
+		glm::vec2 best = c.plot;
+		float bestCost = 1e9f;
+		for (int k = 0; k <= 17; ++k)
+			for (float f : { kReverse, 0.5f, 1.f }) {
+				if (k >= 16 && f < 1.f) continue;
+				const float a = float(k) * 6.2832f / 16.f;
+				const glm::vec2 go = k == 17 ? c.plot : k == 16 ? c.pos : c.pos + glm::vec2(std::cos(a), std::sin(a)) * c.speed * f;
+				glm::vec2 nose = turnToward(c.heading, to - c.pos, std::min(kAllRound, c.turn * kPivot));
+				const glm::vec2 end = k == 16 ? c.pos : steer(b, u, go, &nose);
+				if (glm::length(end) > b.radius * 0.92f) continue;
+				const float off = offNose(nose, to - end);
+				float threat = 0.f;
+				for (int j = 0; j < int(b.units.size()); ++j) {
+					const Combatant& o = b.units[size_t(j)];
+					// rigs and daemons only (Purgers press in), and only from an enemy it outranges:
+					// one that reaches as far it cannot keep away from
+					if (c.side == BattleSide::Purger || !o.active() || !b.hostile(u, j) || maxReach(o) >= maxReach(c)) continue;
+					threat += std::max(0.f, maxReach(o) + 1.f - glm::distance(end, o.pos + (o.pos - o.from)));
+				}
+				const float cost = glm::distance(end, wanted) + (off > arc ? 6.f + 3.f * (off - arc) : 0.f) + threat;
+				if (cost < bestCost) {
+					bestCost = cost;
+					best = go;
+				}
+			}
+		c.plot = best;
+	}
 	// a purge shell's mark where the move ends: the nearest stretch that ends clear of
 	// every blast instead (holding still, or a half or full move in one of 16 ways)
 	if (underStrike(b, u, steer(b, u, c.plot))) {
@@ -397,7 +480,7 @@ int fireTarget(const Battle& b, int from, int mount)
 	auto inRange = [&](int j) {
 		const Combatant& o = b.units[size_t(j)];
 		const float d = glm::distance(c.pos, o.pos);
-		return o.active() && b.hostile(from, j) && d <= range && d >= closest;
+		return o.active() && b.hostile(from, j) && d <= range && d >= closest && inArc(c, mount, o.pos);
 	};
 	if (c.target >= 0 && inRange(c.target)) return c.target;
 	int best = -1;
@@ -437,7 +520,7 @@ void compileMites(Battle& b)
 		const float a = b.rng.range(0.f, 6.2832f);
 		m.pos = m.from = m.plot = brood.pos + glm::vec2(std::cos(a), std::sin(a)) * 0.9f;
 		m.heading = glm::vec2(std::cos(a), std::sin(a));
-		m.turn = kSwarmTurn;
+		m.turn = kMiteTurn;
 		b.log.push_back("R" + std::to_string(b.round) + ": " + brood.name + " compiles a mite.");
 		b.units.push_back(m);	// `brood` dangles from here on
 	}
@@ -465,14 +548,21 @@ void battleRound(Battle& b)
 		}
 	}
 
-	// everyone moves at once
+	// everyone moves at once; a unit that holds turns on the spot to face its target
 	for (int u = 0; u < int(b.units.size()); ++u) {
 		Combatant& c = b.units[size_t(u)];
 		c.lastMove = c.pos - c.from;
 		c.from = c.pos;
 		if (!c.active()) continue;
-		c.pos = steer(b, u, c.plot);
-		if (glm::distance(c.pos, c.from) > 0.05f) c.heading = glm::normalize(c.pos - c.from);
+		glm::vec2 nose = c.heading;
+		c.pos = steer(b, u, c.plot, &nose);
+		if (glm::distance(c.pos, c.from) > 0.05f) {
+			c.heading = nose;
+		} else {
+			c.pos = c.from;
+			int face = c.target >= 0 && b.units[size_t(c.target)].active() && b.hostile(u, c.target) ? c.target : aiTarget(b, u);
+			if (face >= 0) c.heading = turnToward(c.heading, b.units[size_t(face)].pos - c.pos, std::min(kAllRound, c.turn * kPivot));
+		}
 		c.plot = c.pos;
 	}
 	// no two units share a spot: push close pairs apart

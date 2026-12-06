@@ -82,7 +82,10 @@ struct WeaponSpec {
 	float wearPerShot;
 	int energy;			///< drawn from the rig's energy store for each shot (fitting.h, energy cores)
 	float minRange;		///< it cannot fire at anything closer (a lobbed purge shell)
+	float arc;			///< how far off the nose it can fire, either way, radians (3.1416: all round)
 };
+/// A WeaponSpec::arc that fires in every direction.
+constexpr float kAllRound = 3.1416f;
 const WeaponSpec& weaponSpec(Weapon w);
 
 /// A weapon on a rig. Wear lowers accuracy and damage; at 1 the mount is broken.

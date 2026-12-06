@@ -299,6 +299,28 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 		POLY(0, 0, 3.2f, 12, 0.f);
 		F(-1.2f, -1.2f, 1.2f, 1.2f);
 		break;
+	case Icon::Turn: {	// a curved arrow, most of the way round
+		std::vector<glm::vec2> pts;
+		for (int k = 0; k <= 10; ++k) {
+			const float a = -0.5f * kPi + 1.5f * kPi * float(k) / 10.f;
+			pts.push_back(P(5.5f * std::cos(a), 5.5f * std::sin(a)));
+		}
+		p.polyline(pts, col, w);
+		T(-5.5f, -3.f, -8.5f, 1.5f, -2.5f, 1.5f);
+		break;
+	}
+	case Icon::Arc: {	// a gun's firing arc: a wedge out from the rig
+		L(0, 6, -6, -3);
+		L(0, 6, 6, -3);
+		std::vector<glm::vec2> pts;
+		for (int k = 0; k <= 8; ++k) {
+			const float a = -0.5f * kPi - 0.59f + 1.18f * float(k) / 8.f;
+			pts.push_back(P(10.8f * std::cos(a), 6.f + 10.8f * std::sin(a)));
+		}
+		p.polyline(pts, col, w);
+		D(0, 6, 1.4f);
+		break;
+	}
 	case Icon::Clean:
 	case Icon::Liberated:	// a tick
 		PL({ { -6, 0 }, { -2, 5 }, { 6, -5 } });

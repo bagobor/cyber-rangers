@@ -1335,7 +1335,8 @@ mites (`kSwarmTurn`). Shorter, slower moves turn tighter, and a unit barely movi
 spot. A swing never carries a unit out through the ring unless it was headed past it. The view
 flies each round's move along a cubic curve that leaves along last round's course
 (`Combatant::lastMove`) and arrives along this one, turns each model at most 5 radians a second
-toward where it flies or aims, and banks it into the turn.
+toward where it flies or aims, and banks it into the turn. (Turn rates now come from the hull
+type and the strain: see "firing arcs and turn rates" below; `kSwarmTurn` is gone.)
 
 Swarms got the looser limit because the rig's limit alone tilted fights toward the player
 (fight probe, 200 seeds, autopilot both sides; old → rig limit for all → swarms looser):
@@ -1445,6 +1446,73 @@ Large stay within two points.
 
 Battles are not saved, so the shells in the air need no save version. `spawn cruiser N` and
 `spawn bombarder N` put them beside the rig headless.
+
+## After milestone 8: firing arcs and turn rates
+
+**Arcs.** Each weapon fires only so far off the nose (`WeaponSpec::arc`, either side; `inArc()`
+in battle.cpp). `fireTarget()` skips a hostile outside the arc.
+
+| Weapon | Arc either side | Damage |
+|---|---|---|
+| Laser-icebreaker (a forward beam) | 92 degrees (1.6) | 10 (was 8) |
+| Fragmentation packet (a broadside launcher) | 149 degrees (2.6) | 13 (was 11) |
+| Homing logic-bomb, purge spike, hex spike, missile salvo | all round | as before |
+| Purge lance (the Lancer aims its whole body) | 26 degrees (0.45) | as before |
+| Purge shell (the Bombarder's barrel) | 92 degrees (1.6) | as before |
+
+**Turn rates.** A full-speed move turns the nose at most `Combatant::turn` radians
+(`turnRate()`, fitting.cpp). The hull type sets it: Courier 1.8, Pathfinder 1.5, Hauler 1.0,
+Bulwark 1.0, Wraith 2.0, Arbiter 1.3, Leviathan 1.1. Each mark of Router (the engines, which add
+speed too) adds 10%, stims 10% more, and corruption cuts it with the other systems
+(`systemsFactor()`). Purgers turn at their strain's rate: Leech 2.8, Swarm and Hex 2.4, Lancer
+1.5, Husk 1.3, Brood 1.1, Cruiser 0.9, Bombarder 0.8; mites 2.8, botnet drones 2.0, daemons 1.3.
+
+**Movement.** A slower move turns further, up to `kPivot` (2) times the rate for a unit that
+holds still and only turns. A turn costs way: a half turn takes `kTurnDrag` (35%) off the move.
+A unit that holds turns on the spot to face its target. A short hop more than `kBackArc` (126
+degrees) behind the nose, no longer than `kReverse` (55%) of the unit's speed, backs it off on
+its thrusters with the nose kept on the enemy (`steerFrom()`).
+
+**The AI** (`aiPlot()`), when its narrowest gun fires only ahead and its target is near, weighs
+its planned move, a turn on the spot, a back-off and half and full moves in 16 ways. It takes
+the one that ends nearest the plan with the target in that gun's arc. Rigs, wingmen and
+daemons also keep out of the reach of enemies they outrange; Purgers press in.
+
+**What you see.** Each gun's reach draws as a wedge the way the rig faces (the logic-bomb as a
+ring), at the rig and at the end of a plotted move. A hostile gets a tick ring for a gun only
+when it lies in range and in that gun's arc. Lancers and Bombarders show their wedges near you.
+The battle panel lists each gun's arc and says "out of its arc: turn toward a target" when a
+hostile is in range but not in front. Speed, turn and evasion show in the battle panel, the rig
+tab (with corruption's cut) and every chassis line, in degrees.
+
+Fight probe (`tools/balance/strain_fight.cpp`, 200 seeds, autopilot on both sides; before →
+after):
+
+| Fight | Won |
+|---|---|
+| starting rig vs 3, cycle 20 | 96% → 87.5% |
+| Bulwark Mk II vs 6, cycle 100 | 49.5% → 49% |
+| Bulwark Mk II vs 6 plain swarms, cycle 100 | 90.5% → 34% |
+| Arbiter Mk III vs 8, cycle 200 | 96% → 93.5% |
+| Leviathan Mk IV vs 8, cycle 250 | 99.5% → 100% |
+| Bulwark Mk II vs 6, 2 Lancers, cycle 150 | 53.5% → 49.5% |
+| Bulwark Mk II vs 6, 2 Cruisers, cycle 150 | 44.5% → 60.5% |
+| Bulwark Mk II vs 6, 2 Bombarders, cycle 150 | 87% → 80.5% |
+| the same, no dodge | 42% → 19.5% |
+
+The Bulwark turns slowest, and a pack of plain swarms (faster than it) now beats it most of the
+time: it can no longer run and fire over its shoulder. Bombarders keep their reach on a rig that
+ignores the marks. These fights sit on a knife edge: the Bulwark won six-swarm fights with a
+third of its hull left, so losing a quarter of its damage flips most of them. First tries: arcs
+of 1.3 and 1.9 at the old damage left the Bulwark 12.5% in the mixed fight; an AI that turned
+to face without weighing its plan walked into the pack and won 23%; making guns wider did not
+help, more damage on the forward guns did. Rifts aim anywhere, so `riftDamage()` keeps the
+icebreaker and frag packet at their old damage there.
+
+The war without the player (`network_size`) does not move: every network stays within a point
+of its fallen shares, and the default network's Mesh falls in 16 of 20 (15).
+
+Battles are not saved, so arcs and turn rates need no save version.
 
 ## Later milestones
 

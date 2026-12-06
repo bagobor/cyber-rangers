@@ -59,7 +59,9 @@ Saves stay in the browser.
   Pause at any moment to change orders, or step one round at a time. Three attack suites with
   their own ranges, a firewall, and mounts that wear out and cost credits to patch. The arena
   shows whom each hostile is after, your weapon ranges and what they reach, and your ships'
-  courses; ships steer in curves and turn at a limited rate, swarms tighter than rigs.
+  courses; ships steer in curves. Each hull type turns at its own rate, the engines add to it,
+  and a turn costs way. Icebreakers and frag packets fire only within an arc off the nose, so
+  you turn to bring them to bear or back off on thrusters with the guns kept on the enemy.
   Swarms left alone in a subnet dig in: a mark stronger every 10 cycles, to Mk IV, and more
   of them.
 - Rig fitting: six chassis, an energy core whose mark the chassis caps (it powers the firewall

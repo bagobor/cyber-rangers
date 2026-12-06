@@ -29,6 +29,7 @@ struct ChassisSpec {
 	int slots;			///< core modules it carries
 	float speed;		///< battle units per round
 	float evasion;
+	float turn;			///< how far it turns its nose in a round at full speed, radians (battle.h, steer())
 	int core;			///< the largest energy core (mark 1..4) its bay takes
 	int price;
 	int tier;			///< tech level a hub needs to sell it
@@ -138,6 +139,10 @@ constexpr int kStartRigValue = 8500;
 /// How patching scales with the rig: rigValue over kStartRigValue, so a rig worth ten
 /// times the starting one pays ten times as much for every hull point and every worn part.
 float repairScale(const Agent& a);
+/// How far the rig turns its nose in a full-speed round of a battle, radians: its hull
+/// type's turn, 10% more a mark of Router (the engines, which add speed too), 10% more
+/// on stims, all of it times systemsFactor(). A Purger: its strain's; a black-hat 1.6.
+float turnRate(const Agent& a);
 /// Sells a fitted item at a hub or relay (relics only at darknet relays).
 bool sellFitted(World& w, int agent, ShopItem::Kind kind, int index, std::string* why = nullptr);
 

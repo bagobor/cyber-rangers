@@ -426,21 +426,35 @@ TEST_CASE("a standing move order carries the rig round after round until it arri
 	CHECK(glm::distance(here, me.pos) < 1.6f);
 }
 
-TEST_CASE("a full-speed move turns at most the unit's turn limit; a short one turns on the spot")
+TEST_CASE("a full-speed move turns at most the unit's turn rate and loses way; a short one turns further")
 {
 	World w = arena(1);
 	Battle b = startBattle(w, w.me().subnet);
 	Combatant& me = b.units[size_t(b.player)];
 	me.pos = glm::vec2(0.f);
 	me.heading = glm::vec2(1.f, 0.f);
-	// straight back, far: the move swings round kMaxTurn and no further
+	// a Pathfinder turns at its hull type's rate
+	CHECK(me.turn == doctest::Approx(chassisSpec(kPathfinder).turn));
+	// straight back, far: the move swings round its turn rate and no further, and the
+	// turn costs way
 	const glm::vec2 end = steer(b, b.player, glm::vec2(-50.f, 0.f));
-	CHECK(glm::length(end) == doctest::Approx(me.speed));
 	const float turned = std::acos(glm::dot(glm::normalize(end), me.heading));
-	CHECK(turned == doctest::Approx(kMaxTurn).epsilon(0.01));
-	// a short hop back over the shoulder: slow enough to turn that far
-	const glm::vec2 hop = steer(b, b.player, glm::vec2(-0.1f, 0.1f));
-	CHECK(glm::distance(hop, glm::vec2(-0.1f, 0.1f)) < 1e-3f);
+	CHECK(turned == doctest::Approx(me.turn).epsilon(0.01));
+	CHECK(glm::length(end) == doctest::Approx(me.speed * (1.f - kTurnDrag * me.turn / kAllRound)).epsilon(0.01));
+	// straight ahead: no turn, the whole way
+	CHECK(glm::length(steer(b, b.player, glm::vec2(50.f, 0.f))) == doctest::Approx(me.speed));
+	// a short hop back over the shoulder: slow enough to turn that far, a little short
+	const glm::vec2 hop = steer(b, b.player, glm::vec2(-0.04f, 0.1f));
+	CHECK(glm::dot(glm::normalize(hop), glm::normalize(glm::vec2(-0.04f, 0.1f))) == doctest::Approx(1.f).epsilon(1e-3));
+	CHECK(glm::length(hop) < glm::length(glm::vec2(-0.04f, 0.1f)));
+	// a short hop well behind: it backs off on its thrusters, the whole way, nose kept
+	glm::vec2 nose(0.f);
+	const glm::vec2 backOff(-me.speed * kReverse, 0.f);
+	CHECK(glm::distance(steer(b, b.player, backOff, &nose), backOff) < 1e-4f);
+	CHECK(nose == me.heading);
+	// further than its thrusters take it: it turns instead
+	steer(b, b.player, backOff * 1.2f, &nose);
+	CHECK(glm::dot(nose, me.heading) < 0.5f);
 	// swarms turn tighter than rigs
 	const int swarm = 1;
 	REQUIRE(b.units[swarm].side == BattleSide::Purger);
@@ -468,4 +482,72 @@ TEST_CASE("a round's moves set each unit's heading, and the view's path leaves a
 	// every hostile has someone to go after
 	for (int u = 0; u < int(b.units.size()); ++u)
 		if (b.units[size_t(u)].side == BattleSide::Purger && b.units[size_t(u)].active()) CHECK(aiTarget(b, u) >= 0);
+}
+
+TEST_CASE("a weapon fires only within its arc; a unit that holds turns to face its target")
+{
+	World w = arena(1);
+	w.me().hull = w.me().maxHull = 100000;
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[size_t(b.player)];
+	REQUIRE(me.mounts.size() >= 3);
+	REQUIRE(me.mounts[0].weapon == Weapon::Icebreaker);
+	const int swarm = 1;
+	REQUIRE(b.units[swarm].side == BattleSide::Purger);
+	// the swarm right behind the rig, in reach of everything
+	me.pos = glm::vec2(0.f);
+	me.heading = glm::vec2(1.f, 0.f);
+	b.units[swarm].pos = glm::vec2(-3.f, 0.f);
+	CHECK_FALSE(inArc(me, 0, b.units[swarm].pos));
+	CHECK(fireTarget(b, b.player, 0) == -1);	// the icebreaker fires ahead only
+	for (int m = 0; m < int(me.mounts.size()); ++m)
+		if (me.mounts[size_t(m)].weapon == Weapon::LogicBomb) CHECK(fireTarget(b, b.player, m) == swarm);	// the logic-bomb all round
+	// beside it: within the frag packet's broadside arc, not the icebreaker's
+	b.units[swarm].pos = glm::vec2(-0.4f, 3.f);
+	CHECK_FALSE(inArc(me, 0, b.units[swarm].pos));
+	for (int m = 0; m < int(me.mounts.size()); ++m)
+		if (me.mounts[size_t(m)].weapon == Weapon::FragPacket) CHECK(inArc(me, m, b.units[swarm].pos));
+	// held still with a lock on it, the rig turns to face it: a Pathfinder pivots up to
+	// twice its turn rate a round, so a quarter turn takes one round
+	b.units[swarm].pos = glm::vec2(0.f, 4.f);
+	b.units[swarm].speed = 0.f;
+	REQUIRE(plotTarget(b, b.player, swarm));
+	me.hasGoal = false;
+	me.plot = me.pos;
+	for (Mount& m : me.mounts) m.armed = false;
+	battleRound(b);
+	CHECK(glm::distance(me.pos, glm::vec2(0.f)) < 1.6f);
+	CHECK(inArc(me, 0, b.units[swarm].pos));
+}
+
+TEST_CASE("turn rates come from the hull type and the engines")
+{
+	World w = generate(1);
+	Agent a = w.me();
+	a.modules.clear();
+	a.chassis = 3;	// Bulwark
+	refit(a);
+	const float bulwark = turnRate(a);
+	a.chassis = 4;	// Wraith
+	refit(a);
+	const float wraith = turnRate(a);
+	CHECK(bulwark == doctest::Approx(chassisSpec(3).turn));
+	CHECK(wraith >= 2.f * bulwark);
+	// the Router (the engines) adds speed and turn alike
+	const float speed = a.speed;
+	a.modules.push_back({ ModuleKind::Router, 2 });
+	refit(a);
+	CHECK(a.speed > speed);
+	CHECK(turnRate(a) == doctest::Approx(wraith * 1.2f));
+	// corruption wears the engines down with every other system
+	a.corruption = 0.5f;
+	refit(a);
+	CHECK(turnRate(a) < wraith * 1.2f);
+	// Purgers turn by strain: a Cruiser lumbers, a leech darts
+	Agent p;
+	p.kind = AgentKind::Purger;
+	p.strain = Strain::Cruiser;
+	const float cruiser = turnRate(p);
+	p.strain = Strain::Leech;
+	CHECK(turnRate(p) > 2.f * cruiser);
 }

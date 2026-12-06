@@ -1021,11 +1021,14 @@ std::string itemName(const ShopItem& it)
 	return "?";
 }
 
+/// An angle in whole degrees, for the turn rates and firing arcs.
+int degrees(float radians) { return int(std::lround(radians * 57.2958f)); }
+
 std::string chassisLine(const ChassisSpec& c)
 {
-	char buf[160];
-	std::snprintf(buf, sizeof buf, "hull %d  hold %d  %d mounts  %d slots  speed %.1f  core up to %s", c.hull, c.capacity, c.mounts,
-		c.slots, c.speed, tierName(c.core));
+	char buf[180];
+	std::snprintf(buf, sizeof buf, "hull %d  hold %d  %d mounts  %d slots  speed %.1f  turn %d  core up to %s", c.hull, c.capacity,
+		c.mounts, c.slots, c.speed, degrees(c.turn), tierName(c.core));
 	return buf;
 }
 
@@ -1098,6 +1101,10 @@ std::vector<HudStat> weaponStats(Weapon w, int tier, float systems = 1.f)
 	out.push_back({ Icon::Range, buf, "Range" });
 	out.push_back({ Icon::Accuracy, std::to_string(accNow) + "%" + lost(acc, accNow, ""),
 		hit ? "Accuracy: " + std::to_string(acc) + "% clean, corruption's targeting loss cuts it" : std::string("Accuracy"), hit });
+	if (s.arc >= kAllRound) out.push_back({ Icon::Arc, "all", "Fires all round, whichever way the rig faces" });
+	else
+		out.push_back({ Icon::Arc, std::to_string(5 * int(std::lround(float(degrees(2.f * s.arc)) / 5.f))),
+			"Firing arc: " + std::to_string(degrees(s.arc)) + " degrees either side of the nose. Turn the rig to bring it to bear" });
 	if (s.splash > 0.f) out.push_back({ Icon::Splash, "", "Splash: hits everything near the target" });
 	if (s.homing) out.push_back({ Icon::Homing, "1/3", "Homing: one shot every three rounds" });
 	out.push_back({ Icon::Energy, std::to_string(s.energy), "Energy a shot, from the rig's energy core" });
@@ -1110,7 +1117,9 @@ std::vector<HudStat> chassisStats(const ChassisSpec& c)
 	std::snprintf(buf, sizeof buf, "%.1f", c.speed);
 	return { { Icon::Hull, std::to_string(c.hull), "Hull" }, { Icon::Hold, std::to_string(c.capacity), "Hold" },
 		{ Icon::Mounts, std::to_string(c.mounts), "Mounts for attack suites" }, { Icon::Slots, std::to_string(c.slots), "Core module slots" },
-		{ Icon::Speed, buf, "Speed" }, { Icon::Core, tierName(c.core), "The largest energy core its bay takes" } };
+		{ Icon::Speed, buf, "Speed" },
+		{ Icon::Turn, std::to_string(degrees(c.turn)), "Turn: degrees the nose swings in a full-speed battle round" },
+		{ Icon::Core, tierName(c.core), "The largest energy core its bay takes" } };
 }
 
 std::vector<HudStat> coreStats(int mark)
@@ -1379,6 +1388,10 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 			{ Icon::Hold, std::to_string(me.capacity), "Hold" } };
 		std::snprintf(tp, sizeof tp, "Speed: %.1f clean, corruption takes %.1f", clean.speed, clean.speed - me.speed);
 		row.push_back({ Icon::Speed, sp, hit ? tp : "Speed", hit });
+		const int turn = degrees(turnRate(me)), turnClean = degrees(turnRate(clean));
+		row.push_back({ Icon::Turn, std::to_string(turn) + (hit && turnClean > turn ? "  -" + std::to_string(turnClean - turn) : ""),
+			hit ? cut("Turn", turn, turnClean, " degrees") : std::string("Turn: degrees the nose swings in a full-speed round. The hull type sets it, the Router adds to it"),
+			hit });
 		row.push_back({ Icon::Daemon, std::to_string(ev) + "%" + (hit && evClean > ev ? "  -" + std::to_string(evClean - ev) : ""),
 			cut("Evasion", ev, evClean, "%"), hit });
 		stats(p, in.x0, y + 2.f, in.x1, row);
@@ -1880,6 +1893,10 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 		std::snprintf(sp, sizeof sp, "%.1f", me.speed);
 		const bool sick = me.targeting < 1.f;	// corruption has cut both
 		stats(p, in.x0, y, in.x1, { { Icon::Speed, sp, sick ? "Speed: how far you move in a round, after corruption's cut" : "Speed: how far you move in a round", sick },
+			{ Icon::Turn, std::to_string(degrees(me.turn)),
+				std::string("Turn: degrees your nose swings in a full-speed round; a slower move turns further, holding still twice as far") +
+					(sick ? ", after corruption's cut" : ""),
+				sick },
 			{ Icon::Daemon, std::to_string(int(me.evasion * 100.f + 0.5f)) + "%", sick ? "Evasion, after corruption's cut" : "Evasion", sick } });
 	}
 	y += 26.f;
@@ -1916,6 +1933,9 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 				{ Icon::Range, rg, "Range" } };
 			if (s.splash > 0.f) st.push_back({ Icon::Splash, "", "Splash: hits everything near the target" });
 			if (s.homing) st.push_back({ Icon::Homing, "", "Homing" });
+			if (s.arc < kAllRound)
+				st.push_back({ Icon::Arc, std::to_string(5 * int(std::lround(float(degrees(2.f * s.arc)) / 5.f))),
+					"Firing arc: " + std::to_string(degrees(s.arc)) + " degrees either side of the nose" });
 			if (me.charge > 0) st.push_back({ Icon::Energy, std::to_string(s.energy), "Energy a shot" });
 			st.push_back({ Icon::Wear, std::to_string(int(std::min(mount.wear, 1.f) * 100.f + 0.5f)) + "%", "Wear: costs credits to patch" });
 			stats(p, r.x0 + 26.f, r.y0 + 15.f, r.x1 - 4.f, st);
@@ -1930,18 +1950,32 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 			status = "waiting for energy (" + std::to_string(s.energy) + ")";
 			sc = ui::energy;
 		} else {
-			// as it stands: from the plotted spot, at the target or the nearest
-			const glm::vec2 keep = me.pos;
-			me.pos = me.plot;
+			// as it stands: from where the plotted move ends, facing the way it leaves the
+			// rig (holding, turned toward the target as far as it can), at the target or the nearest
+			const glm::vec2 keep = me.pos, keepNose = me.heading;
+			glm::vec2 nose = me.heading;
+			const glm::vec2 end = steer(bt, bt.player, me.plot, &nose);
+			if (glm::distance(end, me.pos) > 0.05f) me.heading = nose;
+			else if (me.target >= 0 && bt.units[size_t(me.target)].active())
+				me.heading = turnToward(me.heading, bt.units[size_t(me.target)].pos - me.pos, std::min(kAllRound, me.turn * kPivot));
+			me.pos = end;
 			const int t = fireTarget(bt, bt.player, m);
 			if (t >= 0) {
 				std::snprintf(buf, sizeof buf, "%s: %d%% to hit", bt.units[size_t(t)].name.c_str(), int(hitChance(bt, bt.player, t, m) * 100.f + 0.5f));
 				status = buf;
 				sc = ui::good;
 			} else {
-				status = "nothing in range";
+				bool reach = false;
+				for (int j = 0; j < int(bt.units.size()); ++j) {
+					const Combatant& o = bt.units[size_t(j)];
+					const float d = glm::distance(me.pos, o.pos);
+					reach = reach || (o.active() && bt.hostile(bt.player, j) && d <= s.range && d >= s.minRange);
+				}
+				status = reach ? "out of its arc: turn toward a target" : "nothing in range";
+				if (reach) sc = ui::energy;
 			}
 			me.pos = keep;
+			me.heading = keepNose;
 		}
 		p.text({ r.x0 + 26.f, r.y0 + 31.f, r.x1 - 4.f, r.y0 + 46.f }, status, sc, fx::Align::Left, true);
 		if (button(p, { r.x1 - 50.f, r.y0, r.x1, r.y0 + 16.f }, mount.armed ? "ON" : "OFF", !bt.over() && !mount.broken()))

@@ -31,6 +31,24 @@ void segment(std::vector<fx::LineVertex>& lines, glm::vec3 a, glm::vec3 b, glm::
 	lines.push_back({ b, cb });
 }
 
+/// A gun's firing arc on the ground: `half` either side of `facing` (radians, the battle
+/// plane's angle), `r` out, with its two edges drawn in from `inner`.
+void wedge(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, float facing, float half, glm::vec4 col, bool dashed = false,
+	float inner = 0.35f)
+{
+	const int segments = std::max(6, int(48.f * half / kPi));
+	for (int i = 0; i < segments; ++i) {
+		if (dashed && i % 2) continue;
+		const float a0 = facing - half + 2.f * half * float(i) / float(segments), a1 = facing - half + 2.f * half * float(i + 1) / float(segments);
+		lines.push_back({ c + glm::vec3(std::cos(a0), 0.f, std::sin(a0)) * r, col });
+		lines.push_back({ c + glm::vec3(std::cos(a1), 0.f, std::sin(a1)) * r, col });
+	}
+	for (float a : { facing - half, facing + half }) {
+		const glm::vec3 d(std::cos(a), 0.f, std::sin(a));
+		segment(lines, c + d * inner, c + d * r, col * glm::vec4(1, 1, 1, 0.2f), col);
+	}
+}
+
 void cross(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, glm::vec4 col)
 {
 	segment(lines, c - glm::vec3(r, 0, r), c + glm::vec3(r, 0, r), col, col);
@@ -130,6 +148,8 @@ glm::vec2 BattleView::pathAt(const Combatant& c, float t)
 	const float len = glm::length(d);
 	if (len < 1e-4f) return c.pos;
 	t = std::clamp(t, 0.f, 1.f);
+	// backing off on its thrusters (the nose kept forward): straight back
+	if (glm::dot(d, c.heading) < 0.f) return c.from + d * t;
 	// cubic Hermite: out along last round's course, in along this one's
 	const glm::vec2 m0 = glm::length(c.lastMove) > 0.05f ? glm::normalize(c.lastMove) * len : d;
 	const glm::vec2 m1 = d;
@@ -156,13 +176,12 @@ void BattleView::steerYaws(const Battle& b, float dt)
 	if (dt <= 0.f) return;
 	for (int u = 0; u < int(n); ++u) {
 		const Combatant& c = b.units[size_t(u)];
-		// along the path while it moves, else toward whom it aims, else as it was
-		glm::vec2 dir{ 0.f };
+		// along the path while it flies forward, else the way the battle says it faces
+		// (a unit that holds turns on the spot at its turn rate, one backing off keeps its nose)
+		glm::vec2 dir = c.heading;
 		const float t = smooth(m_anim / kMove);
-		if (animating() && m_anim < kMove && glm::distance(c.from, c.pos) > 0.05f)
+		if (animating() && m_anim < kMove && glm::distance(c.from, c.pos) > 0.05f && glm::dot(c.pos - c.from, c.heading) > 0.f)
 			dir = pathAt(c, std::min(1.f, t + 0.04f)) - pathAt(c, std::max(0.f, t - 0.04f));
-		else if (c.target >= 0 && size_t(c.target) < n && b.units[size_t(c.target)].active())
-			dir = b.units[size_t(c.target)].pos - c.pos;
 		float& yaw = m_yaw[size_t(u)];
 		float turn = 0.f;
 		if (glm::length(dir) > 1e-3f) {
@@ -668,11 +687,20 @@ void BattleView::hostileRanges(const Battle& b, std::vector<fx::LineVertex>& lin
 		const bool inside = me.active() && d <= reach;
 		// the edge of its reach, while the rig is near that edge: inside it solid, outside dashed
 		// (a long gun's ring spans most of the arena, so it shows only where it helps)
-		if (std::abs(d - reach) < 4.f)
-			circle(lines, toWorld(at, 0.01f), reach * kScale, col * glm::vec4(1, 1, 1, inside ? 0.3f : 0.12f), 72, !inside);
+		// a gun that fires only ahead: its arc, the way the unit faces
+		const float arc = narrowestArc(c);
+		const float facing = size_t(u) < m_yaw.size() ? -m_yaw[size_t(u)] : std::atan2(c.heading.y, c.heading.x);
+		if (std::abs(d - reach) < 4.f || (arc < kAllRound && d < reach + 6.f)) {
+			const glm::vec4 edge = col * glm::vec4(1, 1, 1, inside ? 0.3f : 0.12f);
+			if (arc < kAllRound) wedge(lines, toWorld(at, 0.01f), reach * kScale, facing, arc, edge, !inside);
+			else circle(lines, toWorld(at, 0.01f), reach * kScale, edge, 72, !inside);
+		}
 		for (const Mount& m : c.mounts)
-			if (const float dead = weaponSpec(m.weapon).minRange; dead > 0.f)
-				circle(lines, toWorld(at, 0.01f), dead * kScale, col * glm::vec4(1, 1, 1, 0.18f), 32, true);
+			if (const float dead = weaponSpec(m.weapon).minRange; dead > 0.f) {
+				const glm::vec4 dc = col * glm::vec4(1, 1, 1, 0.18f);
+				if (arc < kAllRound) wedge(lines, toWorld(at, 0.01f), dead * kScale, facing, arc, dc, true);
+				else circle(lines, toWorld(at, 0.01f), dead * kScale, dc, 32, true);
+			}
 	}
 }
 
@@ -727,22 +755,40 @@ void BattleView::ranges(const Battle& b, std::vector<fx::LineVertex>& lines) con
 {
 	const Combatant& me = b.units[size_t(b.player)];
 	const glm::vec2 now = unitPos(b, b.player);
-	const glm::vec2 end = animating() ? now : steer(b, b.player, me.plot);
+	glm::vec2 endNose = me.heading;
+	const glm::vec2 end = animating() ? now : steer(b, b.player, me.plot, &endNose);
 	const bool planned = !animating() && glm::distance(end, me.pos) > 0.05f;
+	// the way the rig faces now (as drawn) and after the planned move; holding, it
+	// turns on the spot toward its target, as far as its turn rate lets it
+	const float yaw = size_t(b.player) < m_yaw.size() ? m_yaw[size_t(b.player)] : std::atan2(-me.heading.y, me.heading.x);
+	const float faceNow = -yaw;
+	glm::vec2 nose = planned ? endNose : me.heading;
+	if (!animating() && !planned && me.target >= 0 && b.units[size_t(me.target)].active())
+		nose = turnToward(me.heading, b.units[size_t(me.target)].pos - me.pos, std::min(kAllRound, me.turn * kPivot));
+	const float faceEnd = std::atan2(nose.y, nose.x);
+	Combatant posed = me;	// the rig where its guns will fire from, for inArc()
+	posed.pos = planned ? end : now;
+	posed.heading = planned || !animating() ? nose : glm::vec2(std::cos(faceNow), std::sin(faceNow));
 	int ring = 0;
-	for (const Mount& m : me.mounts) {
+	for (int mi = 0; mi < int(me.mounts.size()); ++mi) {
+		const Mount& m = me.mounts[size_t(mi)];
 		if (!m.armed || m.broken()) continue;
 		const glm::vec4 col = weaponColor(m.weapon);
-		const float range = weaponSpec(m.weapon).range;
-		// from where the rig is now; dashed when a move will take it elsewhere
-		circle(lines, toWorld(now, 0.f), range * kScale, col * glm::vec4(1, 1, 1, planned ? 0.14f : 0.3f), 72, planned);
-		if (planned) circle(lines, toWorld(end, 0.f), range * kScale, col * glm::vec4(1, 1, 1, 0.35f), 72);
-		// a tick ring on each hostile this mount reaches from there
-		const glm::vec2 from = planned ? end : now;
+		const float range = weaponSpec(m.weapon).range, arc = weaponSpec(m.weapon).arc;
+		// from where the rig is now; dashed when a move will take it elsewhere. A gun
+		// that fires only ahead shows its arc, the rest a full ring
+		auto reach = [&](glm::vec2 at, float facing, float alpha, bool dashed) {
+			if (arc >= kAllRound) circle(lines, toWorld(at, 0.f), range * kScale, col * glm::vec4(1, 1, 1, alpha), 72, dashed);
+			else wedge(lines, toWorld(at, 0.f), range * kScale, facing, arc, col * glm::vec4(1, 1, 1, alpha), dashed);
+		};
+		reach(now, planned || animating() ? faceNow : faceEnd, planned ? 0.14f : 0.3f, planned);
+		if (planned) reach(end, faceEnd, 0.35f, false);
+		// a tick ring on each hostile this mount reaches and has in its arc from there
+		const glm::vec2 from = posed.pos;
 		for (int j = 0; j < int(b.units.size()); ++j) {
 			if (!b.units[size_t(j)].active() || !b.hostile(b.player, j)) continue;
 			const glm::vec2 at = unitPos(b, j);
-			if (glm::distance(from, at) > range) continue;
+			if (glm::distance(from, at) > range || !inArc(posed, mi, at)) continue;
 			circle(lines, toWorld(at, 0.04f), 0.42f + 0.09f * float(ring), col * glm::vec4(1, 1, 1, 0.75f), 24);
 		}
 		++ring;

@@ -14,7 +14,10 @@
   battle opens paused, Space resumes, Enter steps one round. Clicks give standing orders
   (`orderMove()`) that the next round follows. Headless: `pause`, `step`, `order X Y`. After a
   balance change, play many battles on autopilot (as those tests do) and compare win rates with
-  the numbers in docs/DESIGN.md, Milestone 2.
+  the numbers in docs/DESIGN.md, Milestone 2. Guns fire within `WeaponSpec::arc` of the nose
+  (`inArc()`), units turn at `Combatant::turn` (`turnRate()` in fitting.cpp) and `steer()`
+  returns the new nose; `tools/balance/strain_fight.cpp` measures fights, and many sit on a
+  knife edge where small changes swing win rates far.
 - Fitting rules (chassis, energy cores, modules, relics, shops, the clinic) live in
   `src/sim/fitting.cpp` with tests in `tests/fitting_test.cpp`. A rig's stats come from
   `refit()`; call it after changing what is fitted (it also keeps `Agent::core` inside the

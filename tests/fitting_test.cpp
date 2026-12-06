@@ -321,7 +321,9 @@ TEST_CASE("battles leave corruption, and the Data-Siphon pays for kills")
 	for (const Combatant& c : b.units) mine += !c.alive && c.downedBy == b.player;
 	finishBattle(w, b);
 	CHECK(mine > 0);
-	CHECK(me.credits >= credits + mine * (150 + 80));
+	// corruption from the fight wears the siphon down a little (systemsFactor())
+	CHECK(rigBonus(me).salvage > 70);
+	CHECK(me.credits >= credits + mine * (150 + rigBonus(me).salvage));
 	CHECK(me.corruption == doctest::Approx(b.units[0].corruption));
 }
 

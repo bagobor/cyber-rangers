@@ -340,7 +340,8 @@ TEST_CASE("a Cruiser stands off past the rig's icebreakers and its salvos still 
 	for (Mount& m : b.units[size_t(b.player)].mounts) m.armed = false;	// the player holds fire
 	const int u = purgerUnit(b);
 	REQUIRE(u >= 0);
-	CHECK(b.units[size_t(u)].turn == doctest::Approx(kMaxTurn));	// heavy: it turns like a rig
+	CHECK(b.units[size_t(u)].turn == doctest::Approx(strainSpec(Strain::Cruiser).turn));	// heavy: slower to turn than a rig
+	CHECK(b.units[size_t(u)].turn < b.units[size_t(b.player)].turn);
 	int salvos = 0, hits = 0;
 	for (int r = 0; r < 12 && !b.over(); ++r) {
 		Combatant& me = b.units[size_t(b.player)];
@@ -419,10 +420,14 @@ TEST_CASE("a Bombarder cannot shell what is close, and the AI steers out of a sh
 	const int u = purgerUnit(b);
 	REQUIRE(u >= 0);
 	Combatant& me = b.units[size_t(b.player)];
-	me.pos = b.units[size_t(u)].pos + glm::vec2(weaponSpec(Weapon::PurgeShell).minRange * 0.5f, 0.f);
+	// in front of it (it starts facing the Coalition's side, -x)
+	me.pos = b.units[size_t(u)].pos - glm::vec2(weaponSpec(Weapon::PurgeShell).minRange * 0.5f, 0.f);
 	CHECK(fireTarget(b, u, 0) == -1);
-	me.pos = b.units[size_t(u)].pos + glm::vec2(weaponSpec(Weapon::PurgeShell).minRange + 1.f, 0.f);
+	me.pos = b.units[size_t(u)].pos - glm::vec2(weaponSpec(Weapon::PurgeShell).minRange + 1.f, 0.f);
 	CHECK(fireTarget(b, u, 0) == b.player);
+	// behind it, out of its barrel's arc
+	me.pos = b.units[size_t(u)].pos + glm::vec2(weaponSpec(Weapon::PurgeShell).minRange + 1.f, 0.f);
+	CHECK(fireTarget(b, u, 0) == -1);
 	// a shell marked on the player: the autopilot's move ends outside the blast
 	me.pos = me.from = glm::vec2(-4.f, 0.f);
 	Strike st;

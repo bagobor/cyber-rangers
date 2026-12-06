@@ -30,6 +30,7 @@ struct StrainSpec {
 	float attack;			///< times the swarm attack, in off-screen fights
 	float speed;
 	float evasion;
+	float turn;				///< how far it turns in a full-speed round, radians (battle.h)
 	int firewall;
 	Weapon weapon;
 	float infect;			///< infection it spreads, times a plain swarm's
