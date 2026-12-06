@@ -191,6 +191,21 @@ glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to)
 
 void plotMove(Battle& b, int unit, glm::vec2 to) { b.units[size_t(unit)].plot = clampMove(b, unit, to); }
 
+void orderMove(Battle& b, int unit, glm::vec2 to)
+{
+	Combatant& c = b.units[size_t(unit)];
+	c.goal = to;
+	c.hasGoal = true;
+	c.plot = clampMove(b, unit, to);
+}
+
+void holdPosition(Battle& b, int unit)
+{
+	Combatant& c = b.units[size_t(unit)];
+	c.hasGoal = false;
+	c.plot = c.pos;
+}
+
 bool plotTarget(Battle& b, int unit, int target)
 {
 	if (target < 0 || target >= int(b.units.size()) || !b.units[size_t(target)].active() || !b.hostile(unit, target)) return false;
@@ -295,6 +310,7 @@ void battleRound(Battle& b)
 
 	// plots
 	if (me.target >= 0 && !b.units[size_t(me.target)].active()) me.target = -1;
+	if (me.hasGoal) me.plot = clampMove(b, b.player, me.goal);	// the standing order: this round's stretch of it
 	for (int u = 0; u < int(b.units.size()); ++u) {
 		Combatant& c = b.units[size_t(u)];
 		if (u == b.player || !c.active()) continue;
@@ -337,6 +353,8 @@ void battleRound(Battle& b)
 				q.pos += push;
 			}
 	for (Combatant& c : b.units) c.plot = c.pos;
+	// a standing order ends where it was going (pushes may leave it a little short)
+	if (me.hasGoal && glm::distance(me.pos, me.goal) < 0.8f) me.hasGoal = false;
 	if (glm::length(me.pos) > b.radius) {
 		me.escaped = true;
 		b.log.push_back("R" + std::to_string(b.round) + ": you cross the ring and break off.");

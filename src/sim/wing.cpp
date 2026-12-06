@@ -181,6 +181,8 @@ void detail::stockRecruits(World& w, int server)
 void detail::syncWing(World& w)
 {
 	const Agent& me = w.me();
+	// every rule that moves the player calls this, so it charts where the player is
+	if (!me.travelling()) explore(w, me.subnet);
 	for (Agent& a : w.agents) {
 		if (!inWing(w, a)) continue;
 		a.subnet = me.subnet;

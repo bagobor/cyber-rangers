@@ -251,3 +251,33 @@ TEST_CASE("impacts point at their shots and mark each kill once")
 	}
 	CHECK(kills > 0);
 }
+
+TEST_CASE("a standing move order carries the rig round after round until it arrives")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[size_t(b.player)];
+	// hold the swarm's guns: only the move matters here
+	for (Combatant& c : b.units)
+		if (c.side == BattleSide::Purger) c.mounts.clear();
+	const glm::vec2 start = me.pos;
+	glm::vec2 to = -start * 0.5f;	// across the middle, well inside the ring
+	REQUIRE(glm::distance(start, to) > me.speed * 2.f);
+	orderMove(b, b.player, to);
+	CHECK(me.hasGoal);
+	int rounds = 0;
+	for (; rounds < 20 && me.hasGoal && !b.over(); ++rounds) {
+		const glm::vec2 before = me.pos;
+		battleRound(b);
+		CHECK(glm::distance(before, me.pos) <= me.speed + 1.6f);	// a push apart may add a little
+	}
+	CHECK_FALSE(me.hasGoal);
+	CHECK(rounds >= 2);
+	CHECK(glm::distance(me.pos, to) < 1.6f);
+	// holding drops the order
+	orderMove(b, b.player, start);
+	holdPosition(b, b.player);
+	const glm::vec2 here = me.pos;
+	battleRound(b);
+	CHECK(glm::distance(here, me.pos) < 1.6f);
+}

@@ -1,8 +1,10 @@
 #pragma once
 
-// Turn-based combat inside one subnet. When hostiles engage the player,
+// Round-based combat inside one subnet. When hostiles engage the player,
 // endTurn sets World::pendingBattle and the network clock waits while the
-// player plays rounds:
+// player plays rounds. The game plays them on a clock, one after another,
+// and the player pauses it to give orders (a standing move order, a target
+// lock, mounts on or off) or to step one round at a time. A round:
 //
 //   1. everyone plots: the player a move (up to its speed) and a target
 //      lock, the AI the same for its units;
@@ -36,6 +38,8 @@ struct Combatant {
 	glm::vec2 pos{ 0.f };		///< battle units, the arena centred on 0
 	glm::vec2 from{ 0.f };		///< where the last round started (for animation)
 	glm::vec2 plot{ 0.f };		///< where this round's move goes
+	glm::vec2 goal{ 0.f };		///< a standing move order (orderMove), followed round by round
+	bool hasGoal = false;
 	int target = -1;			///< locked unit, or -1 for the nearest
 	int hull = 0, maxHull = 0;
 	int firewall = 0, maxFirewall = 0;
@@ -110,6 +114,11 @@ Battle startBattle(World& w, int subnet);
 /// Where a move toward `to` ends: no further than the unit's speed.
 glm::vec2 clampMove(const Battle& b, int unit, glm::vec2 to);
 void plotMove(Battle& b, int unit, glm::vec2 to);
+/// A standing move order: the unit heads for `to` round after round, up to
+/// its speed each round, until it gets there. The real-time battle's clicks.
+void orderMove(Battle& b, int unit, glm::vec2 to);
+/// Drops a standing move order: the unit holds where it is.
+void holdPosition(Battle& b, int unit);
 /// Locks a hostile; false if `target` is not one.
 bool plotTarget(Battle& b, int unit, int target);
 void toggleMount(Battle& b, int unit, int mount);

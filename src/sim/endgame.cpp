@@ -205,6 +205,7 @@ int traceVex(World& w, int agent, std::string* why)
 	vex.evasion = 0.15f;
 	add("Null Clerk", 90, 11);
 	add("Payload", 90, 11);
+	reveal(w, at);
 	w.say(NewsKind::Player, "The trace pins Vex Corrin and two bodyguards in " + w.subnets[size_t(at)].name +
 		". Jump in and the fight starts at once.");
 	return at;

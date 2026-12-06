@@ -313,6 +313,11 @@ bool acceptContract(World& w, int agent, int id, std::string* why)
 		return fail(why, "not enough free hold for the packages");
 	c.holder = agent;
 	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) a.sealed += c.amount;
+	if (a.kind == AgentKind::Player) {
+		// the job's destination goes on the player's charts
+		if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) reveal(w, w.servers[size_t(c.target)].subnet);
+		else if (c.kind == ContractKind::Bounty) reveal(w, c.target);
+	}
 	if (a.kind == AgentKind::Player && c.kind != ContractKind::Quest)
 		w.say(NewsKind::Player, "You take the job: " + contractTitle(w, c) + " for " + std::to_string(c.reward) + " credits, due " +
 				cycleName(c.deadline) + ".");

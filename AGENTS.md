@@ -9,7 +9,10 @@
   `./build/game/cyber_rangers --headless --turns 25 --screenshot build/shots/map.png`.
   `--input` drives the mouse and keys; `effect NAME SUBNET` plays an effect without waiting for
   one to happen, and `battle SUBNET` starts a fight there.
-- Combat rules live in `src/sim/battle.cpp` with tests in `tests/battle_test.cpp`. After a
+- Combat rules live in `src/sim/battle.cpp` with tests in `tests/battle_test.cpp`. The game
+  plays rounds on a clock (`GameApp::m_battlePaused`, `m_battleSpeed`, `m_battleAuto`): a
+  battle opens paused, Space resumes, Enter steps one round. Clicks give standing orders
+  (`orderMove()`) that the next round follows. Headless: `pause`, `step`, `order X Y`. After a
   balance change, play many battles on autopilot (as those tests do) and compare win rates with
   the numbers in docs/DESIGN.md, Milestone 2.
 - Fitting rules (chassis, modules, relics, shops, the clinic) live in `src/sim/fitting.cpp` with
@@ -42,7 +45,13 @@
   `src/game/hud_menu.cpp`; `menu NAME`, `type TEXT`, `savegame SLOT` and `loadgame SLOT` drive
   them headless, in a temp save folder.
 - Routes live in `src/sim/rules.cpp` (`findRoute()`, `orderRoute()`; tests in
-  `tests/route_test.cpp`). HUD colours and helpers are in `src/game/hud_style.h`; build a panel
+  `tests/route_test.cpp`). The player's routes keep to charted subnets (`World::charts`,
+  `explore()`, `reveal()`; docs/DESIGN.md, Exploration); a test that needs the whole network
+  calls `chartAll()`, and the `chart` step does the same headless. Draw nothing of a subnet
+  the player has not charted (`World::charted()`): not its platform, rigs, rifts or events.
+  `GenOptions` keeps the 18-subnet defaults for tests and debug runs; campaigns
+  (`campaignOptions()`) are bigger, and `tools/balance/network_size.cpp` shows the war's pace
+  on each. HUD colours and helpers are in `src/game/hud_style.h`; build a panel
   with `Hud::panel()` and its sections with `Hud::section()` (sentence case), not with ad hoc
   caps labels. `move X Y` places the cursor headless, so a picture can show the hover card.
 - HUD icons live in `src/game/hud_icons.cpp`: vector shapes drawn with the painter, one colour,

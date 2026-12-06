@@ -406,12 +406,31 @@ void BattleView::build(const World& w, const Battle& b, glm::vec2 hover, bool ho
 	// shots, once the moves are done
 	if (animating() && m_anim >= kMove) shots(b, list, lines);
 
-	// the player's plot, while it waits for orders
-	if (b.over() || animating()) return;
+	// the player's orders: the standing move (dashed, to where it goes) at
+	// any time; this round's stretch and the speed ring while the clock waits
+	if (b.over()) return;
 	const Combatant& me = b.units[size_t(b.player)];
 	if (!me.active()) return;
-	const glm::vec3 at = toWorld(me.pos, 0.02f), to = toWorld(me.plot, 0.02f);
 	const glm::vec4 cyan{ 0.3f, 1.f, 1.f, 1.f };
+	if (me.hasGoal) {
+		const glm::vec3 a = toWorld(unitPos(b, b.player), 0.03f), z = toWorld(me.goal, 0.03f);
+		const int dashes = std::max(2, int(glm::distance(a, z) / 0.12f)) | 1;
+		for (int i = 0; i < dashes; i += 2)
+			segment(lines, glm::mix(a, z, float(i) / float(dashes)), glm::mix(a, z, float(i + 1) / float(dashes)),
+				cyan * glm::vec4(1, 1, 1, 0.5f), cyan * glm::vec4(1, 1, 1, 0.5f));
+		circle(lines, z, 0.16f + 0.04f * pulse, cyan, 20);
+		cross(lines, z, 0.1f, cyan);
+	}
+	if (animating()) {
+		// the lock, from where the rig is now
+		if (me.target >= 0 && b.units[size_t(me.target)].active()) {
+			const glm::vec4 red{ 1.f, 0.35f, 0.3f, 0.6f };
+			const glm::vec3 a = toWorld(unitPos(b, b.player)), z = toWorld(unitPos(b, me.target));
+			for (int i = 0; i < 14; i += 2) segment(lines, glm::mix(a, z, float(i) / 14.f), glm::mix(a, z, float(i + 1) / 14.f), red, red);
+		}
+		return;
+	}
+	const glm::vec3 at = toWorld(me.pos, 0.02f), to = toWorld(me.plot, 0.02f);
 	circle(lines, at, me.speed * kScale, cyan * glm::vec4(1, 1, 1, 0.45f), 48, true);
 	if (glm::distance(me.pos, me.plot) > 0.05f) {
 		segment(lines, at, to, cyan * glm::vec4(1, 1, 1, 0.4f), cyan);

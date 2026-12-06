@@ -358,6 +358,10 @@ template <class A> void io(A& a, World& w)
 		v(a, w.tokenHistory);
 		a.line();
 	}
+	if (a.version >= 5) {
+		v(a, w.charts);
+		a.line();
+	}
 }
 
 template <class A> void io(A& a, SaveInfo& x)
@@ -447,6 +451,9 @@ bool sane(const World& w, std::string* why)
 		if (!in(e.subnet, subnets, true) || !in(e.agent, agents, true)) return fail(why, "bad event");
 	for (const NewsItem& n : w.news)
 		if (!enumOk(n.kind, 5)) return fail(why, "bad news");
+	if (!w.charts.empty() && w.charts.size() != w.subnets.size()) return fail(why, "bad charts");
+	for (Chart c : w.charts)
+		if (!enumOk(c, 3)) return fail(why, "bad chart");
 	return true;
 }
 

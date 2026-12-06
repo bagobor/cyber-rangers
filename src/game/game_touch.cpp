@@ -134,6 +134,7 @@ void GameApp::touchMove(int id, glm::vec2 p)
 	}
 
 	fx::OrbitCamera& camera = m_battle ? m_bview.camera : m_map.camera;
+	if (!m_battle && (t.mode == TouchState::Mode::Pinch || t.mode == TouchState::Mode::Pan || t.mode == TouchState::Mode::Pending)) m_map.stopGlide();
 	switch (t.mode) {
 	case TouchState::Mode::Pinch: {
 		if (t.fingers.size() < 2) return;

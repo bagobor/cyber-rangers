@@ -1,4 +1,5 @@
 #include "sim/world.h"
+#include "sim/contracts.h"
 
 #include <doctest/doctest.h>
 
@@ -19,6 +20,7 @@ World quiet(uint64_t seed)
 		s.quarantined = false;
 	}
 	w.me().docked = -1;
+	chartAll(w);
 	return w;
 }
 
@@ -44,6 +46,7 @@ TEST_CASE("a route follows jump links and goes around fallen subnets")
 {
 	for (uint64_t seed = 1; seed <= 6; ++seed) {
 		World w = generate(seed);
+		chartAll(w);
 		const std::vector<int> route = findRoute(w, w.player, w.deepSubnet);
 		REQUIRE_FALSE(route.empty());
 		CHECK(route.back() == w.deepSubnet);
@@ -140,4 +143,80 @@ TEST_CASE("the route finder avoids a subnet with swarms when another way costs l
 	// either it goes around, for at most the 4 cycles the swarms would cost, or there was no way around
 	if (avoids) CHECK(routeTurns(w, w.player, around) <= routeTurns(w, w.player, plain) + 4);
 	else CHECK(around == plain);
+}
+
+TEST_CASE("a new pilot knows home, its neighbours and the Deep Subnet")
+{
+	for (uint64_t seed = 1; seed <= 6; ++seed) {
+		const World w = generate(seed);
+		const int home = w.me().subnet;
+		REQUIRE(w.charts.size() == w.subnets.size());
+		CHECK(w.chart(home) == Chart::Visited);
+		CHECK(w.charted(w.deepSubnet));
+		int hidden = 0;
+		for (int s = 0; s < int(w.subnets.size()); ++s) {
+			const bool near = s == home || w.linked(home, s) || s == w.deepSubnet;
+			const bool rift = std::any_of(w.rifts.begin(), w.rifts.end(), [&](const Rift& r) { return r.subnet == s; });
+			if (!near && !rift) CHECK(w.chart(s) == Chart::Hidden);
+			if (s != home) CHECK(w.chart(s) != Chart::Visited);
+			hidden += w.chart(s) == Chart::Hidden;
+		}
+		CHECK(hidden > int(w.subnets.size()) / 3);
+	}
+}
+
+TEST_CASE("the player routes only through charted subnets, and arriving charts more")
+{
+	World w = generate(2);
+	for (Agent& a : w.agents)
+		if (a.kind != AgentKind::Player) a.alive = false;
+	for (Subnet& s : w.subnets) {
+		s.infection = 0.f;
+		s.quarantined = false;
+	}
+	w.me().docked = -1;
+	int hidden = -1;
+	for (int s = 0; s < int(w.subnets.size()); ++s)
+		if (w.chart(s) == Chart::Hidden) hidden = s;
+	REQUIRE(hidden >= 0);
+	CHECK(findRoute(w, w.player, hidden).empty());
+	std::string why;
+	CHECK_FALSE(orderRoute(w, w.player, hidden, &why));
+	CHECK(why.find("uncharted") != std::string::npos);
+	// fly to a neighbour: its own neighbours come onto the charts
+	const int next = w.subnets[size_t(w.me().subnet)].links.front();
+	REQUIRE(orderJump(w, w.player, next));
+	for (int t = 0; t < 20 && w.me().travelling(); ++t) endTurn(w);
+	REQUIRE(w.me().subnet == next);
+	CHECK(w.chart(next) == Chart::Visited);
+	for (int l : w.subnets[size_t(next)].links) CHECK(w.charted(l));
+	// AI rigs know the whole network
+	World all = w;
+	chartAll(all);
+	CHECK_FALSE(findRoute(all, w.player, hidden).empty());
+}
+
+TEST_CASE("a Ping-Radar charts two jumps out")
+{
+	World w = generate(4);
+	Agent& me = w.me();
+	me.modules.push_back({ ModuleKind::PingRadar, 1 });
+	w.charts.assign(w.subnets.size(), Chart::Hidden);
+	explore(w, me.subnet);
+	for (int l : w.subnets[size_t(me.subnet)].links)
+		for (int k : w.subnets[size_t(l)].links) CHECK(w.charted(k));
+}
+
+TEST_CASE("taking a job charts where it goes")
+{
+	World w = generate(1);
+	for (const Contract& c : w.contracts) {
+		if (c.issuer != w.me().docked || c.holder >= 0 || c.kind != ContractKind::Delivery) continue;
+		const int dest = w.servers[size_t(c.target)].subnet;
+		w.charts.assign(w.subnets.size(), Chart::Hidden);
+		REQUIRE(acceptContract(w, w.player, c.id));
+		CHECK(w.charted(dest));
+		return;
+	}
+	MESSAGE("no delivery job at the start hub on seed 1");
 }

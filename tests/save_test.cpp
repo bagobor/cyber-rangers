@@ -133,7 +133,8 @@ TEST_CASE("a damaged save or one from another version does not load and leaves t
 	fails(good.substr(0, good.size() / 2));	// cut short
 	{
 		std::string other = good;
-		other.replace(other.find(" 4 "), 3, " 99 ");
+		const std::string ver = " " + std::to_string(kSaveVersion) + " ";
+		other.replace(other.find(ver), ver.size(), " 99 ");
 		fails(other);
 		CHECK(why.find("version 99") != std::string::npos);
 	}
@@ -198,8 +199,10 @@ TEST_CASE("every network size and Purger pressure makes a whole, playable networ
 				play(w, 30);
 				CHECK(w.cycle > 0);
 			}
-	// the standard choices are the defaults, so old seeds make the same network
-	CHECK(text(generate(3, campaignOptions(NetworkSize::Standard, Pressure::Standard))) == text(generate(3)));
+	// the played networks grow with the choice, and all are bigger than the test default
+	CHECK(campaignOptions(NetworkSize::Small, Pressure::Standard).subnets > GenOptions{}.subnets);
+	CHECK(campaignOptions(NetworkSize::Standard, Pressure::Standard).subnets > campaignOptions(NetworkSize::Small, Pressure::Standard).subnets);
+	CHECK(campaignOptions(NetworkSize::Large, Pressure::Standard).subnets > campaignOptions(NetworkSize::Standard, Pressure::Standard).subnets);
 }
 
 TEST_CASE("high Purger pressure brings more swarms than low")
@@ -260,12 +263,17 @@ TEST_CASE("a version 1 save still loads, without a route")
 	CHECK(back.tokenHistory.size() == 1);
 	a.tokenPrice = back.tokenPrice;
 	a.tokenHistory = back.tokenHistory;
+	// and an old save knows the whole map
+	CHECK(back.charts.empty());
+	CHECK(back.chart(0) == Chart::Visited);
+	a.charts = back.charts;
 	CHECK(text(back) == text(a));
 }
 
 TEST_CASE("a plotted route is saved")
 {
 	World w = generate(1);
+	chartAll(w);
 	Agent& me = w.me();
 	int far = -1;
 	for (int s = 0; s < int(w.subnets.size()); ++s)

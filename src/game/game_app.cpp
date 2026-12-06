@@ -274,7 +274,28 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_hud.onEndWar = [this](bool terminate) { endWarNow(terminate); };
 	m_hud.onNewGame = [this] { openNewGame(m_seed + 1); };
 	m_hud.onAutopilot = [this] {
-		if (m_battle && !m_battle->over() && !m_bview.animating()) aiPlot(*m_battle, m_battle->player);
+		if (!m_battle || m_battle->over()) return;
+		m_battleAuto = !m_battleAuto;
+		if (m_battleAuto) holdPosition(*m_battle, m_battle->player);	// the AI plots from here on
+		if (m_battleAuto && !m_bview.animating()) aiPlot(*m_battle, m_battle->player);
+		syncBattleHud();
+	};
+	m_hud.onPause = [this] {
+		if (!m_battle || m_battle->over()) return;
+		m_battlePaused = !m_battlePaused;
+		syncBattleHud();
+	};
+	m_hud.onStep = [this] {
+		if (!m_battle || m_battle->over() || !m_battlePaused || m_bview.animating()) return;
+		if (m_battleAuto) aiPlot(*m_battle, m_battle->player);
+		executeRound();
+	};
+	m_hud.onSpeed = [this] {
+		m_battleSpeed = m_battleSpeed == 1 ? 2 : 1;
+		syncBattleHud();
+	};
+	m_hud.onHold = [this] {
+		if (m_battle && !m_battle->over()) holdPosition(*m_battle, m_battle->player);
 	};
 	return true;
 }
@@ -297,10 +318,10 @@ void GameApp::shutdown()
 	glfwTerminate();
 }
 
-void GameApp::frameMap()
+void GameApp::frameMap(bool glide)
 {
 	const fx::Box vp{ 0.f, 0.f, float(m_width), float(m_height) };
-	m_map.frame(m_world, vp, m_hud.mapArea(vp));
+	m_map.frame(m_world, vp, m_hud.mapArea(vp), glide);
 }
 
 void GameApp::layout() { m_gui.setArea("Hud", { 0.f, 0.f, float(m_width), float(m_height) }); }
@@ -455,10 +476,15 @@ void GameApp::endTurnAnimated()
 {
 	if (m_map.animating() || m_battle || m_quest || m_rift || m_world.pendingBattle >= 0 || campaignHeld()) return;
 	m_map.beforeTurn(m_world);
+	const auto charted = [&] { return std::count_if(m_world.charts.begin(), m_world.charts.end(), [](Chart c) { return c != Chart::Hidden; }); };
+	const auto before = charted();
 	endTurn(m_world);
+	// new subnets on the charts: the camera widens to take them in once the rigs land
+	if (charted() > before) m_reframe = true;
 	autosave();
 	// bursts where things happened, as the rigs get there
 	for (const SimEvent& e : m_world.events) {
+		if (e.subnet < 0 || !m_world.charted(e.subnet)) continue;	// out of the scanner's reach
 		const glm::vec3 at = m_map.subnetPos(m_world, e.subnet);
 		const float delay = MapView::kTurnAnim * 0.75f + 0.1f * float(m_effects.active() % 4);
 		switch (e.type) {
@@ -478,10 +504,21 @@ void GameApp::openBattle()
 	if (s < 0) return;
 	m_battle = startBattle(m_world, s);
 	m_bview.reset();
+	// it opens paused: a look at the field and the first orders, then Space
+	m_battlePaused = true;
+	m_battleAuto = false;
+	syncBattleHud();
 	m_hud.battle = &*m_battle;
 	m_hud.battleView = &m_bview;
 	frameBattle();
 	m_hud.toast(m_battle->raid ? "Black-hats engage you!" : "Purgers engage you!", true);
+}
+
+void GameApp::syncBattleHud()
+{
+	m_hud.battlePaused = m_battlePaused;
+	m_hud.battleSpeed = m_battleSpeed;
+	m_hud.battleAuto = m_battleAuto;
 }
 
 void GameApp::frameBattle()
@@ -644,6 +681,7 @@ void GameApp::onCursor(double x, double y)
 {
 	const glm::vec2 p{ float(x), float(y) };
 	if (m_panning) {
+		m_map.stopGlide();
 		m_map.camera.pan(p.x - m_panFrom.x, p.y - m_panFrom.y, float(m_height));
 		m_panFrom = p;
 	}
@@ -679,12 +717,19 @@ void GameApp::onButton(int button, bool down)
 				m_ui.released = true;
 			}
 		}
-		// left click: lock a hostile, else plot a move; right click: plot a move
-		if ((button == 0 || button == 1) && down && !m_hud.overPanel(m_ui.mouse) && !m_battle->over() && !m_bview.animating()) {
+		// left click: lock a hostile, else order a move; right click: order a move.
+		// Orders hold while the clock runs: they start with the next round.
+		if ((button == 0 || button == 1) && down && !m_hud.overPanel(m_ui.mouse) && !m_battle->over()) {
 			const int u = button == 0 ? m_bview.pick(*m_battle, m_ui.mouse, view()) : -1;
 			glm::vec2 g;
 			if (u >= 0 && m_battle->hostile(m_battle->player, u)) plotTarget(*m_battle, m_battle->player, u);
-			else if (m_bview.ground(m_ui.mouse, view(), g)) plotMove(*m_battle, m_battle->player, g);
+			else if (m_bview.ground(m_ui.mouse, view(), g)) {
+				if (m_battleAuto) {
+					m_battleAuto = false;	// taking the stick back
+					syncBattleHud();
+				}
+				orderMove(*m_battle, m_battle->player, g);
+			}
 		}
 		m_gui.mouseButton(button, down);
 		return;
@@ -723,7 +768,10 @@ void GameApp::onScroll(double dy)
 		return;
 	}
 	if (m_battle) m_bview.camera.zoom(float(dy));
-	else m_map.camera.zoom(float(dy));
+	else {
+		m_map.stopGlide();
+		m_map.camera.zoom(float(dy));
+	}
 }
 
 void GameApp::startQuestConsole(int contract)
@@ -796,8 +844,15 @@ void GameApp::onKey(int key, bool down)
 	}
 	if (m_battle) {
 		switch (key) {
-		case GLFW_KEY_SPACE:
-		case GLFW_KEY_ENTER: executeRound(); break;
+		case GLFW_KEY_SPACE:	// pause or resume; leave once it is over
+			if (m_battle->over()) executeRound();
+			else m_hud.onPause();
+			break;
+		case GLFW_KEY_ENTER:	// one round while paused
+			if (m_battle->over()) executeRound();
+			else m_hud.onStep();
+			break;
+		case GLFW_KEY_X: m_hud.onSpeed(); break;
 		case GLFW_KEY_A:
 			if (m_hud.onAutopilot) m_hud.onAutopilot();
 			break;
@@ -845,6 +900,7 @@ void GameApp::onKey(int key, bool down)
 		return;
 	}
 	const float step = m_map.camera.distance * 0.04f;
+	m_map.stopGlide();
 	switch (key) {
 	case GLFW_KEY_SPACE:
 	case GLFW_KEY_ENTER: endTurnAnimated(); break;
@@ -930,6 +986,16 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		detail::syncWing(m_world);
 		m_world.pendingBattle = s;
 		openBattle();
+	} else if (op == "order") {	// order X Y: battle units, a standing move order
+		glm::vec2 to;
+		if (!m_battle || !(in >> to.x >> to.y)) return false;
+		orderMove(*m_battle, m_battle->player, to);
+	} else if (op == "pause") {	// pause: the battle clock stops, or starts again
+		if (!m_battle) return false;
+		m_hud.onPause();
+	} else if (op == "step") {	// step: one battle round while paused
+		if (!m_battle) return false;
+		m_hud.onStep();
 	} else if (op == "plot") {	// plot X Y: battle units, the player's move
 		glm::vec2 to;
 		if (!m_battle || !(in >> to.x >> to.y)) return false;
@@ -938,6 +1004,8 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int u = -1;
 		if (!m_battle || !(in >> u)) return false;
 		if (!plotTarget(*m_battle, m_battle->player, u)) return false;
+	} else if (op == "chart") {	// chart: (debug) the whole network on the player's charts
+		chartAll(m_world);
 	} else if (op == "tab") {	// tab NAME: market, shop, jobs, rig or clinic while docked
 		std::string name;
 		if (!(in >> name) || !m_hud.openTab(name)) return false;
@@ -1241,8 +1309,10 @@ void GameApp::frame(float dt, bool capture)
 		frameRift();
 	}
 
+	// a paused battle stops its clock: rigs, shots and effects hold still
+	const float battleDt = !m_battle ? dt : m_battlePaused && !m_battle->over() ? 0.f : dt * float(m_battleSpeed);
 	m_map.update(dt);
-	m_bview.update(dt);
+	m_bview.update(battleDt);
 	m_rview.update(dt);
 	m_hud.tick(dt);
 	glm::vec2 riftAim{ 0.f };
@@ -1274,7 +1344,16 @@ void GameApp::frame(float dt, bool capture)
 	}
 	// hostiles engaged during the turn: fight once the rigs get there
 	if (!m_battle && !m_rift && m_world.pendingBattle >= 0 && !m_map.animating()) openBattle();
+	// the battle clock: the next round starts as soon as the last has played out
+	if (m_battle && !m_battlePaused && !m_battle->over() && !m_bview.animating()) {
+		if (m_battleAuto) aiPlot(*m_battle, m_battle->player);
+		executeRound();
+	}
 	m_hud.busy = m_rift ? false : m_battle ? m_bview.animating() : m_map.animating();
+	if (m_reframe && !m_map.animating() && !m_battle && !m_rift) {
+		m_reframe = false;
+		frameMap(true);
+	}
 	m_list.clear();
 	m_lines.clear();
 	if (m_rift) {
@@ -1286,7 +1365,7 @@ void GameApp::frame(float dt, bool capture)
 	} else {
 		m_map.build(m_world, m_hud.selected, m_hud.hovered >= 0 ? m_hud.hovered : m_hud.selected, m_list, m_lines);
 	}
-	m_effects.update(dt);
+	m_effects.update(m_battle ? battleDt : dt);
 	m_effects.collect(m_list);
 
 	const glm::vec3 background(0.005f, 0.012f, 0.025f);

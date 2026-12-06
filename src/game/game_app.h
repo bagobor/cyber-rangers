@@ -81,7 +81,7 @@ private:
 	void shutdown();
 	void frame(float dt, bool capture);
 	void layout();
-	void frameMap();
+	void frameMap(bool glide = false);
 	void draw(const std::string& panel, const fx::Box& area);
 	void endTurnAnimated();
 	void jump(int subnet);
@@ -174,6 +174,7 @@ private:
 		float scrolled = 0.f;	///< a panel drag not yet turned into wheel steps
 	} m_touch;
 	float m_uiScale = 1.f;
+	bool m_reframe = false;	///< frame the map again once the turn's moves end (new subnets charted)
 	double m_lastTouch = -1.0;	///< glfwGetTime() of the page's last touch event
 
 	GLFWwindow* m_window = nullptr;
@@ -209,6 +210,11 @@ private:
 	Hud m_hud{ m_world, m_map };
 	Effects m_effects;
 	std::optional<Battle> m_battle;
+	/// The battle clock: rounds play one after another unless paused.
+	bool m_battlePaused = true;
+	int m_battleSpeed = 1;
+	bool m_battleAuto = false;	///< the AI plots the player's rig every round
+	void syncBattleHud();
 	std::vector<QuestDef> m_quests;		///< data/quests, loaded once
 	std::optional<QuestRun> m_quest;	///< the console, while a text quest runs
 	BattleView m_bview{ m_meshes };

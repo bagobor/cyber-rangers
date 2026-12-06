@@ -50,8 +50,12 @@ public:
 
 	std::function<void()> onEndTurn;
 	std::function<void(int subnet)> onJump;
-	std::function<void()> onExecute;		///< battle: play the round (or leave when it is over)
-	std::function<void()> onAutopilot;		///< battle: let the AI plot the player's round
+	std::function<void()> onExecute;		///< battle: leave it once it is over
+	std::function<void()> onAutopilot;		///< battle: the AI flies the player's rig, or stops
+	std::function<void()> onPause;			///< battle: pause the clock, or resume it
+	std::function<void()> onStep;			///< battle: play one round while paused
+	std::function<void()> onSpeed;			///< battle: 1x or 2x
+	std::function<void()> onHold;			///< battle: drop the move order
 	std::function<void(int contract)> onStartQuest;	///< opens the console for a quest contract
 	std::function<void()> onCloseQuest;		///< settles the quest and closes the console
 	std::function<void()> onDive;			///< dives into the rift in the player's subnet
@@ -103,6 +107,10 @@ public:
 
 	/// Set while a battle is on screen.
 	Battle* battle = nullptr;
+	/// The battle clock (GameApp): paused, how fast, and whether the AI flies the rig.
+	bool battlePaused = true;
+	int battleSpeed = 1;
+	bool battleAuto = false;
 	const BattleView* battleView = nullptr;
 	/// Set while the console of a text quest is open: it takes the mouse.
 	QuestRun* quest = nullptr;
@@ -160,6 +168,8 @@ private:
 	float section(fx::Painter& p, const fx::Box& in, float y, const std::string& label, const std::string& note = {});
 	void topBar(fx::Painter& p, const fx::Box& area);
 	void labels(fx::Painter& p, const fx::Box& area);
+	/// A tag over the player's rig; at the edge of the map, pointing to it, when the rig is out of view.
+	void youTag(fx::Painter& p, const fx::Box& area);
 	/// A small card by the cursor for the subnet under it: who holds it, what is there, how far it is.
 	void hoverCard(fx::Painter& p, const fx::Box& area);
 	void subnetPanel(fx::Painter& p, const fx::Box& b);

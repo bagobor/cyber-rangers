@@ -303,6 +303,7 @@ int openRift(World& w, int subnet, int tier, int cycles)
 	const int existing = riftIn(w, subnet);
 	if (existing >= 0) return existing;
 	w.rifts.push_back({ subnet, std::clamp(tier, 1, 3), cycles });
+	reveal(w, subnet);	// its signal shows on the player's charts
 	return int(w.rifts.size()) - 1;
 }
 

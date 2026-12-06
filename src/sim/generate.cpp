@@ -126,19 +126,25 @@ GenOptions campaignOptions(NetworkSize n, Pressure p, const std::string& handle)
 	o.network = n;
 	o.difficulty = p;
 	o.handle = handle;
+	// the played networks: bigger than the defaults, which tests and debug runs keep
 	switch (n) {
 	case NetworkSize::Small:
-		o.subnets = 14;
-		o.rangers = 7;
-		o.pirates = 2;
-		o.size = { 86.f, 52.f };
+		o.subnets = 22;
+		o.rangers = 10;
+		o.pirates = 3;
+		o.size = { 110.f, 66.f };
 		break;
-	case NetworkSize::Standard: break;
+	case NetworkSize::Standard:
+		o.subnets = 32;
+		o.rangers = 16;
+		o.pirates = 5;
+		o.size = { 140.f, 84.f };
+		break;
 	case NetworkSize::Large:
-		o.subnets = 26;
-		o.rangers = 14;
-		o.pirates = 4;
-		o.size = { 124.f, 74.f };
+		o.subnets = 46;
+		o.rangers = 22;
+		o.pirates = 7;
+		o.size = { 170.f, 102.f };
 		break;
 	}
 	switch (p) {
@@ -371,6 +377,9 @@ World generate(uint64_t seed, const GenOptions& o)
 		addAgent(a);
 	}
 	detail::spawnPrime(w);
+	// the player's charts: home and its neighbours, and the Deep Subnet
+	w.charts.assign(size_t(n), Chart::Hidden);
+	explore(w, w.me().subnet);
 	// the front already burns next to the Deep Subnet
 	for (int l : w.subnets[size_t(w.deepSubnet)].links) w.subnets[size_t(l)].infection = 0.25f;
 

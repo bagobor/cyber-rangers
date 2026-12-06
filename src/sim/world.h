@@ -309,6 +309,10 @@ struct Research {
 	bool compiled = false;	///< the handshake protocol is ready to load
 };
 
+/// How much of a subnet the player has charted (the map's fog of war).
+/// Seen: the map shows it and its owner. Visited: its servers too.
+enum class Chart : uint8_t { Hidden, Seen, Visited };
+
 /// The new-game screen's two choices (campaignOptions() turns them into numbers).
 enum class NetworkSize : uint8_t { Small, Standard, Large };
 enum class Pressure : uint8_t { Low, Standard, High };
@@ -329,8 +333,8 @@ struct GenOptions {
 	Pressure difficulty = Pressure::Standard;
 };
 
-/// A campaign's numbers from the new-game screen's choices. Standard and
-/// Standard give the defaults above.
+/// A campaign's numbers from the new-game screen's choices. Every network
+/// size is bigger than the defaults above, which tests and debug runs use.
 GenOptions campaignOptions(NetworkSize n, Pressure p, const std::string& handle = {});
 
 struct World {
@@ -369,6 +373,8 @@ struct World {
 	/// Token prices in credits now, and once a cycle for the last kTokenHistory cycles (finance.h).
 	std::array<float, kTokens> tokenPrice{};
 	std::vector<std::array<float, kTokens>> tokenHistory;
+	/// The player's charts, one per subnet. Empty = all charted (saves before version 5).
+	std::vector<Chart> charts;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
@@ -377,6 +383,11 @@ struct World {
 	/// Agents in a subnet (not travelling), alive.
 	std::vector<int> agentsIn(int subnet) const;
 	int countIn(int subnet, AgentKind kind) const;
+	Chart chart(int subnet) const
+	{
+		return charts.empty() ? Chart::Visited : charts[size_t(subnet)];
+	}
+	bool charted(int subnet) const { return chart(subnet) != Chart::Hidden; }
 };
 
 World generate(uint64_t seed, const GenOptions& o = {});
@@ -398,12 +409,22 @@ int sellPrice(const Server& s, Good g);
 int buyPriceFor(const Agent& a, const Server& s, Good g);
 int sellPriceFor(const Agent& a, const Server& s, Good g);
 
+/// The player reached `subnet`: it is charted as visited and its neighbours
+/// as seen (two links out with a working Ping-Radar). The Deep Subnet always shows.
+void explore(World& w, int subnet);
+/// Charts a subnet as seen, when it is not charted already: a contract's
+/// destination, a rift's signal.
+void reveal(World& w, int subnet);
+/// Charts the whole network as visited (debug, tests).
+void chartAll(World& w);
+
 /// Player and AI orders. False (with `why`) when the order is not possible now.
 bool orderJump(World& w, int agent, int subnet, std::string* why = nullptr);
 /// The quickest way from the agent's subnet to `subnet`, in cycles: the hops
 /// in order, the first one linked to where it is. It goes around quarantined
 /// subnets and the Deep Subnet (either may be the end) and pays 4 cycles
-/// extra for a subnet with Purgers on the way. Empty when there is none.
+/// extra for a subnet with Purgers on the way. The player's routes keep to
+/// charted subnets. Empty when there is none.
 std::vector<int> findRoute(const World& w, int agent, int subnet);
 /// Cycles a route takes, jump by jump, for this rig.
 int routeTurns(const World& w, int agent, const std::vector<int>& route);

@@ -216,11 +216,45 @@ bool orderJump(World& w, int id, int subnet, std::string* why)
 	return true;
 }
 
+void explore(World& w, int subnet)
+{
+	const int n = int(w.subnets.size());
+	if (subnet < 0 || subnet >= n) return;
+	if (w.charts.size() != size_t(n)) return;	// an old save: all charted
+	w.charts[size_t(subnet)] = Chart::Visited;
+	const Agent& me = w.me();
+	const int reach = moduleStrength(me, ModuleKind::PingRadar) > 0.f ? 2 : 1;
+	std::vector<int> ring{ subnet };
+	for (int step = 0; step < reach; ++step) {
+		std::vector<int> next;
+		for (int s : ring)
+			for (int l : w.subnets[size_t(s)].links)
+				if (w.charts[size_t(l)] == Chart::Hidden) {
+					w.charts[size_t(l)] = Chart::Seen;
+					next.push_back(l);
+				} else if (step + 1 < reach) {
+					next.push_back(l);
+				}
+		ring = std::move(next);
+	}
+	if (w.deepSubnet >= 0) reveal(w, w.deepSubnet);
+}
+
+void reveal(World& w, int subnet)
+{
+	if (subnet < 0 || size_t(subnet) >= w.charts.size()) return;
+	if (w.charts[size_t(subnet)] == Chart::Hidden) w.charts[size_t(subnet)] = Chart::Seen;
+}
+
+void chartAll(World& w) { w.charts.assign(w.subnets.size(), Chart::Visited); }
+
 std::vector<int> findRoute(const World& w, int id, int target)
 {
 	const Agent& a = w.agents[size_t(id)];
 	const int n = int(w.subnets.size());
 	if (target < 0 || target >= n || target == a.subnet) return {};
+	const bool charts = a.kind == AgentKind::Player;	// the player knows only what it has charted
+	if (charts && !w.charted(target)) return {};
 	std::vector<int> cost(size_t(n), INT32_MAX), prev(size_t(n), -1);
 	std::vector<bool> done(size_t(n), false);
 	cost[size_t(a.subnet)] = 0;
@@ -233,6 +267,7 @@ std::vector<int> findRoute(const World& w, int id, int target)
 		for (int v : w.subnets[size_t(u)].links) {
 			const Subnet& s = w.subnets[size_t(v)];
 			if (v != target && (s.quarantined || s.deep)) continue;	// only as the end of the route
+			if (charts && !w.charted(v)) continue;
 			const int extra = v != target && w.countIn(v, AgentKind::Purger) > 0 ? 4 : 0;
 			const int c = cost[size_t(u)] + jumpTurns(w, u, v, &a) + extra;
 			if (c < cost[size_t(v)]) {
@@ -265,7 +300,10 @@ bool orderRoute(World& w, int id, int subnet, std::string* why)
 	if (a.travelling()) return fail(why, "already in transit");
 	if (subnet < 0 || subnet >= int(w.subnets.size()) || subnet == a.subnet) return fail(why, "no such route");
 	std::vector<int> route = findRoute(w, id, subnet);
-	if (route.empty()) return fail(why, "no open route: quarantined subnets in the way");
+	if (route.empty())
+		return fail(why, a.kind == AgentKind::Player && !w.charted(subnet) ? "uncharted: explore toward it first"
+			: a.kind == AgentKind::Player ? "no charted route: quarantined or uncharted subnets in the way"
+			: "no open route: quarantined subnets in the way");
 	if (!orderJump(w, id, route.front(), why)) return false;
 	route.erase(route.begin());
 	a.route = std::move(route);
@@ -761,8 +799,10 @@ void reinforce(World& w)
 void spawn(World& w)
 {
 	// new swarms in fallen subnets and the Deep Subnet
+	// a bigger network holds more swarms: the cap's numbers are for 18 subnets
 	const float pressure = w.options.pressure;
-	const int cap = std::min(int(24.f * pressure), int(float(5 + w.cycle / 8) * pressure));
+	const float room = pressure * std::max(1.f, float(w.subnets.size()) / 18.f);
+	const int cap = std::min(int(24.f * room), int(float(5 + w.cycle / 8) * room));
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
 		const Subnet& s = w.subnets[size_t(i)];
 		if (!s.quarantined || purgerCount(w) >= cap) continue;
@@ -781,7 +821,7 @@ void spawn(World& w)
 	// black-hats come back
 	int pirates = 0;
 	for (const Agent& a : w.agents) pirates += a.alive && a.kind == AgentKind::Pirate;
-	if (pirates < 3 && w.rng.chance(0.08f)) {
+	if (pirates < w.options.pirates && w.rng.chance(0.08f)) {
 		std::vector<int> fringe;
 		for (int i = 0; i < int(w.subnets.size()); ++i)
 			if (!w.subnets[size_t(i)].quarantined && w.subnets[size_t(i)].fleet == 0) fringe.push_back(i);
@@ -927,6 +967,7 @@ void endTurn(World& w)
 		a.destination = -1;
 		a.travelTotal = 0;
 		if (a.kind == AgentKind::Player) {
+			explore(w, a.subnet);
 			const Subnet& s = w.subnets[size_t(a.subnet)];
 			const int p = w.countIn(a.subnet, AgentKind::Purger);
 			const bool hostiles = p > 0 || w.countIn(a.subnet, AgentKind::Pirate) > 0 ||

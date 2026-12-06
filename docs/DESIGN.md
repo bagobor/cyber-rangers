@@ -492,6 +492,53 @@ them.
 - **Save version 4** adds `Agent::deposit`, `debt`, `debtDue`, `tokens` and `tokenCost` and
   the world's token prices and price history. Older saves load with today's opening prices.
 
+## After milestone 8: exploration, bigger networks and the battle clock
+
+Play feedback: the map was small, the rig hard to find, the floor empty, the whole network
+known from cycle 0, and battles a series of Execute clicks.
+
+- **Charts** (`World::charts`, one `Chart` per subnet: Hidden, Seen, Visited): a new pilot
+  knows the home subnet (visited), its neighbours (seen) and the Deep Subnet. `explore()`
+  runs whenever the player's rig stands in a subnet (on arrival, and from `detail::syncWing()`
+  after any rule moves it): the subnet becomes visited and its neighbours seen, two links out
+  with a working Ping-Radar. `reveal()` marks a subnet seen: a job's destination when the
+  player takes it, a rift as it opens, Vex Corrin's subnet after the trace. The map hides
+  Hidden subnets, their links, rigs and events; a charted subnet's links into the unknown fade
+  out after a stub. A seen subnet shows its owner and who is there, never its servers. The
+  player's `findRoute()` keeps to charted subnets; AI rigs know the whole network.
+  `chartAll()` charts everything (the `chart` debug step and tests that need old routes).
+  **Save version 5** adds the charts; older saves load fully charted.
+- **Bigger networks**: campaigns now generate Small 22 subnets (110x66 map units, 10 Rangers,
+  3 black-hat crews), Standard 32 (140x84, 16, 5) and Large 46 (170x102, 22, 7). `GenOptions`
+  keeps the old 18-subnet defaults, so tests, seeds and headless debug runs stay as they were.
+  The swarm cap grows with the network (its numbers are for 18 subnets); the spawn chance per
+  fallen subnet does not, since a bigger network already has more of them. Black-hats come
+  back up to the campaign's crew count. With the player sitting the war out
+  (`tools/balance/network_size.cpp`, 20 seeds, Standard pressure):
+
+  | Network | Fallen by cycle 50 | 100 | 150 | 200 | 250 | Mesh fell by 300 |
+  |---|---|---|---|---|---|---|
+  | default (18) | 23% | 52% | 65% | 69% | 68% | 15/20, mean cycle 171 |
+  | Small (22) | 26% | 45% | 56% | 60% | 62% | 7/20, mean cycle 171 |
+  | Standard (32) | 23% | 49% | 58% | 62% | 64% | 3/20, mean cycle 166 |
+  | Large (46) | 19% | 37% | 49% | 53% | 56% | 0/20 |
+
+  The front moves at the same pace; a bigger network takes longer to fall as a whole.
+- **The map**: the camera frames the charted subnets (at least 11x6.5 world units) and glides
+  to take in new charts once a turn's moves end; F frames them again. The floor carries
+  circuitry with pulses running along it, chips with blinking lights and motes rising out of
+  it; packets run both ways along charted links. The player's rig has sonar rings, a beam of
+  light, a chevron and a HUD tag (with an arrow on the map's edge when it is out of view).
+- **The battle clock** (GDD's interactive combat, "pause and plan"): the round rules are
+  unchanged, and the game plays the rounds one after another as soon as the last one has
+  played out (about 1.9 seconds at 1x, half that at 2x). A battle opens paused. Pausing stops
+  the battle's clock outright, shots and effects included. Orders hold while the clock runs
+  and start with the next round: a click in the arena gives a standing move order
+  (`orderMove()`: `Combatant::goal`, one round's speed at a time until the rig gets within 0.8
+  of it; `holdPosition()` drops it), a click on a hostile locks it, and mounts switch on or off.
+  Enter (STEP) plays one round while paused, which is the old turn-based play. The autopilot
+  is now a switch: on, the AI plots the rig every round; a click in the arena takes it back.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

@@ -146,6 +146,7 @@ TEST_CASE("hiring takes the fee, fills the wing up to its cap and empties the bo
 TEST_CASE("the wing jumps, flies routes and docks with the player")
 {
 	World w = generate(3);
+	chartAll(w);
 	const int wm = hire(w);
 	orderUndock(w, w.player);
 	CHECK(w.agents[size_t(wm)].docked == -1);

@@ -237,6 +237,7 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	if (quest || ended || deciding || rangerOpen || menu != Menu::None) m_in = &blocked;
 
 	labels(p, area);
+	youTag(p, area);
 	jobMarkers(p, area);
 	topBar(p, area);
 
@@ -289,13 +290,17 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 	const float lineH = 14.f;
 	for (int i = 0; i < int(m_w.subnets.size()); ++i) {
 		const Subnet& s = m_w.subnets[size_t(i)];
+		if (!m_w.charted(i)) continue;
 		glm::vec2 at;
 		// the Deep Subnet's ring is wide and has neighbours below: its label sits above it
 		if (!m_map.project(m_map.subnetPos(m_w, i) + glm::vec3(0.f, 0.f, s.deep ? -1.3f : 0.8f), area, at)) continue;
 		Label l;
 		l.selected = i == selected;
-		const glm::vec4 nameColor = s.deep || s.quarantined ? ui::bad : (l.selected ? glm::vec4(1.f, 0.95f, 0.65f, 1.f) : ui::text);
+		const bool visited = m_w.chart(i) == Chart::Visited || s.deep;
+		const glm::vec4 nameColor = s.deep || s.quarantined ? ui::bad
+			: l.selected ? glm::vec4(1.f, 0.95f, 0.65f, 1.f) : visited ? ui::text : ui::withAlpha(ui::dim, 0.9f);
 		l.lines.push_back({ s.name, nameColor });
+		if (!visited) l.lines.push_back({ "uncharted", ui::withAlpha(ui::dim, 0.75f) });
 		const int swarms = m_w.countIn(i, AgentKind::Purger);
 		if (s.deep) {
 			if (m_w.wardenPrime >= 0 && m_w.agents[size_t(m_w.wardenPrime)].alive) l.lines.push_back({ "Warden Prime", ui::bad });
@@ -439,6 +444,43 @@ void Hud::topBar(fx::Painter& p, const fx::Box& area)
 	p.popClip();
 }
 
+void Hud::youTag(fx::Painter& p, const fx::Box& area)
+{
+	const Agent& me = m_w.me();
+	if (!me.alive) return;
+	glm::vec2 at;
+	if (!m_map.project(m_map.agentPos(m_w, me.id) + glm::vec3(0.f, 0.55f, 0.f), area, at)) return;
+	const std::string name = m_w.options.handle.empty() ? "You" : m_w.options.handle;
+	const float t = m_map.time();
+	const fx::Box view = mapArea(area).inset(18.f);
+	const glm::vec4 c = ui::cyan;
+	const float w = p.textWidth(name, true) + 16.f, h = 18.f;
+	if (view.contains(at)) {
+		// a plate over the rig with a pointer down to it, bobbing a little
+		const float bob = 3.f * std::sin(t * 2.4f);
+		const glm::vec2 tip{ at.x, at.y - 4.f + bob };
+		const fx::Box b{ tip.x - w * 0.5f, tip.y - 8.f - h, tip.x + w * 0.5f, tip.y - 8.f };
+		p.triangle({ tip.x - 6.f, b.y1 }, { tip.x + 6.f, b.y1 }, tip, c);
+		p.roundRect(b, ui::withAlpha(ui::panel, 0.92f), 2.f, c, 1.5f);
+		p.text(b, name, c, fx::Align::Center, true);
+		return;
+	}
+	// out of view: a marker on the map's edge, its arrow toward the rig
+	const glm::vec2 centre{ (view.x0 + view.x1) * 0.5f, (view.y0 + view.y1) * 0.5f };
+	glm::vec2 d = at - centre;
+	const float k = std::min(std::abs(d.x) > 1e-3f ? view.w() * 0.5f / std::abs(d.x) : 1e9f,
+		std::abs(d.y) > 1e-3f ? view.h() * 0.5f / std::abs(d.y) : 1e9f);
+	const glm::vec2 edge = centre + d * std::min(k, 1.f);
+	d = glm::normalize(d);
+	const glm::vec2 side{ -d.y, d.x };
+	const glm::vec2 tip = edge + d * 2.f, back = edge - d * 14.f;
+	p.triangle(tip, back + side * 9.f, back - side * 9.f, c);
+	const glm::vec2 lc = back - d * (h * 0.5f + 8.f + std::abs(d.x) * w * 0.5f);
+	const fx::Box b{ lc.x - w * 0.5f, lc.y - h * 0.5f, lc.x + w * 0.5f, lc.y + h * 0.5f };
+	p.roundRect(b, ui::withAlpha(ui::panel, 0.92f), 2.f, c, 1.5f);
+	p.text(b, name, c, fx::Align::Center, true);
+}
+
 void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 {
 	const glm::vec2 mouse = m_in->mouse;
@@ -456,6 +498,7 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 		if (s.quarantined) lines.push_back({ "Quarantined: Purger code holds it", ui::bad });
 		else if (s.infection > 0.f) lines.push_back({ "Infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%", ui::warn });
 		else lines.push_back({ "Clean", ui::good });
+		if (m_w.chart(i) == Chart::Seen) lines.push_back({ "Uncharted: fly here to map its servers", ui::dim });
 	}
 	const int swarms = m_w.countIn(i, AgentKind::Purger), rangers = m_w.countIn(i, AgentKind::Ranger) - (me.subnet == i && !me.travelling());
 	const int pirates = m_w.countIn(i, AgentKind::Pirate);
@@ -477,7 +520,7 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 	} else if (const std::vector<int> route = findRoute(m_w, m_w.player, i); !route.empty()) {
 		how = count(int(route.size()), "jump", "jumps") + ", " + count(routeTurns(m_w, m_w.player, route), "cycle", "cycles");
 		hint = "Right-click to plot the route";
-	} else { how = "No open route"; howColor = ui::bad; }
+	} else { how = "No charted route: explore toward it"; howColor = ui::bad; }
 	lines.push_back({ how, howColor });
 
 	float w = p.textWidth(s.name) + 24.f;
@@ -566,7 +609,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 			if (button(p, row(in, y, 28.f), Icon::Route, label, !busy && me.downTurns == 0, true) && onJump) onJump(selected);
 			y += 6.f;
 		} else {
-			p.text(row(in, y, 18.f), "No open route: quarantined subnets in the way", ui::dim, fx::Align::Left, true);
+			p.text(row(in, y, 18.f), "No charted route: explore toward it", ui::dim, fx::Align::Left, true);
 		}
 		y += 30.f;
 	}
@@ -584,8 +627,12 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 
 	y = riftBox(p, in, y);
 
-	// servers
-	if (!s.servers.empty()) {
+	// servers: known once the rig has been here
+	if (!s.deep && m_w.chart(selected) != Chart::Visited) {
+		y = section(p, in, y, "Servers");
+		p.text(row(in, y, 18.f), "Uncharted. Fly here to map its servers.", ui::dim, fx::Align::Left, true);
+		y += 22.f;
+	} else if (!s.servers.empty()) {
 		y = section(p, in, y, "Servers");
 		for (int sv : s.servers) {
 			if (y + 26.f > in.y1) break;
@@ -1205,6 +1252,19 @@ void Hud::drawBattle(fx::Painter& p, const fx::Box& area)
 	rigPanel(p, { area.x1 - 340.f, top, area.x1 - 12.f, bottom });
 	logPanel(p, { area.x0 + 12.f, area.y1 - feedH - 12.f, area.x1 - 262.f, area.y1 - 12.f });
 	executePanel(p, { area.x1 - 250.f, area.y1 - feedH - 12.f, area.x1 - 12.f, area.y1 - 12.f });
+	// while paused, a plate over the arena says so and what to do
+	if (battlePaused && !battle->over()) {
+		const fx::Box map = mapArea(area);
+		const std::string head = battle->round == 0 ? "Hostiles on the scanner. The clock waits for you." : "Paused";
+		const std::string how = touch ? "Tap to fly there, tap a hostile to lock it, Resume to fight."
+			: "Click to fly there, click a hostile to lock it, Space to fight.";
+		const float w = std::max(p.textWidth(head), p.textWidth(how, true)) + 36.f;
+		const float cx = (map.x0 + map.x1) * 0.5f;
+		const fx::Box b{ cx - w * 0.5f, map.y0 + 8.f, cx + w * 0.5f, map.y0 + 54.f };
+		p.roundRect(b, ui::withAlpha(ui::panel, 0.9f), 2.f, ui::warn, 1.f);
+		p.text({ b.x0, b.y0 + 4.f, b.x1, b.y0 + 24.f }, head, ui::warn, fx::Align::Center);
+		p.text({ b.x0, b.y0 + 26.f, b.x1, b.y1 - 4.f }, how, ui::dim, fx::Align::Center, true);
+	}
 }
 
 void Hud::battleLabels(fx::Painter& p, const fx::Box& area)
@@ -1270,7 +1330,7 @@ void Hud::unitsPanel(fx::Painter& p, const fx::Box& b)
 				bar(p, { r.x0, r.y0 + 18.f, r.x1, r.y0 + 22.f }, float(c.hull) / float(std::max(1, c.maxHull)), hostiles ? ui::bad : ui::good);
 				if (c.maxFirewall > 0) bar(p, { r.x0, r.y0 + 23.f, r.x1, r.y0 + 25.f }, float(c.firewall) / float(c.maxFirewall), ui::cyan);
 			}
-			if (hostiles && c.active() && !busy && !bt.over() && m_in->released && r.contains(m_in->mouse) && r.contains(m_in->pressAt))
+			if (hostiles && c.active() && !bt.over() && m_in->released && r.contains(m_in->mouse) && r.contains(m_in->pressAt))
 				plotTarget(bt, bt.player, u);
 			y += 32.f;
 		}
@@ -1367,12 +1427,12 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 			me.pos = keep;
 		}
 		p.text({ r.x0 + 26.f, r.y0 + 31.f, r.x1 - 4.f, r.y0 + 46.f }, status, sc, fx::Align::Left, true);
-		if (button(p, { r.x1 - 50.f, r.y0, r.x1, r.y0 + 16.f }, mount.armed ? "ON" : "OFF", !busy && !bt.over() && !mount.broken()))
+		if (button(p, { r.x1 - 50.f, r.y0, r.x1, r.y0 + 16.f }, mount.armed ? "ON" : "OFF", !bt.over() && !mount.broken()))
 			toggleMount(bt, bt.player, m);
 		y += 52.f;
 	}
 	y += 4.f;
-	for (const char* line : { "Click the arena to move.", "Cross the red ring to break off." }) {
+	for (const char* line : { "Click the arena to fly there.", "Cross the red ring to break off." }) {
 		if (y + 16.f > in.y1) break;
 		p.text(row(in, y, 15.f), line, ui::dim, fx::Align::Left, true);
 		y += 15.f;
@@ -1421,17 +1481,38 @@ void Hud::executePanel(fx::Painter& p, const fx::Box& b)
 		if (button(p, btn, Icon::Undock, busy ? "..." : "BACK TO THE NET", !busy, true) && onExecute) onExecute();
 		return;
 	}
-	chip(p, in.x0, y, 18.f, Icon::Cycle, "Round " + std::to_string(bt.round + (busy ? 0 : 1)), ui::label, ui::label);
-	tip(row(in, y, 18.f), "Every unit moves and fires at once");
+	// the clock: round, paused or running, and how fast
+	chip(p, in.x0, y, 18.f, Icon::Cycle, "Round " + std::to_string(std::max(1, bt.round + (busy ? 0 : 1))), ui::label, ui::label);
+	tip(row(in, y, 18.f), "Every unit moves and fires at once, round after round");
+	p.text({ in.x0 + 100.f, y, in.x1, y + 18.f }, battlePaused ? "Paused" : battleSpeed > 1 ? "Live 2x" : "Live",
+		battlePaused ? ui::warn : ui::good, fx::Align::Right, true);
 	y += 26.f;
-	if (button(p, row(in, y, 26.f), Icon::Route, "AUTOPILOT  A", !busy && !bt.over()) && onAutopilot) onAutopilot();
-	tip(row(in, y, 26.f), "Let the AI plot your move and target");
+	{
+		const float half = (in.w() - 8.f) * 0.5f;
+		const fx::Box step{ in.x0, y, in.x0 + half, y + 26.f }, speed{ in.x0 + half + 8.f, y, in.x1, y + 26.f };
+		if (button(p, step, Icon::Cycle, "STEP", battlePaused && !busy && !bt.over()) && onStep) onStep();
+		tip(step, "Play one round, then wait again (Enter)");
+		if (button(p, speed, Icon::Speed, battleSpeed > 1 ? "SPEED 2x" : "SPEED 1x", !bt.over()) && onSpeed) onSpeed();
+		tip(speed, "How fast the rounds play (X)");
+	}
 	y += 32.f;
-	if (m_w.me().handshake && primeUnit(bt, m_w) >= 0 &&
-		button(p, row(in, y, 26.f), Icon::Warden, "HANDSHAKE  H", !busy && canHandshake(m_w, bt), true) && onHandshake)
-		onHandshake();
-	const fx::Box btn{ in.x0, in.y1 - 48.f, in.x1, in.y1 };
-	if (button(p, btn, Icon::Speed, busy ? "..." : "EXECUTE  Space", !busy, true) && onExecute) onExecute();
+	{
+		const float half = (in.w() - 8.f) * 0.5f;
+		const fx::Box ap{ in.x0, y, in.x0 + half, y + 26.f }, hold{ in.x0 + half + 8.f, y, in.x1, y + 26.f };
+		if (button(p, ap, Icon::Route, battleAuto ? "AUTO ON" : "AUTO OFF", !bt.over(), battleAuto) && onAutopilot) onAutopilot();
+		tip(ap, "The AI flies your rig and picks targets (A); a click in the arena takes it back");
+		const bool moving = bt.units[size_t(bt.player)].hasGoal;
+		if (button(p, hold, Icon::Firewall, "HOLD", !bt.over() && moving) && onHold) onHold();
+		tip(hold, "Drop the move order and hold this spot");
+	}
+	y += 32.f;
+	if (m_w.me().handshake && primeUnit(bt, m_w) >= 0) {
+		if (button(p, row(in, y, 26.f), Icon::Warden, "HANDSHAKE  H", !busy && canHandshake(m_w, bt), true) && onHandshake) onHandshake();
+		y += 32.f;
+	}
+	const fx::Box btn{ in.x0, std::max(y, in.y1 - 48.f), in.x1, in.y1 };
+	if (button(p, btn, battlePaused ? Icon::Speed : Icon::Cycle, battlePaused ? "RESUME  Space" : "PAUSE  Space", !bt.over(), battlePaused) && onPause)
+		onPause();
 }
 
 } // namespace cr

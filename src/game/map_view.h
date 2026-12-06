@@ -34,8 +34,11 @@ public:
 
 	fx::OrbitCamera camera;
 
-	/// Frames the whole network inside `free` (window units) of the view `vp`.
-	void frame(const World& w, const fx::Box& vp, const fx::Box& free);
+	/// Frames the charted network inside `free` (window units) of the view
+	/// `vp`; with `glide` the camera flies there instead of cutting.
+	void frame(const World& w, const fx::Box& vp, const fx::Box& free, bool glide = false);
+	/// Stops a glide, when the player takes the camera.
+	void stopGlide() { m_glide = 1.f; }
 	/// Call before endTurn: remembers where everything is, to animate from.
 	void beforeTurn(const World& w);
 	/// Seconds the move animation after a turn takes.
@@ -76,12 +79,15 @@ private:
 	static uint32_t agentId(int i) { return 200000u + uint32_t(i); }
 	static constexpr uint32_t kRingId = 300000u;
 	static constexpr uint32_t kGroundId = 300001u;
+	static uint32_t beaconId(int k) { return 300010u + uint32_t(k); }
 	static uint32_t riftId(int subnet, int k) { return 300100u + uint32_t(subnet) * 4u + uint32_t(k); }
 
 	const Meshes& m_meshes;
 	std::map<int, glm::vec3> m_from;	///< agent -> where it was before the turn
 	float m_anim = 1.f;
 	float m_time = 0.f;
+	fx::OrbitCamera m_glideFrom, m_glideTo;
+	float m_glide = 1.f;
 };
 
 } // namespace cr

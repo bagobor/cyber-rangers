@@ -12,9 +12,9 @@ namespace {
 constexpr float kPi = 3.14159265358979f;
 /// Map units to world metres; the map is centred on the origin.
 constexpr float kScale = 0.18f;
-const glm::vec2 kCentre{ 50.f, 30.f };
 
-glm::vec3 toWorld(glm::vec2 p) { return glm::vec3((p.x - kCentre.x) * kScale, 0.f, (p.y - kCentre.y) * kScale); }
+/// The map's middle at the origin, whatever the network's size.
+glm::vec3 toWorld(glm::vec2 p, glm::vec2 size) { return glm::vec3((p.x - size.x * 0.5f) * kScale, 0.f, (p.y - size.y * 0.5f) * kScale); }
 
 float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
 
@@ -41,6 +41,61 @@ glm::vec4 agentColor(const Agent& a)
 	case AgentKind::Purger: return { 1.f, 0.12f, 0.2f, 1.f };
 	}
 	return glm::vec4(1.f);
+}
+
+/// A run of floor circuitry: right-angled and diagonal steps from a start,
+/// ending in a pad. Laid once, the same for every network.
+struct Trace {
+	std::vector<glm::vec3> points;
+	float length = 0.f;
+	float phase = 0.f;	///< where its pulse starts, in [0, 1)
+	float speed = 0.f;	///< pulses per second
+};
+
+const std::vector<Trace>& floorTraces()
+{
+	static const std::vector<Trace> traces = [] {
+		std::vector<Trace> out;
+		const float y = -0.105f;
+		for (int i = 0; i < 640; ++i) {
+			Trace t;
+			glm::vec2 p{ std::floor((hash01(i, 40) - 0.5f) * 64.f * 2.f) * 0.5f, std::floor((hash01(i, 41) - 0.5f) * 44.f * 2.f) * 0.5f };
+			t.points.push_back({ p.x, y, p.y });
+			int dir = int(hash01(i, 42) * 8.f);
+			const int steps = 2 + int(hash01(i, 43) * 4.f);
+			for (int k = 0; k < steps; ++k) {
+				// turn by 45 degrees left or right, or keep going
+				const float r = hash01(i * 16 + k, 44);
+				dir = (dir + (r < 0.3f ? 1 : r < 0.6f ? 7 : 0)) % 8;
+				const glm::vec2 d{ std::cos(float(dir) * kPi * 0.25f), std::sin(float(dir) * kPi * 0.25f) };
+				const float len = 0.5f + std::floor(hash01(i * 16 + k, 45) * 5.f) * 0.5f;
+				p += d * len;
+				t.points.push_back({ p.x, y, p.y });
+				t.length += len;
+			}
+			t.phase = hash01(i, 46);
+			t.speed = 0.08f + 0.12f * hash01(i, 47);
+			out.push_back(std::move(t));
+		}
+		return out;
+	}();
+	return traces;
+}
+
+glm::vec3 alongTrace(const Trace& t, float d)
+{
+	for (size_t k = 1; k < t.points.size(); ++k) {
+		const float seg = glm::distance(t.points[k - 1], t.points[k]);
+		if (d <= seg) return glm::mix(t.points[k - 1], t.points[k], seg > 0.f ? d / seg : 0.f);
+		d -= seg;
+	}
+	return t.points.back();
+}
+
+void addLine(std::vector<fx::LineVertex>& lines, glm::vec3 a, glm::vec3 b, glm::vec4 c)
+{
+	lines.push_back({ a, c });
+	lines.push_back({ b, c });
 }
 
 } // namespace
@@ -114,24 +169,41 @@ bool groundPoint(const fx::OrbitCamera& camera, glm::vec2 mouse, const fx::Box& 
 	return true;
 }
 
-void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free)
+void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free, bool glide)
 {
+	// the charted subnets, at least a fair stretch of the network around them
 	glm::vec3 mn(1e9f), mx(-1e9f);
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		// the Deep Subnet is always on the charts; it pulls the view in only once visited
+		if (!w.charted(i) || (w.subnets[size_t(i)].deep && w.chart(i) != Chart::Visited)) continue;
 		mn = glm::min(mn, subnetPos(w, i));
 		mx = glm::max(mx, subnetPos(w, i));
 	}
+	if (mn.x > mx.x) mn = mx = subnetPos(w, w.me().subnet);
+	const glm::vec3 least{ 11.f, 0.f, 6.5f };
+	const glm::vec3 c = (mn + mx) * 0.5f, half = glm::max((mx - mn) * 0.5f, least * 0.5f);
+	mn = c - half;
+	mx = c + half;
 	// room for the platforms and their labels
 	mn -= glm::vec3(1.f, 0.f, 0.9f);
 	mx += glm::vec3(1.f, 0.f, 1.3f);
-	camera.yaw = 0.f;
-	camera.pitch = 60.f;
-	camera.fov = 38.f;
-	camera.farZ = 200.f;
-	fitCamera(camera, mn, mx, vp, free);
+	fx::OrbitCamera goal = camera;
+	goal.yaw = 0.f;
+	goal.pitch = 60.f;
+	goal.fov = 38.f;
+	goal.farZ = 200.f;
+	fitCamera(goal, mn, mx, vp, free);
+	if (!glide) {
+		camera = goal;
+		m_glide = 1.f;
+		return;
+	}
+	m_glideFrom = camera;
+	m_glideTo = goal;
+	m_glide = 0.f;
 }
 
-glm::vec3 MapView::subnetPos(const World& w, int s) const { return toWorld(w.subnets[size_t(s)].pos); }
+glm::vec3 MapView::subnetPos(const World& w, int s) const { return toWorld(w.subnets[size_t(s)].pos, w.options.size); }
 
 glm::vec3 MapView::serverPos(const World& w, int server) const
 {
@@ -223,6 +295,14 @@ void MapView::beforeTurn(const World& w)
 void MapView::update(float dt)
 {
 	m_time += dt;
+	if (m_glide < 1.f) {
+		m_glide = std::min(1.f, m_glide + dt / 0.9f);
+		const float k = smooth(m_glide);
+		camera.target = glm::mix(m_glideFrom.target, m_glideTo.target, k);
+		camera.distance = glm::mix(m_glideFrom.distance, m_glideTo.distance, k);
+		camera.yaw = glm::mix(m_glideFrom.yaw, m_glideTo.yaw, k);
+		camera.pitch = glm::mix(m_glideFrom.pitch, m_glideTo.pitch, k);
+	}
 	if (m_anim < 1.f) m_anim = std::min(1.f, m_anim + dt / kTurnAnim);
 }
 
@@ -254,30 +334,98 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	const float pulse = 0.5f + 0.5f * std::sin(m_time * 3.f);
 	const Agent& me = w.me();
 
-	// the floor and a faint grid on it
+	// the floor: a faint grid, circuitry with pulses running along it, and
+	// motes of data rising out of it
 	put(list, kGroundId, m_meshes.ground, glm::mat4(1.f), glm::vec4(0.f), 0.f);
 	for (int k = -30; k <= 30; ++k) {
 		const float a = float(k);
 		const glm::vec4 c = k % 5 == 0 ? glm::vec4(0.05f, 0.25f, 0.32f, 0.35f) : glm::vec4(0.04f, 0.16f, 0.22f, 0.2f);
-		lines.push_back({ { a, -0.11f, -30.f }, c });
-		lines.push_back({ { a, -0.11f, 30.f }, c });
-		lines.push_back({ { -30.f, -0.11f, a }, c });
-		lines.push_back({ { 30.f, -0.11f, a }, c });
+		addLine(lines, { a, -0.11f, -30.f }, { a, -0.11f, 30.f }, c);
+		addLine(lines, { -30.f, -0.11f, a }, { 30.f, -0.11f, a }, c);
+	}
+	for (const Trace& t : floorTraces()) {
+		const glm::vec4 c{ 0.08f, 0.42f, 0.52f, 0.5f };
+		for (size_t k = 1; k < t.points.size(); ++k) addLine(lines, t.points[k - 1], t.points[k], c);
+		// a pad at the end
+		const glm::vec3 e = t.points.back();
+		const float r = 0.09f;
+		addLine(lines, e + glm::vec3(-r, 0, -r), e + glm::vec3(r, 0, -r), c);
+		addLine(lines, e + glm::vec3(r, 0, -r), e + glm::vec3(r, 0, r), c);
+		addLine(lines, e + glm::vec3(r, 0, r), e + glm::vec3(-r, 0, r), c);
+		addLine(lines, e + glm::vec3(-r, 0, r), e + glm::vec3(-r, 0, -r), c);
+		// the pulse runs the trace, then rests before the next
+		const float u = std::fmod(m_time * t.speed + t.phase, 1.f) * 1.6f;
+		if (u < 1.f) {
+			const float d = u * t.length;
+			addLine(lines, alongTrace(t, std::max(0.f, d - 0.35f)), alongTrace(t, d), glm::vec4(0.3f, 0.95f, 1.f, 0.85f));
+		}
+	}
+	// chips: outlined blocks with pins down their long sides
+	for (int i = 0; i < 90; ++i) {
+		const glm::vec3 c{ std::floor((hash01(i, 80) - 0.5f) * 64.f) + 0.25f, -0.104f, std::floor((hash01(i, 81) - 0.5f) * 44.f) + 0.25f };
+		const float hw = 0.3f + 0.5f * hash01(i, 82), hd = 0.2f + 0.3f * hash01(i, 83);
+		const glm::vec4 col{ 0.1f, 0.4f, 0.5f, 0.45f };
+		addLine(lines, c + glm::vec3(-hw, 0, -hd), c + glm::vec3(hw, 0, -hd), col);
+		addLine(lines, c + glm::vec3(hw, 0, -hd), c + glm::vec3(hw, 0, hd), col);
+		addLine(lines, c + glm::vec3(hw, 0, hd), c + glm::vec3(-hw, 0, hd), col);
+		addLine(lines, c + glm::vec3(-hw, 0, hd), c + glm::vec3(-hw, 0, -hd), col);
+		const int pins = int(hw / 0.12f);
+		for (int k = 0; k <= pins; ++k) {
+			const float x = -hw + 2.f * hw * float(k) / float(std::max(pins, 1));
+			addLine(lines, c + glm::vec3(x, 0, -hd), c + glm::vec3(x, 0, -hd - 0.1f), col);
+			addLine(lines, c + glm::vec3(x, 0, hd), c + glm::vec3(x, 0, hd + 0.1f), col);
+		}
+		// a status light that blinks now and then
+		if (std::fmod(m_time * (0.3f + 0.5f * hash01(i, 84)) + hash01(i, 85), 1.f) < 0.15f)
+			addLine(lines, c + glm::vec3(-hw * 0.5f, 0, 0), c + glm::vec3(hw * 0.5f, 0, 0), glm::vec4(0.4f, 1.f, 1.f, 0.8f));
+	}
+	for (int i = 0; i < 320; ++i) {
+		const float x = (hash01(i, 60) - 0.5f) * 64.f, z = (hash01(i, 61) - 0.5f) * 44.f;
+		const float life = std::fmod(m_time * (0.05f + 0.06f * hash01(i, 62)) + hash01(i, 63), 1.f);
+		const float h = -0.1f + life * 2.2f;
+		const float a = std::sin(life * kPi) * 0.55f;
+		addLine(lines, { x, h, z }, { x, h + 0.12f, z }, glm::vec4(0.25f, 0.8f, 1.f, a));
 	}
 
-	// links
+	// links: both ends charted; a charted subnet's links into the unknown fade out
+	auto linkColor = [&](const Subnet& s) {
+		return s.quarantined ? glm::vec4(0.9f, 0.1f, 0.15f, 0.6f) : factionColor(s.owner) * glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
+	};
 	for (int a = 0; a < int(w.subnets.size()); ++a)
 		for (int b : w.subnets[size_t(a)].links) {
+			const bool ka = w.charted(a), kb = w.charted(b);
+			if (!ka && !kb) continue;
+			const glm::vec3 up(0, 0.02f, 0);
+			if (!ka || !kb) {
+				const int from = ka ? a : b, to = ka ? b : a;
+				const glm::vec3 pa = subnetPos(w, from) + up, pb = subnetPos(w, to) + up;
+				const glm::vec4 c = linkColor(w.subnets[size_t(from)]);
+				for (int k = 0; k < 6; k += 2)
+					addLine(lines, glm::mix(pa, pb, 0.06f * float(k)), glm::mix(pa, pb, 0.06f * float(k + 1)),
+						glm::vec4(glm::vec3(c), c.a * (1.f - float(k) / 6.f)));
+				continue;
+			}
 			if (b < a) continue;
 			const Subnet& sa = w.subnets[size_t(a)];
 			const Subnet& sb = w.subnets[size_t(b)];
-			glm::vec4 ca = sa.quarantined ? glm::vec4(0.9f, 0.1f, 0.15f, 0.6f) : factionColor(sa.owner) * glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
-			glm::vec4 cb = sb.quarantined ? glm::vec4(0.9f, 0.1f, 0.15f, 0.6f) : factionColor(sb.owner) * glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
+			glm::vec4 ca = linkColor(sa), cb = linkColor(sb);
 			const bool mine = !me.travelling() && ((a == me.subnet && b == selected) || (b == me.subnet && a == selected));
 			if (mine) ca = cb = glm::vec4(1.f, 1.f, 0.6f, 0.6f + 0.4f * pulse);
-			const glm::vec3 pa = subnetPos(w, a) + glm::vec3(0, 0.02f, 0), pb = subnetPos(w, b) + glm::vec3(0, 0.02f, 0);
+			const glm::vec3 pa = subnetPos(w, a) + up, pb = subnetPos(w, b) + up;
 			lines.push_back({ pa, ca });
 			lines.push_back({ pb, cb });
+			// packets on the wire, each link at its own pace
+			if (!sa.quarantined && !sb.quarantined) {
+				const float len = glm::distance(pa, pb);
+				const int seed = a * 64 + b;
+				for (int k = 0; k < 2; ++k) {
+					float u = std::fmod(m_time * (0.25f + 0.2f * hash01(seed, 70 + uint32_t(k))) / std::max(len, 0.5f) * 2.f + hash01(seed, 72 + uint32_t(k)), 1.f);
+					if (k == 1) u = 1.f - u;	// one each way
+					const float du = std::min(0.5f, 0.12f / std::max(len, 0.1f));
+					const glm::vec4 c = glm::mix(k ? cb : ca, glm::vec4(1.f), 0.5f) * glm::vec4(1, 1, 1, 0) + glm::vec4(0, 0, 0, 0.9f);
+					addLine(lines, glm::mix(pa, pb, u) + up, glm::mix(pa, pb, std::clamp(u + (k ? -du : du), 0.f, 1.f)) + up, c);
+				}
+			}
 		}
 	// the player's jump in progress
 	if (me.travelling()) {
@@ -307,7 +455,12 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	// subnets and servers
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
 		const Subnet& s = w.subnets[size_t(i)];
+		if (!w.charted(i)) continue;
 		const glm::mat4 at = glm::translate(glm::mat4(1.f), subnetPos(w, i));
+		if (i == selected) {
+			const glm::mat4 m = glm::rotate(at, m_time * 0.8f, glm::vec3(0, 1, 0));
+			put(list, kRingId, m_meshes.ring, m, glm::vec4(1.f, 1.f, 0.7f, 1.f), 1.2f + pulse);
+		}
 		if (s.deep) {
 			const glm::mat4 m = glm::rotate(at, m_time * 0.3f, glm::vec3(0, 1, 0));
 			put(list, subnetId(i), m_meshes.deep, m, glm::vec4(1.f, 0.1f, 0.15f, 1.f), 1.5f + 1.5f * pulse);
@@ -317,7 +470,15 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 		float glow = 1.6f;
 		if (s.infection > 0.f) trim = glm::mix(trim, glm::vec4(1.f, 0.08f, 0.12f, 1.f), std::min(1.f, s.infection * 1.4f));
 		if (s.quarantined) glow = 1.f + 2.f * pulse;
-		put(list, subnetId(i), m_meshes.platform, at, trim, glow, s.quarantined ? glm::vec4(0.5f, 0.3f, 0.3f, 1.f) : glm::vec4(1.f));
+		// a subnet seen but never visited: a dim outline, its servers unknown
+		const bool visited = w.chart(i) == Chart::Visited;
+		if (!visited) {
+			glow *= 0.45f;
+			trim = glm::mix(trim, glm::vec4(0.5f, 0.6f, 0.7f, 1.f), 0.4f);
+		}
+		put(list, subnetId(i), m_meshes.platform, at, trim, glow,
+			s.quarantined ? glm::vec4(0.5f, 0.3f, 0.3f, 1.f) : visited ? glm::vec4(1.f) : glm::vec4(0.35f, 0.4f, 0.48f, 1.f));
+		if (!visited) continue;
 		for (int sv : s.servers) {
 			const Server& server = w.servers[size_t(sv)];
 			const Shape* shape = &m_meshes.hub;
@@ -333,15 +494,42 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 			const glm::mat4 m = glm::translate(glm::mat4(1.f), serverPos(w, sv));
 			put(list, serverId(sv), *shape, m, s.quarantined ? glm::vec4(0.4f, 0.05f, 0.05f, 1.f) : c, s.quarantined ? 0.4f : 2.f);
 		}
-		if (i == selected) {
-			const glm::mat4 m = glm::rotate(at, m_time * 0.8f, glm::vec3(0, 1, 0));
-			put(list, kRingId, m_meshes.ring, m, glm::vec4(1.f, 1.f, 0.7f, 1.f), 1.2f + pulse);
+	}
+
+	// the player's beacon: sonar rings sweeping out from the rig, and a
+	// column of light over it, so the eye finds it at once
+	{
+		const glm::vec3 p = agentPos(w, me.id);
+		const glm::vec3 base = me.travelling() ? p - glm::vec3(0.f, 0.3f, 0.f) : subnetPos(w, me.subnet) + glm::vec3(0.f, 0.08f, 0.f);
+		for (int k = 0; k < 3; ++k) {
+			const float u = std::fmod(m_time * 0.45f + float(k) / 3.f, 1.f);
+			const glm::mat4 m = glm::scale(glm::translate(glm::mat4(1.f), base), glm::vec3(0.7f + 2.1f * u, 1.f, 0.7f + 2.1f * u));
+			put(list, beaconId(k), m_meshes.ring, m, glm::vec4(0.2f, 0.95f, 1.f, 1.f), 2.4f * (1.f - u) * (1.f - u));
+		}
+		// a beam: a fan of lines a little apart, so it reads from far out
+		const glm::vec3 top = base + glm::vec3(0.f, 3.2f, 0.f);
+		for (int k = 0; k < 10; ++k) {
+			const float a = float(k) / 10.f * 2.f * kPi + m_time * 0.6f;
+			const float r = k % 2 ? 0.12f : 0.06f;
+			const glm::vec3 o{ std::cos(a) * r, 0.f, std::sin(a) * r };
+			lines.push_back({ base + glm::vec3(0.f, 0.3f, 0.f) + o, glm::vec4(0.3f, 1.f, 1.f, 0.9f) });
+			lines.push_back({ top + o * 0.4f, glm::vec4(0.3f, 1.f, 1.f, 0.f) });
+		}
+		// a chevron above the rig, bobbing, pointing down at it
+		const float bob = 0.12f * std::sin(m_time * 2.4f);
+		const glm::vec3 tip = p + glm::vec3(0.f, 0.75f + bob, 0.f);
+		const glm::vec4 cc{ 0.5f, 1.f, 1.f, 0.6f + 0.4f * pulse };
+		for (int k = 0; k < 4; ++k) {
+			const float a = float(k) * kPi * 0.5f + m_time * 0.9f;
+			const glm::vec3 arm{ std::cos(a) * 0.22f, 0.3f, std::sin(a) * 0.22f };
+			addLine(lines, tip, tip + arm, cc);
 		}
 	}
 
 	// Zero-Day Rifts: violet rings spinning over the platform, one more per
 	// mark (meshes, since lines draw under the platforms)
 	for (const Rift& rift : w.rifts) {
+		if (!w.charted(rift.subnet)) continue;
 		const glm::vec3 c = subnetPos(w, rift.subnet) + glm::vec3(0.f, 0.62f, 0.f);
 		for (int k = 0; k <= rift.tier; ++k) {
 			const float spin = (m_time * (1.4f + 0.5f * float(k)) + 2.f * kPi * hash01(rift.subnet, 20 + uint32_t(k))) * (k % 2 ? -1.f : 1.f);
@@ -357,6 +545,8 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	// rigs and swarms
 	for (const Agent& a : w.agents) {
 		if (!a.alive) continue;
+		// the player's scanner sees only charted subnets and the links between them
+		if (a.kind != AgentKind::Player && !w.charted(a.subnet) && !(a.travelling() && w.charted(a.destination))) continue;
 		const glm::vec3 p = agentPos(w, a.id);
 		// nose (+X) along the motion
 		const glm::vec3 dir = heading(w, a.id);
@@ -413,6 +603,7 @@ int MapView::pick(const World& w, glm::vec2 mouse, const fx::Box& vp) const
 	int best = -1;
 	float bestD = 34.f;
 	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		if (!w.charted(i)) continue;
 		glm::vec2 s;
 		if (!project(subnetPos(w, i), vp, s)) continue;
 		const float d = glm::distance(s, mouse);

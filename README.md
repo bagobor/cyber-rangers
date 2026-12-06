@@ -17,15 +17,21 @@ Saves stay in the browser.
 
 ## What works
 
-- A generated network of five factions and servers with their own markets: Small (up to 14
-  subnets), Standard (18) or Large (26), under Low, Standard or High Purger pressure.
+- A generated network of five factions and servers with their own markets: Small (up to 22
+  subnets), Standard (32) or Large (46), under Low, Standard or High Purger pressure.
+- Exploration: you start knowing your home subnet, its neighbours and the Deep Subnet. Each
+  subnet you reach puts its neighbours on your charts (two jumps out with a Ping-Radar), and
+  you learn a subnet's servers only by flying there. Jobs and rift signals chart where they
+  point. Routes follow charted subnets only. A beacon and a tag mark your rig, and an arrow on
+  the map's edge points to it when it is out of view.
 - Trading: 8 data goods, prices that follow stock, contraband at darknet relays.
 - Jumps along links, one cycle per turn, and routes to any subnet: the rig flies the shortest
   open path jump by jump and stops when hostiles show up on a stop. AI Rangers trade and hunt;
   swarms infect and quarantine subnets; fleets and Rangers liberate them. The NetFeed reports it.
-- Battles: when hostiles engage you in a subnet, you fight them round by round. Plot a move,
-  lock a target, and every unit moves and fires at once. Three attack suites with their own
-  ranges, a firewall, and mounts that wear out and cost credits to patch.
+- Battles: when hostiles engage you in a subnet, the fight plays in rounds on a clock, one
+  after another. It opens paused: order a move, lock a target, switch mounts, then resume.
+  Pause at any moment to change orders, or step one round at a time. Three attack suites with
+  their own ranges, a firewall, and mounts that wear out and cost credits to patch.
 - Rig fitting: six chassis, attack suites and core modules in three marks, Zero-Day Relics.
   Hub shops sell their faction's tech, darknet relays run a black market, and Cyber-Clinics
   purge the corruption Purgers leave, sell combat stims and recompile your OS.
@@ -124,7 +130,7 @@ was about to start when you saved starts again after loading.
 | Space | End the turn |
 | WASD, arrows, middle drag | Pan |
 | Wheel | Zoom |
-| F | Frame the whole network |
+| F | Frame the charted network (the view follows new charts on its own) |
 | K | Open the Ranger panel: level, experience and skills |
 | Esc | Open the menu: save, load, new campaign, quit to the title |
 | F5, F9 | Quick save, quick load |
@@ -138,10 +144,12 @@ next turn starts a battle:
 
 | Input | Action |
 |---|---|
-| Click the arena | Plot this round's move (inside the dashed circle) |
+| Space | Pause or resume the fight; when it is over, back to the network |
+| Click the arena | Fly there: a standing order, one round's speed at a time (HOLD drops it) |
 | Click a hostile, or its row | Lock it as the target |
-| A | Autopilot: let the AI plot your round |
-| Space | Execute the round; when it is over, back to the network |
+| Enter | Step: play one round while paused |
+| X | Speed 1x or 2x |
+| A | Autopilot on or off: the AI flies your rig every round |
 | ON / OFF | Switch a mount off to spare it |
 | H | Broadcast the handshake (with it loaded, in a fight with Warden Prime) |
 
@@ -193,7 +201,8 @@ The picture at the top undocks, then points at Jetorb-7 to show its card and rou
 ```
 
 `--help` lists the steps (`move`, `click`, `key`, `wait`, `shot`, `jump`, `select`, `effect`,
-`look`, for battles `battle`, `plot`, `target`, for docking `tab`, `dock` and `credits`, and for
+`look`, `chart` (debug: the whole network on your charts), for battles `battle`, `order`,
+`plot`, `target`, `pause` and `step`, for docking `tab`, `dock` and `credits`, and for
 jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, `fire` and
 `autopilot`, and for the endgame `deliver`, `load`, `overclock`, `trace`, `handshake`, `reroute`,
 `terminate` and `newgame`, for skills `skills` and `learn`, for wingmen `hire` and
