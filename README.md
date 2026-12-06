@@ -87,6 +87,10 @@ Saves stay in the browser.
 - Dock snapshots: a crash restores your rig and credits from the last dock whose subnet is
   still clean. The whole hold (goods, salvage, packages, code fragments) and the experience
   toward the next level are lost.
+- Faction standing: each faction counts you Hostile, Wary, Neutral, Friendly or Trusted.
+  Console jobs move it most, then contracts, liberations and hub projects; smuggling and
+  failed jobs lower it. At a faction's hubs it decides the best gear and goods you may buy
+  (never above the hub's tier), what jobs pay and a discount on patching.
 - Crypto-Exchanges: a deposit that earns interest and survives a crash, a loan sized by your
   level that turns costly once overdue, and three tokens to trade: MeshBond follows the war,
   Q-Futures bet against it, HypeCoin pumps and dumps. The score counts your net worth.

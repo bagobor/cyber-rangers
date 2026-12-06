@@ -1,5 +1,6 @@
 #include "sim/contracts.h"
 #include "sim/skills.h"
+#include "sim/standing.h"
 #include "sim/internal.h"
 
 #include <algorithm>
@@ -62,7 +63,7 @@ void complete(World& w, size_t index)
 	Contract c = w.contracts[index];
 	w.contracts.erase(w.contracts.begin() + std::ptrdiff_t(index));
 	Agent& a = w.agents[size_t(c.holder)];
-	const int reward = int(std::lround(float(c.reward) * rewardFactor(a)));
+	const int reward = int(std::lround(float(jobPay(w, a, c)) * rewardFactor(a)));
 	a.credits += reward;
 	++a.contractsDone;
 	const int xp = c.kind == ContractKind::Smuggle ? kSmuggleXp : kContractXp;
@@ -71,7 +72,12 @@ void complete(World& w, size_t index)
 	const std::string pay = std::to_string(reward) + " credits";
 	if (a.kind == AgentKind::Player) {
 		w.say(NewsKind::Player, "Contract done: " + contractTitle(w, c) + ". " + pay + " paid.");
-		w.paid.push_back({ contractTitle(w, c), c.kind, reward, xp, a.docked });
+		// the issuer thanks you; a smuggling run is a mark against the hub that took the goods
+		const int at = c.kind == ContractKind::Smuggle ? c.target : c.issuer;
+		const int delta = c.kind == ContractKind::Smuggle ? kStandSmuggled : c.kind == ContractKind::Bounty ? kStandBounty : kStandDelivery;
+		const Faction f = serverFaction(w, at);
+		w.paid.push_back({ contractTitle(w, c), c.kind, reward, xp, a.docked, f, f == Faction::None ? 0 : delta });
+		detail::shiftStandingAt(w, at, delta);
 	}
 	else
 		w.say(NewsKind::Ranger, a.name + " completes a " + contractKindName(c.kind) + " contract for " + pay + ".");
@@ -84,7 +90,10 @@ void failContract(World& w, size_t index, const std::string& reason)
 	w.contracts.erase(w.contracts.begin() + std::ptrdiff_t(index));
 	Agent& a = w.agents[size_t(c.holder)];
 	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) a.sealed = std::max(0, a.sealed - c.amount);
-	if (a.kind == AgentKind::Player) w.say(NewsKind::Player, "Contract failed: " + contractTitle(w, c) + ". " + reason);
+	if (a.kind == AgentKind::Player) {
+		w.say(NewsKind::Player, "Contract failed: " + contractTitle(w, c) + ". " + reason);
+		detail::shiftStandingAt(w, c.issuer, kStandFailed);
+	}
 }
 
 /// A quest from the catalogue that fits this kind of server and is free to post.
@@ -321,6 +330,8 @@ bool acceptContract(World& w, int agent, int id, std::string* why)
 	if (int(contractsOf(w, agent).size()) >= kMaxContracts) return fail(why, "three contracts already: finish one first");
 	if (c.deadline < w.cycle) return fail(why, "that job has expired");
 	if (c.kind == ContractKind::Quest && a.kind != AgentKind::Player) return fail(why, "console quests are for the player");
+	if (a.kind == AgentKind::Player && !standingPerks(standingWith(w, serverFaction(w, c.issuer))).jobs)
+		return fail(why, "they do not hire Rangers they count Hostile");
 	if ((c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) && a.capacity - a.cargoUsed() < c.amount)
 		return fail(why, "not enough free hold for the packages");
 	c.holder = agent;
@@ -403,6 +414,7 @@ void detail::scanSmugglers(World& w)
 		if (s.fleet <= 0 || !w.rng.chance(std::min(0.4f, 0.12f * float(s.fleet)))) continue;
 		const int fine = std::min(a.credits, c.reward / 2);
 		a.credits -= fine;
+		if (a.kind == AgentKind::Player) detail::shiftStanding(w, s.owner, kStandCaught);
 		failContract(w, i,
 			"Coalition security scans your hold at " + s.name + ", seizes the contraband and fines you " + std::to_string(fine) + " credits.");
 	}

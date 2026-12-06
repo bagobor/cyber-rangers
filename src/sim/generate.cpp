@@ -3,6 +3,7 @@
 
 #include "sim/salvage.h"
 #include "sim/tech.h"
+#include "sim/standing.h"
 #include "sim/world.h"
 #include "sim/endgame.h"
 #include "sim/contracts.h"
@@ -340,6 +341,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		p.capacity = 40;
 		outfit(p, rng);
 		w.player = addAgent(p);
+		detail::initStanding(w);
 	}
 
 	for (int i = 0; i < o.rangers; ++i) {

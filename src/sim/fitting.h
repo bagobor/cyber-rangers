@@ -98,6 +98,9 @@ int techTier(Faction f);
 
 /// Fills a hub's or darknet relay's shop for the faction that owns it.
 void stockShop(Rng& rng, Server& s, Faction owner);
+/// How advanced an item is for faction standing (standing.h): a chassis's
+/// tech tier, a weapon's, module's or core's mark; relics count as 1.
+int shopItemTier(const ShopItem& item);
 /// What `rig` pays for item `index` of `server`'s shop: 15% off at its own
 /// faction's servers, and a chassis counts the old one in at 60%.
 int shopPrice(const World& w, const Agent& rig, int server, int index);

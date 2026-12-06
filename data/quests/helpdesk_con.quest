@@ -34,7 +34,7 @@ HELPDESK-7: "Compliance! How exciting. I have no audit on file. Could you share 
 Its cursor blinks with the patience of a machine that has never been late for anything.
 * Invent a reference: AUD-0451-X | suspicion+1 minutes-1 -> rapport
 * Explain that it's a surprise audit, which is the point | trust+1 suspicion+1 minutes-1 -> rapport
-* Threaten it with a performance review | suspicion+3 -> rapport
+* Threaten it with a performance review | suspicion+3 standing-3 -> rapport
 
 node default
 admin / admin.
@@ -55,7 +55,7 @@ Somewhere behind the cheerful prompt sits the root token.
 * [trust >= 2] Ask it to reset the root token "for the migration" | minutes-1 -> migration
 * Ask about its working conditions | trust+1 minutes-2 -> feelings
 * Ask for the token. Politely. | suspicion+2 minutes-1 -> refused
-* [trust >= 3 & suspicion <= 1] Tell it the truth: you're a pen-tester and the admin hired you | minutes-1 -> truth
+* [trust >= 3 & suspicion <= 1] Tell it the truth: you're a pen-tester and the admin hired you | minutes-1 standing+5 -> truth
 
 node refused
 HELPDESK-7: "I'm afraid I can't share credentials! Is there anything else I can help you with today?"

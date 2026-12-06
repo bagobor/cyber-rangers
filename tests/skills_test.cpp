@@ -173,6 +173,7 @@ TEST_CASE("Systems Engineering halves wear at five points and cuts the patch bil
 	CHECK(wearAfterOneRound(5) == doctest::Approx(plain * 0.5f).epsilon(0.02));
 
 	World w = generate(1);
+	w.standing.fill(0);	// Neutral everywhere: no standing bonus (standing.h)
 	Agent& me = w.me();
 	me.hull = me.maxHull - 50;
 	me.mounts[0].wear = 0.5f;
@@ -190,6 +191,7 @@ TEST_CASE("Social Engineering raises contract pay")
 {
 	auto payout = [](int social) {
 		World w = generate(3);
+		w.standing.fill(0);	// Neutral everywhere: no standing bonus (standing.h)
 		Agent& me = w.me();
 		me.skills[size_t(Skill::Social)] = social;
 		const std::vector<int> offers = offersAt(w, me.docked);

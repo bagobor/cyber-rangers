@@ -13,6 +13,7 @@
 #include "sim/rift.h"
 #include "sim/wing.h"
 #include "sim/finance.h"
+#include "sim/standing.h"
 
 #include <algorithm>
 #include <cctype>
@@ -392,6 +393,10 @@ bool buy(World& w, int id, Good g, int qty, std::string* why)
 	Server& s = w.servers[size_t(a.docked)];
 	const int price = buyPriceFor(a, s, g);
 	if (price <= 0) return fail(why, "not traded here");
+	if (a.kind == AgentKind::Player && goodTech(g) > goodsCap(w, a.docked)) {
+		if (why) *why = "needs " + unlockNeed(w, a.docked, goodTech(g), true);
+		return false;
+	}
 	qty = std::min({ qty, s.stock[size_t(g)], a.capacity - a.cargoUsed(), price > 0 ? a.credits / price : 0 });
 	if (qty <= 0) {
 		if (s.stock[size_t(g)] <= 0) return fail(why, "out of stock");
@@ -789,6 +794,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 		++killer->kills;
 		detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
 		lead.credits += bounty;
+		if (lead.kind == AgentKind::Player) detail::shiftStanding(w, sn.owner, kStandKill);
 		if (swarm) detail::contractKill(w, lead, subnet);
 		w.say(NewsKind::Player, killer->name + " (your wing) " + (swarm ? "deletes " : "wipes black-hat ") + t.name + " in " + sn.name +
 			". Bounty: " + std::to_string(bounty) + " credits to you.");
@@ -809,6 +815,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 			++killer->kills;
 			killer->credits += strainSpec(t.strain).bounty;
 			detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
+			if (killer->kind == AgentKind::Player) detail::shiftStanding(w, sn.owner, kStandKill);
 		}
 		if (killer && killer->kind != AgentKind::Pirate) detail::contractKill(w, *killer, subnet);
 		const std::string who = killer && killer->kind != AgentKind::Purger ? killer->name : std::string("Coalition security");
@@ -827,6 +834,7 @@ void detail::deleted(World& w, Agent& t, Agent* killer, int subnet)
 			++killer->kills;
 			killer->credits += 200;
 			detail::gainXp(w, *killer, XpSource::Combat, kKillXp);
+			if (killer->kind == AgentKind::Player) detail::shiftStanding(w, sn.owner, kStandKill);
 		}
 		w.say(killer && killer->kind == AgentKind::Player ? NewsKind::Player : NewsKind::War,
 			(killer && killer->kind == AgentKind::Player ? std::string("You wipe black-hat ") : "Black-hat ") + t.name +
@@ -955,6 +963,7 @@ void spreadAndHeal(World& w)
 				a.credits += 500;
 			}
 			const bool mine = std::any_of(defenders.begin(), defenders.end(), [&](int id) { return id == w.player; });
+			if (mine) detail::shiftStanding(w, s.owner, kStandLiberation);
 			w.say(mine ? NewsKind::Player : NewsKind::War,
 				s.name + " is liberated" + (mine ? ", with you in the strike group. Reward: 500 credits." : "."));
 		}
@@ -1090,6 +1099,12 @@ int patchCost(const Agent& a)
 	return int(std::lround(float(cost) * patchFactor(a)));
 }
 
+int patchCost(const World& w, const Agent& a)
+{
+	const float off = a.kind == AgentKind::Player && a.docked >= 0 ? patchDiscount(w, a.docked) : 0.f;
+	return int(std::lround(float(patchCost(a)) * (1.f - off)));
+}
+
 bool patch(World& w, int id, std::string* why)
 {
 	Agent& a = w.agents[size_t(id)];
@@ -1117,8 +1132,9 @@ bool patch(World& w, int id, std::string* why)
 	};
 	for (Mount& m : a.mounts) mend(m.wear);
 	for (Module& m : a.modules) mend(m.wear);
-	// Systems Engineering takes its share off the bill
-	a.credits += int(std::lround(float(before - a.credits) * (1.f - patchFactor(a))));
+	// Systems Engineering takes its share off the bill, then the faction's standing discount
+	const float share = patchFactor(a) * (1.f - (a.kind == AgentKind::Player ? patchDiscount(w, a.docked) : 0.f));
+	a.credits += int(std::lround(float(before - a.credits) * (1.f - share)));
 	refit(a);
 	return fixed || fail(why, "not enough credits");
 }

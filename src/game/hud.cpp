@@ -6,6 +6,7 @@
 #include "sim/finance.h"
 #include "sim/wing.h"
 #include "sim/skills.h"
+#include "sim/standing.h"
 #include "sim/offensive.h"
 #include "sim/rift.h"
 #include "sim/salvage.h"
@@ -904,7 +905,8 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 				p.text({ x + 8.f, y, in.x1, y + 16.f }, "Supplied by " + who, ui::dim, fx::Align::Left, true);
 			}
 		}
-		y += 22.f;
+		y += 20.f;
+		y = standingLine(p, in, y) + 2.f;
 	}
 	auto header = [&](float x, const char* t) { p.text({ x, y, x + 60.f, y + 14.f }, t, ui::label, fx::Align::Left, true); };
 	header(in.x0, "Good");
@@ -940,10 +942,17 @@ void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text({ cHold, y, cBtn - 4.f, y + rh }, std::to_string(me.cargo[size_t(gi)]), me.cargo[size_t(gi)] ? ui::cyan : ui::dim,
 			fx::Align::Left, true);
 		const float bw = 28.f, by0 = y + 5.f, by1 = y + rh - 5.f;
-		if (button(p, { cBtn, by0, cBtn + bw, by1 }, "+1", !busy) && !buy(m_w, m_w.player, g, 1, &why)) toast(why, true);
-		if (button(p, { cBtn + bw + 3.f, by0, cBtn + 2.f * bw + 3.f, by1 }, "+10", !busy) && !buy(m_w, m_w.player, g, 10, &why))
-			toast(why, true);
-		if (button(p, { cBtn + 2.f * (bw + 3.f), by0, cBtn + 3.f * bw + 6.f, by1 }, "-1", !busy && me.cargo[size_t(gi)] > 0))
+		if (const std::string need = unlockNeed(m_w, me.docked, goodTech(g), true); !need.empty()) {
+			// standing or the port's tier holds it back; with none in the hold the -1 slot is free too
+			const float x1 = me.cargo[size_t(gi)] > 0 ? cBtn + 2.f * bw + 3.f : cBtn + 3.f * bw + 6.f;
+			lockChip(p, { cBtn, by0, x1, by1 }, need);
+		} else {
+			if (button(p, { cBtn, by0, cBtn + bw, by1 }, "+1", !busy) && !buy(m_w, m_w.player, g, 1, &why)) toast(why, true);
+			if (button(p, { cBtn + bw + 3.f, by0, cBtn + 2.f * bw + 3.f, by1 }, "+10", !busy) && !buy(m_w, m_w.player, g, 10, &why))
+				toast(why, true);
+		}
+		const bool lockedFree = me.cargo[size_t(gi)] == 0 && !unlockNeed(m_w, me.docked, goodTech(g), true).empty();
+		if (!lockedFree && button(p, { cBtn + 2.f * (bw + 3.f), by0, cBtn + 3.f * bw + 6.f, by1 }, "-1", !busy && me.cargo[size_t(gi)] > 0))
 			sell(m_w, m_w.player, g, 1);
 		if (button(p, { cBtn + 3.f * (bw + 3.f), by0, in.x1, by1 }, "all", !busy && me.cargo[size_t(gi)] > 0))
 			sell(m_w, m_w.player, g, me.cargo[size_t(gi)]);
@@ -1074,7 +1083,16 @@ void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
 		tip({ x0, y, x, y + 18.f }, "Free core module slots");
 		if (own) p.text({ x + 16.f, y, in.x1, y + 18.f }, "15% off: your faction", ui::good, fx::Align::Left, true);
 	}
-	y += 28.f;
+	y += 24.f;
+	y = standingLine(p, in, y);
+	{	// the padlocked rows below: name the standing that opens them
+		const int hub = std::clamp(m_w.servers[size_t(me.docked)].tech, 1, 3);
+		if (const std::string need = unlockNeed(m_w, me.docked, hub, false); !need.empty() && need.rfind("a tier", 0) != 0) {
+			p.text({ in.x0, y, in.x1, y + 16.f }, std::string(hub == 3 ? "Mk III" : "Mk II") + " gear here needs " + need, ui::dim, fx::Align::Left, true);
+			y += 20.f;
+		}
+	}
+	y += 4.f;
 	ShopItem::Kind last = ShopItem::Kind(255);
 	std::string why;
 	for (int i = 0; i < int(s.shop.size()); ++i) {
@@ -1099,11 +1117,13 @@ void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
 		else p.text({ r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, r.y0 + 35.f }, itemLine(it), ui::dim, fx::Align::Left, true);
 		const int price = shopPrice(m_w, me, me.docked, i);
 		const bool tooBig = it.kind == ShopItem::Kind::Core && it.tier > c.core;	// the bay cannot take it
+		const std::string need = mine || tooBig ? std::string() : unlockNeed(m_w, me.docked, shopItemTier(it), false);
 		p.text({ r.x1 - 150.f, r.y0 + 10.f, r.x1 - 62.f, r.y0 + 28.f },
 			mine ? "fitted" : tooBig ? std::string("bay too small") : price == 0 ? std::string("free swap") : thousands(price) + " cr",
-			tooBig ? ui::dim : price > me.credits ? ui::bad : ui::warn, fx::Align::Right, true);
+			tooBig || !need.empty() ? ui::dim : price > me.credits ? ui::bad : ui::warn, fx::Align::Right, true);
 		if (tooBig) tip(r, std::string("Your ") + c.name + "'s core bay takes up to " + tierName(c.core) + ": a bigger chassis fits this core");
-		if (!mine && button(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "BUY", !busy && !tooBig && price <= me.credits)) {
+		if (!need.empty()) lockChip(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, need);
+		else if (!mine && button(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "BUY", !busy && !tooBig && price <= me.credits)) {
 			if (buyItem(m_w, m_w.player, i, &why)) toast("Fitted: " + itemName(it));
 			else toast(why, true);
 		}
@@ -1138,7 +1158,7 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text({ in.x0, y, in.x1, y + 16.f }, st, me.corruption > 0.f ? ui::bad : ui::good, fx::Align::Left, true);
 		y += 18.f;
 	}
-	const int cost = patchCost(me);
+	const int cost = patchCost(m_w, me);
 	if (button(p, { in.x0, y + 2.f, in.x0 + 220.f, y + 26.f }, cost > 0 ? "PATCH HULL AND WEAR  (" + thousands(cost) + " cr)" : "Rig intact",
 			!busy && cost > 0) &&
 		!patch(m_w, m_w.player, &why))
@@ -1822,6 +1842,12 @@ void Hud::paidPanel(fx::Painter& p, const fx::Box& area)
 		const std::string where = n.server >= 0 ? "Paid on docking at " + m_w.servers[size_t(n.server)].name
 			: n.kind == ContractKind::Bounty ? "Paid when the last swarm went down" : "Paid on the spot";
 		p.text({ in.x0 + 26.f, y + 20.f, in.x1, y + 38.f }, where, ui::dim, fx::Align::Left, true);
+		if (n.standing != 0) {
+			const std::string s = std::string(factionName(n.faction)) + (n.standing > 0 ? " +" : " ") + std::to_string(n.standing);
+			p.text({ in.x1 - 190.f, y + 20.f, in.x1, y + 38.f }, s, n.standing > 0 ? ui::good : ui::bad, fx::Align::Right, true);
+			tip({ in.x1 - 190.f, y + 20.f, in.x1, y + 38.f }, "Your standing with " + std::string(factionName(n.faction)) + " moves by " +
+				std::to_string(n.standing) + ": now " + standingName(standingWith(m_w, n.faction)));
+		}
 		y += 46.f;
 	}
 	if (many) {

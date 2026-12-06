@@ -169,6 +169,7 @@ TEST_CASE("same seed, same orders, same game")
 TEST_CASE("patching costs credits")
 {
 	World w = generate(2);
+	w.standing.fill(0);	// Neutral everywhere: no standing bonus (standing.h)
 	Agent& me = w.me();
 	me.hull = 20;
 	const int credits = me.credits;

@@ -120,6 +120,7 @@ TEST_CASE("every quest ends, and can be won and lost, under random play")
 TEST_CASE("the help desk con: a clean run pays the fee")
 {
 	World w = generate(1);
+	w.standing.fill(0);	// Neutral everywhere: no standing bonus (standing.h)
 	const QuestDef& q = quest("helpdesk_con");
 	QuestRun r = begin(w, q);
 	CHECK(questStatus(r) == "Trust 0   Suspicion 0   Minutes 9");
@@ -180,6 +181,7 @@ TEST_CASE("the pump: profit is added to the fee")
 	bool won = false;
 	for (uint64_t seed = 1; seed < 60 && !won; ++seed) {
 		w = generate(seed);
+		w.standing.fill(0);	// Neutral everywhere: no standing bonus (standing.h)
 		QuestRun r = begin(w, q);
 		pick(r, "Open the order book");
 		pick(r, "Buy a lot");

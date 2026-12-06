@@ -4,6 +4,7 @@
 #include "game/hud_style.h"
 
 #include "sim/skills.h"
+#include "sim/standing.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -15,9 +16,12 @@ void Hud::rangerPanel(fx::Painter& p, const fx::Box& area)
 	Agent& me = m_w.me();
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
-	const fx::Box b{ c.x - 320.f, c.y - 250.f, c.x + 320.f, c.y + 250.f };
+	const fx::Box b{ c.x - 470.f, c.y - 250.f, c.x + 470.f, c.y + 250.f };
 	panel(p, b, "Ranger");
-	const fx::Box in = b.inset(18.f);
+	const fx::Box all = b.inset(18.f);
+	// skills on the left, faction standing on the right
+	const fx::Box in{ all.x0, all.y0, all.x0 + 570.f, all.y1 };
+	standingColumn(p, { in.x1 + 28.f, all.y0, all.x1, all.y1 }, b.y0 + 38.f);
 	float y = b.y0 + 38.f;
 	char buf[160];
 

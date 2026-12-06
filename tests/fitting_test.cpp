@@ -191,6 +191,7 @@ TEST_CASE("energy cores: the chassis bay caps the mark, the core powers the fire
 	CHECK(me.core == 1);
 	CHECK(me.maxFirewall == coreSpec(1).firewall + 15);
 	Server& s = w.servers[size_t(hub)];
+	s.tech = 3;	// a port that may sell every mark (standing.h)
 	s.shop = { { ShopItem::Kind::Chassis, 0, 1, chassisSpec(0).price }, { ShopItem::Kind::Core, 0, 1, corePrice(1) },
 		{ ShopItem::Kind::Core, 0, 2, corePrice(2) }, { ShopItem::Kind::Core, 0, 3, corePrice(3) } };
 	me.credits = 100000;

@@ -977,6 +977,42 @@ The rig keeps a backup of itself at each dock and restores the last good one.
 - **Headless.** `crash` crashes the player; `infect SUBNET PCT` sets a subnet's infection
   (-1 for the player's subnet).
 
+## After milestone 8: faction standing
+
+Each Coalition faction keeps a number for the player, -100..100 (`World::standing`), read in
+five tiers. The faction that owns a hub's subnet applies its tier at that hub:
+
+| Tier | From | Gear | Goods | Job pay | Patching | Jobs |
+|---|---|---|---|---|---|---|
+| Hostile | -100 | Mk I | tier 1 | x0.8 | full price | refused |
+| Wary | -49 | Mk I | tier 1 | x0.9 | full price | yes |
+| Neutral | -14 | Mk II | tier 2 | x1.0 | full price | yes |
+| Friendly | 20 | Mk III | tier 3 | x1.1 | 10% off | yes |
+| Trusted | 55 | Mk III | tier 3 | x1.25 | 20% off | yes |
+
+- **Caps.** Gear is what the shop sells: a chassis counts by its tech tier, a core or a suite
+  by its mark, a relic as tier 1 (`shopItemTier()`). Goods are the market goods the player may
+  buy (`goodTech()`). The cap is the lower of the hub's tier and the tier's perk
+  (`gearCap()`, `goodsCap()`), so no standing sells above the hub. Selling stays open.
+  Darknet relays and unowned subnets answer to no faction.
+- **What moves it.** A console quest won +10, plus the quest's own `standing` counter
+  (`helpdesk_con` uses it: a threat costs 3, the truth earns 5); a quest lost -4. A delivery
+  +3, a bounty +4, a contract failed or dropped -3. Smuggling costs 3 with the faction whose hub
+  took the contraband, getting caught 6 with the faction whose security scanned it.
+  Liberating a subnet +8 with its new owner, a builder's share of a hub project +5, a swarm or
+  black-hat deleted in a faction's space +1. Recompiling the rig's OS earns 15 with the new
+  faction and costs 10 with the old.
+- **Start.** The player's OS faction starts at 30 (Friendly), the others at 0 (Neutral).
+- **The screen.** The Ranger panel (K) gains a right column with each faction's tier, a bar
+  with the tier floors and the perks. Market, shop and jobs tabs show "X count you Tier" under
+  the hub line. A locked market good or shop item shows a padlock with the tier that opens it
+  in place of its buy buttons; the shop names the standing it needs on one line. The
+  "Contracts complete" panel shows each job's standing change, and a new tier goes to the
+  NetFeed with what it changes.
+- **AI Rangers** keep no standing, so the war's pace and the balance tools do not change.
+- **Save version 15** writes the standings. Older saves start fresh: the OS faction at 30,
+  the rest at 0.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

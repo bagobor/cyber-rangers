@@ -7,6 +7,8 @@
 //   title The Auditor Who Wasn't
 //   where hub                        hub or darknet: which boards post it
 //   reward 1500                      credits for a win (plus the var `pay`, if any)
+//                                    the var `standing` adds to the faction standing
+//                                    a win earns at a hub (standing.h)
 //   penalty 200                      credits lost on a loss (optional)
 //   blurb One line for the job board.
 //   var trust 0 Trust                a counter shown on the console

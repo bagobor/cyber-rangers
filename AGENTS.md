@@ -94,6 +94,12 @@
   `tests/battle_test.cpp`): it restores the newest clean `DockSnapshot`, which
   `detail::leaveDock()` writes. Move the player out of a dock only through `leaveDock()`.
   The alert is `Hud::restorePanel()`. `crash` and `infect SUBNET PCT` set it up headless.
+- Faction standing lives in `src/sim/standing.cpp` (`tests/standing_test.cpp`). Move it only
+  through `detail::shiftStanding()` or `shiftStandingAt()`, and read its effects through
+  `gearCap()`, `goodsCap()`, `unlockNeed()`, `jobPay()` and `patchDiscount()`. It is the
+  player's alone; AI Rangers keep none. A quest raises or lowers it with its `standing` var.
+  The HUD parts are in `src/game/hud_standing.cpp`; `dock 4; tab shop` on the default seed
+  shows locked Mk III gear.
 - Wingmen live in `src/sim/wing.cpp` (`tests/wing_test.cpp`), the Wing tab in
   `src/game/hud_wing.cpp`. A wingman is an `Agent` of kind `Wingman` that copies the player's
   place through `detail::syncWing()`; call it after any code that moves or docks the player

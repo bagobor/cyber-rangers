@@ -238,6 +238,16 @@ private:
 	/// Level, experience and the six skills. Modal. (hud_ranger.cpp)
 	void rangerPanel(fx::Painter& p, const fx::Box& area);
 
+	// faction standing (hud_standing.cpp)
+	/// A -100..100 bar with the tier floors as ticks.
+	void standingBar(fx::Painter& p, const fx::Box& b, int value);
+	/// Every faction's standing with its perks, for the Ranger panel; returns the y below.
+	float standingColumn(fx::Painter& p, const fx::Box& in, float y);
+	/// "Iron-Nodes count you Friendly" at a docked hub; returns the y below (unchanged where standing does nothing).
+	float standingLine(fx::Painter& p, const fx::Box& in, float y);
+	/// A padlock and the tier that opens a shop or market row, with a tip naming `need` (standing.h, unlockNeed).
+	void lockChip(fx::Painter& p, const fx::Box& b, const std::string& need);
+
 	// hud_endgame.cpp
 	void rndTab(fx::Painter& p, const fx::Box& in, float y);
 	void traceTab(fx::Painter& p, const fx::Box& in, float y);

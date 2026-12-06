@@ -5,6 +5,7 @@
 #include "game/hud_style.h"
 
 #include "sim/contracts.h"
+#include "sim/standing.h"
 
 #include <cstdio>
 
@@ -91,7 +92,9 @@ void Hud::jobsTab(fx::Painter& p, const fx::Box& in, float y)
 	Agent& me = m_w.me();
 	std::string why;
 	const int server = me.docked;
-	y = section(p, in, y, "On the board");
+	y = standingLine(p, in, y);
+	const bool hires = standingPerks(standingWith(m_w, serverFaction(m_w, server))).jobs;
+	y = section(p, in, y, "On the board", hires ? std::string() : std::string("they will not hire you"));
 	const std::vector<int> offers = offersAt(m_w, server);
 	if (offers.empty()) {
 		p.text(row(in, y, 16.f), "Nothing posted. Boards repost every 15 cycles.", ui::dim, fx::Align::Left, true);
@@ -101,9 +104,13 @@ void Hud::jobsTab(fx::Painter& p, const fx::Box& in, float y)
 		const Contract c = m_w.contracts[size_t(index)];
 		const bool console = c.kind == ContractKind::Quest;
 		p.text({ in.x0 + 4.f, y, in.x1 - 170.f, y + 18.f }, contractTitle(m_w, c), console ? consoleText : ui::text, fx::Align::Left, false);
-		p.text({ in.x1 - 170.f, y, in.x1 - 92.f, y + 18.f }, thousands(c.reward) + " cr", ui::warn, fx::Align::Right, true);
+		const int pay = jobPay(m_w, me, c);
+		p.text({ in.x1 - 170.f, y, in.x1 - 92.f, y + 18.f }, thousands(pay) + " cr", ui::warn, fx::Align::Right, true);
+		if (pay != c.reward)
+			tip({ in.x1 - 170.f, y, in.x1 - 92.f, y + 18.f }, "Posted at " + thousands(c.reward) + " cr; your standing here makes it " + thousands(pay) +
+				" (console jobs add their own pay on a win)");
 		const fx::Box btn{ in.x1 - 84.f, y, in.x1, y + 22.f };
-		if (button(p, btn, console ? "RUN" : "ACCEPT", !busy, true)) {
+		if (button(p, btn, console ? "RUN" : "ACCEPT", !busy && hires, true)) {
 			if (console) {
 				if (onStartQuest) onStartQuest(c.id);
 				return;
@@ -129,7 +136,7 @@ void Hud::jobsTab(fx::Painter& p, const fx::Box& in, float y)
 	for (int index : held) {
 		const Contract c = m_w.contracts[size_t(index)];
 		p.text({ in.x0 + 4.f, y, in.x1 - 170.f, y + 18.f }, contractTitle(m_w, c), ui::text, fx::Align::Left, false);
-		p.text({ in.x1 - 170.f, y, in.x1 - 92.f, y + 18.f }, thousands(c.reward) + " cr", ui::warn, fx::Align::Right, true);
+		p.text({ in.x1 - 170.f, y, in.x1 - 92.f, y + 18.f }, thousands(jobPay(m_w, me, c)) + " cr", ui::warn, fx::Align::Right, true);
 		if (c.kind == ContractKind::Quest) {
 			if (button(p, { in.x1 - 84.f, y, in.x1, y + 22.f }, "RUN", !busy, true) && onStartQuest) {
 				onStartQuest(c.id);

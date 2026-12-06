@@ -376,6 +376,8 @@ struct ContractNotice {
 	int credits = 0;			///< paid, skills included
 	int xp = 0;
 	int server = -1;			///< where it was paid: the dock, or -1 out in a subnet
+	Faction faction = Faction::None;	///< whose standing it moved
+	int standing = 0;			///< by how much
 };
 
 /// What the last restore cost, for the screen's alert. Not saved.
@@ -460,6 +462,8 @@ struct World {
 	std::vector<QuestOffer> questCatalogue;
 	/// Quests the player has finished, won or lost: each runs once.
 	std::vector<std::string> questsDone;
+	/// The player's standing with each faction, -100..100 (standing.h).
+	std::array<int, kFactions> standing{};
 	std::vector<Rift> rifts;
 	Research research;
 	int wardenPrime = -1;		///< the Purger hive kernel, in the Deep Subnet
@@ -568,6 +572,8 @@ void refit(Agent& a);
 
 /// Patching a docked rig: 2 credits a hull point, 120 credits a fully worn mount or module.
 int patchCost(const Agent& a);
+/// The same at the server where the rig is docked: the player's standing there takes its share off (standing.h).
+int patchCost(const World& w, const Agent& a);
 bool patch(World& w, int agent, std::string* why = nullptr);
 
 /// One cycle for the whole network. Does nothing once the war has ended.

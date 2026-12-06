@@ -1,6 +1,7 @@
 #include "sim/quest.h"
 #include "sim/skills.h"
 #include "sim/contracts.h"
+#include "sim/standing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -341,7 +342,7 @@ std::vector<QuestDef> loadQuests(const std::string& dir, std::vector<std::string
 std::vector<std::string> checkQuest(const QuestDef& q)
 {
 	std::vector<std::string> issues;
-	std::set<std::string> vars{ "pay" };
+	std::set<std::string> vars{ "pay", "standing" };
 	for (int k = 0; k < kSkills; ++k) vars.insert(skillKey(Skill(k)));
 	for (const QuestVar& v : q.vars) vars.insert(v.name);
 	auto at = [](int line) { return "line " + std::to_string(line) + ": "; };
@@ -467,21 +468,25 @@ void finishQuest(World& w, QuestRun& r)
 {
 	jackOut(r);
 	const int index = findContract(w, r.contract);
+	const int issuer = index >= 0 ? w.contracts[size_t(index)].issuer : -1;
 	if (index >= 0) w.contracts.erase(w.contracts.begin() + index);
 	if (std::find(w.questsDone.begin(), w.questsDone.end(), r.def->id) == w.questsDone.end()) w.questsDone.push_back(r.def->id);
 	Agent& me = w.me();
 	if (r.outcome > 0) {
 		const auto pay = r.vars.find("pay");
 		const int base = std::max(0, r.def->reward + (pay == r.vars.end() ? 0 : pay->second));
-		const int credits = int(std::lround(float(base) * rewardFactor(me)));
+		const int credits = int(std::lround(float(base) * rewardFactor(me) * (issuer >= 0 ? jobPayFactor(w, issuer) : 1.f)));
 		me.credits += credits;
 		++me.questsWon;
 		detail::gainXp(w, me, r.def->where == ServerKind::Darknet ? XpSource::Darknet : XpSource::Contracts, 120);
 		w.say(NewsKind::Player, "Console job done: " + r.def->title + ". " + std::to_string(credits) + " credits paid.");
+		const auto standing = r.vars.find("standing");
+		detail::shiftStandingAt(w, issuer, kStandQuestWon + (standing == r.vars.end() ? 0 : standing->second));
 	} else {
 		const int fine = std::min(me.credits, r.def->penalty);
 		me.credits -= fine;
 		w.say(NewsKind::Player, "Console job failed: " + r.def->title + "." + (fine > 0 ? " It costs you " + std::to_string(fine) + " credits." : ""));
+		detail::shiftStandingAt(w, issuer, kStandQuestLost);
 	}
 	r.contract = -1;
 }

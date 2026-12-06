@@ -4,6 +4,7 @@
 // as a token, In reads them back in the same order. Floats go as their bit
 // patterns so a loaded game is bit-for-bit the saved one.
 
+#include "sim/standing.h"
 #include "sim/save.h"
 #include "sim/salvage.h"
 #include "sim/tech.h"
@@ -444,6 +445,12 @@ template <class A> void io(A& a, World& w)
 		v(a, w.snapshots);
 		a.line();
 	}
+	if (a.version >= 15) {
+		v(a, w.standing);
+		a.line();
+	} else if constexpr (A::reading) {
+		detail::initStanding(w);	// an older save: the OS faction Friendly, the rest Neutral
+	}
 }
 
 template <class A> void io(A& a, SaveInfo& x)
@@ -550,6 +557,8 @@ bool sane(const World& w, std::string* why)
 			if (!in(id, agents, false)) return fail(why, "bad offensive");
 	}
 	if (int(w.snapshots.size()) > kMaxSnapshots) return fail(why, "too many snapshots");
+	for (int s : w.standing)
+		if (s < kStandingMin || s > kStandingMax) return fail(why, "bad standing");
 	for (const DockSnapshot& d : w.snapshots) {
 		bool ok = in(d.server, servers, false) && d.chassis >= 0 && d.chassis < kChassisCount && d.core >= 1 && d.core <= 3;
 		for (const Mount& m : d.mounts) ok = ok && enumOk(m.weapon, kWeapons);

@@ -29,7 +29,9 @@
 // 13 adds the dock snapshots a crash restores (World::snapshots; older saves
 // start without any, and a crash before the next undock reboots the rig as it
 // is at the nearest safe hub); 14 drops the snapshot's code fragments (a
-// crash loses them with the rest of the hold).
+// crash loses them with the rest of the hold); 15 adds faction standing
+// (World::standing; older saves start the OS faction Friendly, the rest
+// Neutral).
 
 #include "sim/world.h"
 
@@ -38,7 +40,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 14;
+constexpr int kSaveVersion = 15;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

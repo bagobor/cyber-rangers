@@ -3,6 +3,7 @@
 #include "sim/tech.h"
 #include "sim/fitting.h"
 #include "sim/skills.h"
+#include "sim/standing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -226,9 +227,11 @@ void detail::develop(World& w)
 				b.credits += bonus;
 				++b.projectsBuilt;
 				detail::gainXp(w, b, XpSource::Trade, share / 2);
-				if (b.kind == AgentKind::Player)
+				if (b.kind == AgentKind::Player) {
 					w.say(NewsKind::Player, "Your deliveries built " + std::to_string(f.units * 100 / whole) + "% of the " + p.name + " at " + where +
 						". The admins send " + std::to_string(bonus) + " credits.");
+					detail::shiftStandingAt(w, int(i), kStandProject);
+				}
 				else
 					named.push_back(b.name);
 			}

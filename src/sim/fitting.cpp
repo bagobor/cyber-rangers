@@ -3,6 +3,7 @@
 #include "sim/fitting.h"
 #include "sim/skills.h"
 #include "sim/internal.h"
+#include "sim/standing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -280,6 +281,15 @@ void stockShop(Rng& rng, Server& s, Faction owner)
 	}
 }
 
+int shopItemTier(const ShopItem& item)
+{
+	switch (item.kind) {
+	case ShopItem::Kind::Chassis: return chassisSpec(item.id).tier;
+	case ShopItem::Kind::Relic: return 1;
+	default: return item.tier;
+	}
+}
+
 int shopPrice(const World& w, const Agent& rig, int server, int index)
 {
 	const Server& s = w.servers[size_t(server)];
@@ -299,6 +309,10 @@ bool buyItem(World& w, int id, int index, std::string* why)
 	if (a.chassis < 0) return fail(why, "no rig to fit");
 	if (index < 0 || index >= int(s->shop.size())) return fail(why, "not for sale here");
 	const ShopItem item = s->shop[size_t(index)];
+	if (a.kind == AgentKind::Player && shopItemTier(item) > gearCap(w, a.docked)) {
+		if (why) *why = "needs " + unlockNeed(w, a.docked, shopItemTier(item), false);
+		return false;
+	}
 	const int price = shopPrice(w, a, a.docked, index);
 	if (a.credits < price) return fail(why, "not enough credits");
 	const ChassisSpec& now = chassisSpec(a.chassis);
@@ -433,9 +447,12 @@ bool recompileOS(World& w, int id, std::string* why)
 	a.credits -= kRecompilePrice;
 	const Faction from = a.faction;
 	a.faction = to;
-	if (a.kind == AgentKind::Player)
+	if (a.kind == AgentKind::Player) {
 		w.say(NewsKind::Player, std::string("You recompile your core OS from ") + factionName(from) + " to " + factionName(to) +
 			". Their hubs now give you the faction discount.");
+		detail::shiftStanding(w, to, kStandRecompileTo);
+		detail::shiftStanding(w, from, kStandRecompileFrom);
+	}
 	return true;
 }
 
