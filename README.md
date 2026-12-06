@@ -351,8 +351,9 @@ script never touches your own:
   shapes have one: `rig` (the Pathfinder, and the stand-in for any rig), the other chassis
   `rig_courier`, `rig_hauler`, `rig_bulwark`, `rig_wraith` and `rig_arbiter`, `pirate`, `swarm`,
   the other Purger strains `purger_leech`, `purger_husk`, `purger_lancer`, `purger_hex`,
-  `purger_brood` and the Brood's `purger_mite` (built by `tools/models/purgers.py`, which runs
-  inside Blender),
+  `purger_brood` and the Brood's `purger_mite` (the chassis and the Purgers are built by
+  `tools/models/rigs.py` and `tools/models/purgers.py`, which run inside Blender and share
+  `tools/models/kit.py`),
   `platform`, `deep`, `hub`, `ranger_node`, `rnd`, `exchange`, `clinic`, `darknet`, the rift
   daemons `rift_drone`, `rift_turret`, `rift_sentinel`, `rift_warden`, and `warden_prime`, the
   Purger hive kernel. A shape without a file falls back to a stand-in built in

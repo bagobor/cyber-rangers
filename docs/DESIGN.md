@@ -816,13 +816,18 @@ Play feedback: prices should climb on a log scale, each tier about 2 to 3 times 
 
 Play feedback: each chassis should look like itself.
 
-- Every chassis has its own model (`Meshes::rigShape()`, `data/models/rig_<name>.glb`, source
-  in `assets/models.blend`): the Courier a needle dart on a fat cargo pod; the Pathfinder the
-  jet it always was; the Hauler a ribbed cargo box with a cab and twin engine pods; the
-  Bulwark an armoured wedge with a ram prow and four guns on its shoulders; the Wraith a flat
-  swept wing on two tail prongs; the Arbiter a flagship spine with forward prongs, a halo,
-  side nacelles and five turrets. Sizes follow the class, from 0.34 long (Courier) to 0.48
-  (Arbiter), at the rig's old scale.
+- Every chassis has its own model (`Meshes::rigShape()`, `data/models/rig_<name>.glb`, built
+  by `tools/models/rigs.py` in `assets/models.blend`). A rig is a program's avatar in the
+  Hypernet, not a machine: dark faceted crystal (materials `rig_core`, `rig_facet`,
+  `rig_plate`) with its edges traced in neon, the trim the faction tints. Each shape comes
+  from what the frame is for: the Courier a crystal arrowhead towing a data packet, a cube
+  turned on its edge; the Pathfinder a long scout crystal with delta fins and a scanner ring;
+  the Hauler four hexagonal storage cells in a honeycomb behind a small cab, engine rings
+  behind; the Bulwark a heavy wedge with a ram prow, four gun nubs on its shoulders and the
+  firewall's honeycomb on its deck; the Wraith a flat wing split into three chevrons that
+  sit out of line, a glitch, traced in broken dashes; the Arbiter a kernel crystal on a long
+  spine with forward prongs, a halo and five turrets. Sizes follow the class, from 0.34 long
+  (Courier) to 0.48 (Arbiter), at the rig's old scale. Coalition daemons use the Pathfinder's.
 - The map, battles and rifts draw the player, AI Rangers and wingmen on their own chassis
   (`Combatant::chassis`, `RiftRun::chassis`). Coalition daemons keep the plain rig.
 - `chassis NAME [ID...]` (debug) puts the rig, or the AI Rangers given, on a chassis.

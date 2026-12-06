@@ -14,76 +14,10 @@
 # Body parts use the dark purger_shell material, the neon parts (`_trim`) the
 # white trim one, which the game tints with the strain's colour. Metres, Z up,
 # noses along +X; the plain swarm is about 0.33 across.
-import bpy, bmesh, math
-from mathutils import Vector, Matrix
+import bpy, os
 
-OUT = '/Users/ps/dev/cyber-rangers/data/models'
+exec(open(os.path.join(os.path.dirname(bpy.data.filepath), '..', 'tools', 'models', 'kit.py')).read())
 SHELL = bpy.data.materials['purger_shell']
-TRIM = bpy.data.materials['trim']
-
-
-def align(z_dir, at):
-    q = Vector((0, 0, 1)).rotation_difference(Vector(z_dir).normalized())
-    return Matrix.Translation(Vector(at)) @ q.to_matrix().to_4x4()
-
-
-def cone(bm, base, tip, r1, r2=0.0, segs=6):
-    base, tip = Vector(base), Vector(tip)
-    d = tip - base
-    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segs, radius1=r1, radius2=r2,
-                          depth=d.length, matrix=align(d, base + d * 0.5))
-
-
-def sphere(bm, c, r, sc=(1, 1, 1), subd=2):
-    m = Matrix.Translation(Vector(c)) @ Matrix.Diagonal(Vector((sc[0], sc[1], sc[2], 1)))
-    bmesh.ops.create_icosphere(bm, subdivisions=subd, radius=r, matrix=m)
-
-
-def torus(bm, c, axis, R, r, segs=16, rsegs=6):
-    m = align(axis, c)
-    rings = []
-    for i in range(segs):
-        a = 2 * math.pi * i / segs
-        rings.append([bm.verts.new(m @ Vector(((R + r * math.cos(b)) * math.cos(a), (R + r * math.cos(b)) * math.sin(a),
-                                                 r * math.sin(b))))
-                      for b in (2 * math.pi * j / rsegs for j in range(rsegs))])
-    for i in range(segs):
-        A, B = rings[i], rings[(i + 1) % segs]
-        for j in range(rsegs):
-            bm.faces.new((A[j], B[j], B[(j + 1) % rsegs], A[(j + 1) % rsegs]))
-
-
-def finish(name, bm, mat, loc):
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.get(name) or bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    me.materials.clear()
-    me.materials.append(mat)
-    o = bpy.data.objects.get(name)
-    if o is None:
-        o = bpy.data.objects.new(name, me)
-        col = bpy.data.collections.get(name) or bpy.data.collections.new(name)
-        if col.name not in bpy.context.scene.collection.children:
-            bpy.context.scene.collection.children.link(col)
-        col.objects.link(o)
-    o.data = me
-    o.location = loc
-    return o
-
-
-def ring_body(bm, stations, sides=8):
-    """A body of revolution about X: stations are (x, radius y, radius z)."""
-    loops = []
-    for x, ry, rz in stations:
-        loops.append([bm.verts.new((x, ry * math.cos(2 * math.pi * k / sides), rz * math.sin(2 * math.pi * k / sides)))
-                      for k in range(sides)])
-    for A, B in zip(loops, loops[1:]):
-        for k in range(sides):
-            bm.faces.new((A[k], A[(k + 1) % sides], B[(k + 1) % sides], B[k]))
-    bm.faces.new(list(reversed(loops[0])))
-    bm.faces.new(loops[-1])
-    return loops
 
 
 # --- leech: a lamprey, mouth first ---------------------------------------------
@@ -218,19 +152,6 @@ ROW = -2.2
 for i, (fn, name) in enumerate([(leech, 'purger_leech'), (husk, 'purger_husk'), (lancer, 'purger_lancer'),
                                 (hexa, 'purger_hex'), (brood, 'purger_brood'), (mite, 'purger_mite')]):
     fn((0.6 + 0.6 * i, ROW, 0))
-
-
-def export(names):
-    for n in names:
-        o = bpy.data.objects[n]
-        loc = o.location.copy()
-        o.location = (0, 0, 0)
-        bpy.ops.object.select_all(action='DESELECT')
-        o.select_set(True)
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.export_scene.gltf(filepath=f'{OUT}/{n}.glb', export_format='GLB', use_selection=True, export_yup=True,
-                                  export_apply=True, export_animations=False)
-        o.location = loc
 
 
 NAMES = [n + s for n in ('purger_leech', 'purger_husk', 'purger_lancer', 'purger_hex', 'purger_brood', 'purger_mite')
