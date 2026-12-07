@@ -710,8 +710,8 @@ RiftRun startRift(World& w)
 	r.bossShare = int(std::lround(bossPot / float(bosses)));
 	const int others = waveValue(r.grade, r.kind) - bosses * shardValue(r.grade, r.bossKind);
 	r.shardScale = others > 0 ? (float(r.shardTotal) - bossPot) / float(others) : 0.f;
-	r.collapseAt = kRiftClock * (r.kind == RiftKind::Carrier ? 95.f + 12.f * float(r.grade) + (r.waves == 3 ? 10.f : 0.f)
-															 : 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f));
+	r.collapseAt = r.kind == RiftKind::Carrier ? 95.f + 12.f * float(r.grade) + (r.waves == 3 ? 10.f : 0.f)
+											   : 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
 	r.chassis = me.chassis;
 	r.corruption = me.corruption;
 	r.hull = r.hullAtStart = float(me.hull);

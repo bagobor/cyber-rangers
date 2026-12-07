@@ -714,7 +714,7 @@ the game's progress, with more risk paying more.
   since, see "the steep top grades" below), drone speed, the waves
   (3 up to E, 4 with a Warden from D, 5 from S with a second Warden at SSS), more drones and
   sentinels and wider sentinel spreads at high grades, and the clock (70 + 10 × grade seconds,
-  15 more with five waves; doubled since, see "the rift's clock doubled" below). F, D and B play as Mk I, II and III did.
+  15 more with five waves). F, D and B play as Mk I, II and III did.
 - **The rig grade** (`riftSkill()`): `riftPower()` compares the rig with the starting one,
   firepower (each armed mount's rift damage a second, times the Router bonus) to the 0.6 and
   toughness (hull plus 1.5 × firewall, over the Evasion factor) to the 0.4. The grade is
@@ -1113,7 +1113,7 @@ The map labels it "carrier rift X" and the subnet panel says what it pays.
   and a trim that reddens, glows harder and throbs faster as the fury climbs.
 - **Waves.** Escorts first, then the Carrier with 1 + grade/3 turrets and, from grade 6, a
   sentinel. Two waves in all, three from grade B (`riftWaves()`). The clock runs 95 + 12 per
-  grade seconds, 10 more with three waves, doubled since (`kRiftClock`).
+  grade seconds, 10 more with three waves.
 - **Pay.** Half the shards of a standard rift of the grade (`kCarrierPay`), 80% of them in the
   Carrier's hoard. No relic, module or bonus credits: the cache holds `riftCores()` =
   2 + grade/2 carrier cores (`Agent::cores`). Cores take no hold space and a crash loses them,
@@ -1759,15 +1759,6 @@ any shielded daemon.
 Rift ladder (`tools/balance/rift_ladder.cpp`, 30 seeds a grade, before → after): the starting
 rig clears D 28 → 26, C 18 → 13, B 7 → 7. Bigger rigs move by a run or two, inside the
 seeds' noise.
-
-## After milestone 8: the rift's clock doubled
-
-Every rift's collapse clock runs twice as long (`kRiftClock` = 2): a standard rift gets
-2 × (70 + 10 × grade) seconds, 30 more with five waves (F 2:20, D 3:00, S 4:50, SSS 5:30);
-a Carrier rift 2 × (95 + 12 × grade), 20 more with three waves. The rift ladder does not move
-(30 seeds a grade, every count the same): the autopilot's failed runs all end in a crash,
-none in a collapse, the slowest at 120 s inside the old clock. The longer clock gives a
-player who fights slower than the autopilot time to finish the boss.
 
 ## After milestone 8: rifts stay open twice as long
 
