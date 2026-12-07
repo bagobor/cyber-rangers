@@ -379,7 +379,8 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 				: "strike in " + std::to_string(in) + (in == 1 ? " cycle" : " cycles"), glm::vec4(1.f, 0.35f, 0.2f, 1.f) });
 		}
 		if (const Offensive* o = offensiveFrom(m_w, i))
-			l.lines.push_back({ "host of " + std::to_string(o->size) + " musters", glm::vec4(1.f, 0.35f, 0.2f, 1.f) });
+			l.lines.push_back({ std::to_string(o->size) + (o->size == 1 ? " swarm compiling" : " swarms compiling"),
+				glm::vec4(1.f, 0.35f, 0.2f, 1.f) });
 		if (s.patched > 0 && !s.quarantined)
 			l.lines.push_back({ "patched " + std::to_string(s.patched), ui::good });
 		if (m_w.vexCorrin >= 0 && m_w.agents[size_t(m_w.vexCorrin)].alive && m_w.agents[size_t(m_w.vexCorrin)].subnet == i &&

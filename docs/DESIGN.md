@@ -688,7 +688,7 @@ to hop into any clean neighbour, so 40 swarms meant raids everywhere with no war
   over 60%) jump to a target next door or undock to defend one they stand in.
 - **What the player sees**: a red arrow of crawling chevrons from the staging subnet to the
   target (racing once the host strikes), a red ring turning round the target, labels
-  ("strike in 2 cycles", "host of 4 musters", "offensive under way", "patched 9"), and the
+  ("strike in 2 cycles", "4 swarms compiling", "offensive under way", "patched 9"), and the
   next strike in the war panel.
 - **The pace** (player sitting the war out, 20 seeds, `fronts` probe; before → after):
 
