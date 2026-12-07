@@ -1983,3 +1983,18 @@ stays off. The pointed-at and selected subnets always show everything.
 
 Nothing is scheduled. Candidates: community championships
 on a shared seed (a seed and campaign options are all a championship needs now).
+
+## After milestone 8: screens made of gamegui windows
+
+The HUD paints in immediate mode with hand-computed rectangles. The New
+campaign screen is the first screen built from gamegui windows instead, as a
+pilot. `data/gui/layout.xml` places them in rows and columns, `data/gui/cr/`
+holds the control templates, `data/imageset/cyber.imageset` and
+`data/scheme/default.scheme` skin them in the HUD's colours, and
+`src/game/newgame_screen.cpp` keeps them in step with `Hud::NewGameForm`. The
+HUD still paints the plate under them. The two fields are gamegui edit boxes,
+so they gain a caret, selection and undo.
+
+Two things to know for the next screen: `On_Draw` runs over a window's
+children, so paint a backdrop from the HUD below, and gamegui finds a nested
+window by its full path (`NewGame.SeedGroup.SeedRow.Seed`).

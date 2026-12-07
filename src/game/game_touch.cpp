@@ -233,7 +233,10 @@ void GameApp::touchUp(int id, glm::vec2 p)
 		onButton(0, false);
 		if (tap && m_hud.overButton(p)) t.park = 2;
 		// the browser opens its keyboard only inside the touch's own event
-		if (tap) showKeyboard(m_hud.menu == Hud::Menu::NewGame && m_hud.overField(p));
+		if (tap) {
+			const std::string under = m_gui.windowAt(p.x, p.y);
+			showKeyboard(newGameShown() && (under == "Handle" || under == "Seed"));
+		}
 		break;
 	}
 	default: break;

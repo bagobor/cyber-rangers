@@ -28,6 +28,10 @@
 
 namespace cr {
 
+/// The notes under the new-game choices (the second pressure line is empty on Standard).
+std::string sizeNote(NetworkSize n);
+std::pair<std::string, std::string> pressureNote(Pressure p);
+
 struct UiInput {
 	glm::vec2 mouse{ -1.f };
 	bool down = false;		///< left button held
@@ -85,7 +89,6 @@ public:
 		std::string seed;
 		NetworkSize network = NetworkSize::Standard;
 		Pressure pressure = Pressure::Standard;
-		int focus = 0;			///< 0 handle, 1 seed
 	} form;
 	std::function<void()> onRefreshSlots;
 	std::function<void(const std::string& slot)> onSave;
@@ -97,9 +100,6 @@ public:
 	void openMenu(Menu m);
 	/// Esc in a menu: one screen back.
 	void menuBack();
-	/// A typed character, for the new-game screen's fields.
-	void typeChar(unsigned codepoint);
-	void backspace();
 	/// The newest save that loads, or null.
 	const Slot* newestSlot() const;
 	/// The new-game screen's choices as generate() wants them.
@@ -145,8 +145,12 @@ public:
 	/// Touch: the centre of the button drawn last frame nearest to `p`, if one lies within
 	/// `reach` and `p` is on none, so a finger that lands beside a small button still hits it.
 	bool nearButton(glm::vec2 p, float reach, glm::vec2& out) const;
-	/// Whether a point is on a text field drawn last frame (touch opens the keyboard there).
-	bool overField(glm::vec2 p) const;
+	/// Where the new-game windows sit: the HUD paints their plate under them and
+	/// counts their buttons among its own, for touch.
+	struct Windows {
+		fx::Box box;
+		std::vector<fx::Box> buttons;
+	} newGameWindows;
 	/// Whether a point is on a button drawn last frame.
 	bool overButton(glm::vec2 p) const;
 	/// The part of the window the panels leave for the map.
@@ -238,13 +242,8 @@ private:
 	// hud_menu.cpp
 	void drawMenu(fx::Painter& p, const fx::Box& area);
 	void titleScreen(fx::Painter& p, const fx::Box& area);
-	void newGameScreen(fx::Painter& p, const fx::Box& area);
 	void pauseMenu(fx::Painter& p, const fx::Box& area);
 	void slotsScreen(fx::Painter& p, const fx::Box& area, bool saving);
-	/// A text field; a click focuses it.
-	void field(fx::Painter& p, const fx::Box& b, const std::string& value, const std::string& placeholder, bool focused, int index);
-	/// A row of buttons, one lit: returns the one clicked, or -1.
-	int choice(fx::Painter& p, const fx::Box& b, const std::vector<std::string>& labels, int lit);
 	Menu m_menuFrom = Menu::None;	///< where the save, load and new-game screens go back to
 
 	/// Level, experience and the six skills. Modal. (hud_ranger.cpp)
@@ -296,7 +295,6 @@ private:
 	const UiInput* m_in = nullptr;
 	std::vector<fx::Box> m_panels, m_lastPanels;
 	std::vector<fx::Box> m_buttons, m_lastButtons;	///< live buttons, for touch
-	std::vector<fx::Box> m_fields, m_lastFields;	///< text fields, for touch
 	std::string m_tip;
 	int m_priceServer = -1;		///< the market whose price card shows this frame
 	glm::vec2 m_priceAt{ 0.f };

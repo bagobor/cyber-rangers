@@ -1,0 +1,11 @@
+<?xml version="1.0" ?>
+<!-- One choice of a row: the accent look, darkened unless it is the chosen one
+     (the game sets user1 on that button). -->
+<Styles>
+	<Style select=".choice">
+		<Backcolor>1 0.45 0.55 1</Backcolor>
+	</Style>
+	<Style select=".choice:user1">
+		<Backcolor>1 1 1 1</Backcolor>
+	</Style>
+</Styles>

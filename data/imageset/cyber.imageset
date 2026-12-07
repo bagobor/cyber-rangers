@@ -1,0 +1,44 @@
+<?xml version="1.0" ?>
+<!-- Cyber Rangers' controls, in the colours of hud_style.h. The shapes come
+     from gamegui's material atlas. -->
+<Imageset id="cyber">
+	<Textures>
+		<Texture id="field" file="material_field.png" />
+	</Textures>
+	<Images>
+		<Image id="Button" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.06 0.2 0.27 1" outline="0.13 0.28 0.35 0.9" outlineWidth="1" />
+		</Image>
+		<Image id="ButtonHovered" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.1 0.33 0.43 1" outline="0.25 0.8 0.9 0.9" outlineWidth="1" />
+		</Image>
+		<Image id="ButtonPushed" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.08 0.26 0.34 1" outline="0.25 0.8 0.9 0.9" outlineWidth="1" />
+		</Image>
+		<Image id="Accent" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.05 0.45 0.5 1" outline="0.2 0.7 0.78 1" outlineWidth="1" />
+		</Image>
+		<Image id="AccentHovered" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.08 0.62 0.68 1" outline="0.25 0.8 0.9 1" outlineWidth="1" />
+		</Image>
+		<Image id="AccentPushed" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.064 0.5 0.544 1" outline="0.25 0.8 0.9 1" outlineWidth="1" />
+		</Image>
+		<Image id="Field" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.01 0.03 0.05 1" outline="0.13 0.28 0.35 1" outlineWidth="1" />
+		</Image>
+		<Image id="FieldFocused" width="28" height="28">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="1" width="26" height="26" slice="2" sliceTexels="9" color="0.01 0.03 0.05 1" outline="0.25 0.95 1 1" outlineWidth="1" />
+		</Image>
+		<Image id="Caret" width="3" height="16">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="1" y="0" width="1" height="16" slice="0.5" color="0.25 0.95 1 1" />
+		</Image>
+		<Image id="Selection" width="9" height="16">
+			<Rect texture="field" left="0" top="0" right="72" bottom="72" field="12" x="0" y="0" width="9" height="16" slice="1" color="0.25 0.95 1 0.3" />
+		</Image>
+		<!-- the keyboard focus: a hollow cyan outline round the control -->
+		<Image id="FocusMark" width="24" height="24">
+			<Rect texture="field" left="552" top="0" right="624" bottom="72" field="12" x="0" y="0" width="24" height="24" slice="6" color="0.25 0.95 1 1" />
+		</Image>
+	</Images>
+</Imageset>

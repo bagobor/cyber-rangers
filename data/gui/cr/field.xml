@@ -1,0 +1,18 @@
+<?xml version="1.0" ?>
+<Editbox name="" file="">
+	<Properties>
+		<Font>editor</Font>
+		<Forecolor>0.82 0.93 0.97 1</Forecolor>
+		<Visible>true</Visible>
+		<TabStop>true</TabStop>
+		<CaretBlink>0.5</CaretBlink>
+		<Size>200 32</Size>
+		<FrameImagery imageset="cyber">
+			<Background Image="Field" />
+			<Focused Image="FieldFocused" />
+			<Caret Image="Caret" />
+			<Selection Image="Selection" />
+		</FrameImagery>
+	</Properties>
+	<Children />
+</Editbox>

@@ -236,6 +236,8 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 #endif
 	m_gui.showCursor(!m_liveInput);
 	m_gui.setDrawHandler([this](const std::string& panel, const fx::Box& area) { draw(panel, area); });
+	m_gui.setCommandHandler([this](const std::string& name, const std::vector<std::string>& args) { command(name, args); });
+	m_gui.exec("gui:loadStyles(\"gui/cr.styles\", \"app\")", "styles");
 	if (!m_gui.loadLayout("gui/layout.xml") || !m_gui.find("Hud")) {
 		error = "gui/layout.xml did not load";
 		return false;
@@ -391,7 +393,6 @@ void GameApp::openNewGame(uint64_t seed)
 		seed = (uint64_t(rd()) << 20 ^ rd()) % 1000000000ull;
 	}
 	f.seed = std::to_string(seed);
-	f.focus = 0;
 	m_hud.openMenu(Hud::Menu::NewGame);
 }
 
@@ -466,7 +467,11 @@ void GameApp::refreshSlots()
 	}
 }
 
-void GameApp::onChar(unsigned codepoint) { m_hud.typeChar(codepoint); }
+void GameApp::onChar(unsigned codepoint)
+{
+	// the handle stays plain ASCII; the seed box takes digits only by itself
+	if (newGameShown() && codepoint >= 32 && codepoint < 127) m_gui.character(codepoint);
+}
 
 void GameApp::handshake()
 {
@@ -1002,6 +1007,8 @@ void GameApp::onKey(int key, bool down)
 		else if (key == GLFW_KEY_F) frameRift();
 		return;
 	}
+	// the new-game screen's text boxes edit and move the focus themselves
+	if (newGameShown() && key != GLFW_KEY_ESCAPE && key != GLFW_KEY_ENTER && key != GLFW_KEY_KP_ENTER) m_gui.key(key, down);
 	if (!down) return;
 	if (m_quest) {
 		if (m_quest->over()) {
@@ -1039,11 +1046,12 @@ void GameApp::onKey(int key, bool down)
 		return;
 	}
 	if (m_hud.menu != Hud::Menu::None) {
-		const bool newGame = m_hud.menu == Hud::Menu::NewGame;
+		const bool newGame = newGameShown();
 		if (key == GLFW_KEY_ESCAPE) m_hud.menuBack();
-		else if (newGame && key == GLFW_KEY_BACKSPACE) m_hud.backspace();
-		else if (newGame && key == GLFW_KEY_TAB) m_hud.form.focus ^= 1;
-		else if (newGame && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)) startCampaign(m_hud.formOptions(), m_hud.formSeed());
+		else if (newGame && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)) {
+			readNewGame();
+			startCampaign(m_hud.formOptions(), m_hud.formSeed());
+		}
 		return;
 	}
 	if (key == GLFW_KEY_F5) {
@@ -1756,6 +1764,7 @@ void GameApp::frame(float dt, bool capture)
 	sf.width = m_web->width();
 	sf.height = m_web->height();
 	m_web->prepareScene(sf);
+	syncNewGame();
 	m_gui.update(dt);
 	m_web->drawScene();
 	m_gui.render();
@@ -1775,6 +1784,7 @@ void GameApp::frame(float dt, bool capture)
 	vf.fxaa = m_antialias;
 	m_renderer->prepare(vf);
 	m_ctx.beginPass(glm::vec4(vf.background, 1.f));
+	syncNewGame();
 	m_gui.update(dt);
 	m_renderer->record(m_ctx.cmd());
 	m_gui.render();

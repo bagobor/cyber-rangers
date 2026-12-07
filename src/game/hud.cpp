@@ -202,7 +202,6 @@ float Hud::section(fx::Painter& p, const fx::Box& in, float y, const std::string
 void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 {
 	m_buttons.clear();
-	m_fields.clear();
 	m_toastBanner = false;
 	drawScreens(p, area, in);
 	if (m_toastBanner) {
@@ -214,7 +213,6 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		p.text(b, m_toast, m_toastError ? ui::bad : ui::cyan, fx::Align::Center);
 	}
 	m_lastButtons.swap(m_buttons);
-	m_lastFields.swap(m_fields);
 }
 
 bool Hud::nearButton(glm::vec2 p, float reach, glm::vec2& out) const
@@ -237,13 +235,6 @@ bool Hud::nearButton(glm::vec2 p, float reach, glm::vec2& out) const
 bool Hud::overButton(glm::vec2 p) const
 {
 	for (const fx::Box& b : m_lastButtons)
-		if (b.contains(p)) return true;
-	return false;
-}
-
-bool Hud::overField(glm::vec2 p) const
-{
-	for (const fx::Box& b : m_lastFields)
 		if (b.contains(p)) return true;
 	return false;
 }

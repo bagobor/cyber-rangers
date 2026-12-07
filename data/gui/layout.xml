@@ -1,5 +1,6 @@
 <?xml version="1.0" ?>
-<!-- Cyber Rangers: one full-window panel the game paints (fx.draw("Hud")) over the 3D map. -->
+<!-- Cyber Rangers: one full-window panel the game paints (fx.draw("Hud")) over the 3D map,
+     and the screens made of windows (rows and columns) above it. -->
 <root>
 	<Children>
 		<Panel name="Hud" file="editor\view.xml">
@@ -9,6 +10,288 @@
 			<Events>
 				<On_Draw>fx.draw("Hud")</On_Draw>
 			</Events>
+		</Panel>
+		<Panel name="NewGame" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 640 460</Area>
+				<Visible>false</Visible>
+				<Layout>column</Layout>
+				<Padding>24 40 24 22</Padding>
+				<Gap>14</Gap>
+			</Properties>
+			<Children>
+				<WindowBase name="HandleGroup">
+					<Properties>
+						<Layout>column</Layout>
+						<Gap>4</Gap>
+						<Width>grow</Width>
+					</Properties>
+					<Children>
+						<Label name="HandleHeading" file="gui\cr\heading.xml">
+							<Properties>
+								<Text>Ranger handle</Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+						<WindowBase name="HandleRow">
+							<Properties>
+								<Layout>row</Layout>
+								<Gap>10</Gap>
+								<Width>grow</Width>
+								<Height>32</Height>
+							</Properties>
+							<Children>
+								<Editbox name="Handle" file="gui\cr\field.xml">
+									<Properties>
+										<MaxLength>20</MaxLength>
+										<Placeholder>You (type a handle)</Placeholder>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+								</Editbox>
+								<Button name="Random" file="gui\cr\button.xml">
+									<Properties>
+										<Text>RANDOM</Text>
+										<Width>120</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.random")</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+					</Children>
+				</WindowBase>
+				<WindowBase name="SeedGroup">
+					<Properties>
+						<Layout>column</Layout>
+						<Gap>4</Gap>
+						<Width>grow</Width>
+					</Properties>
+					<Children>
+						<Label name="SeedHeading" file="gui\cr\heading.xml">
+							<Properties>
+								<Text>Network seed</Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+						<WindowBase name="SeedRow">
+							<Properties>
+								<Layout>row</Layout>
+								<Gap>10</Gap>
+								<Width>grow</Width>
+								<Height>32</Height>
+							</Properties>
+							<Children>
+								<Editbox name="Seed" file="gui\cr\field.xml">
+									<Properties>
+										<MaxLength>18</MaxLength>
+										<Numeric>true</Numeric>
+										<Placeholder>1</Placeholder>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+								</Editbox>
+								<Button name="Reroll" file="gui\cr\button.xml">
+									<Properties>
+										<Text>REROLL</Text>
+										<Width>120</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.reroll")</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<Label name="SeedNote" file="gui\cr\note.xml">
+							<Properties>
+								<Text>The same seed and choices make the same network.</Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+					</Children>
+				</WindowBase>
+				<WindowBase name="SizeGroup">
+					<Properties>
+						<Layout>column</Layout>
+						<Gap>4</Gap>
+						<Width>grow</Width>
+					</Properties>
+					<Children>
+						<Label name="SizeHeading" file="gui\cr\heading.xml">
+							<Properties>
+								<Text>Network size</Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+						<WindowBase name="SizeRow">
+							<Properties>
+								<Layout>row</Layout>
+								<Gap>8</Gap>
+								<Width>grow</Width>
+								<Height>32</Height>
+							</Properties>
+							<Children>
+								<Button name="Size0" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>SMALL</Text>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.size", 0)</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="Size1" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>STANDARD</Text>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.size", 1)</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="Size2" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>LARGE</Text>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.size", 2)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<Label name="SizeNote" file="gui\cr\note.xml">
+							<Properties>
+								<Text> </Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+					</Children>
+				</WindowBase>
+				<WindowBase name="PressureGroup">
+					<Properties>
+						<Layout>column</Layout>
+						<Gap>4</Gap>
+						<Width>grow</Width>
+					</Properties>
+					<Children>
+						<Label name="PressureHeading" file="gui\cr\heading.xml">
+							<Properties>
+								<Text>Purger pressure</Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+						<WindowBase name="PressureRow">
+							<Properties>
+								<Layout>row</Layout>
+								<Gap>8</Gap>
+								<Width>grow</Width>
+								<Height>32</Height>
+							</Properties>
+							<Children>
+								<Button name="Pressure0" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>LOW</Text>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.pressure", 0)</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="Pressure1" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>STANDARD</Text>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.pressure", 1)</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="Pressure2" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>HIGH</Text>
+										<Width>grow</Width>
+										<Height>32</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("newgame.pressure", 2)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<Label name="PressureNote" file="gui\cr\note.xml">
+							<Properties>
+								<Text> </Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+						<Label name="CampaignNote" file="gui\cr\note.xml">
+							<Properties>
+								<Text> </Text>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+						</Label>
+					</Children>
+				</WindowBase>
+				<WindowBase name="Spacer">
+					<Properties>
+						<Width>grow</Width>
+						<Height>grow</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Footer">
+					<Properties>
+						<Layout>row</Layout>
+						<Gap>0</Gap>
+						<Width>grow</Width>
+						<Height>36</Height>
+					</Properties>
+					<Children>
+						<Button name="Back" file="gui\cr\button.xml">
+							<Properties>
+								<Text>BACK  [Esc]</Text>
+								<Width>160</Width>
+								<Height>36</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("newgame.back")</On_Clicked>
+							</Events>
+						</Button>
+						<WindowBase name="FooterSpace">
+							<Properties>
+								<Width>grow</Width>
+								<Height>1</Height>
+							</Properties>
+						</WindowBase>
+						<Button name="Start" file="gui\cr\accent.xml">
+							<Properties>
+								<Text>START CAMPAIGN  [Enter]</Text>
+								<Width>260</Width>
+								<Height>36</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("newgame.start")</On_Clicked>
+							</Events>
+						</Button>
+					</Children>
+				</WindowBase>
+			</Children>
 		</Panel>
 	</Children>
 </root>

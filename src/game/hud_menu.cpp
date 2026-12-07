@@ -5,11 +5,8 @@
 
 #include <cmath>
 #include <ctime>
-#include <random>
 
 namespace cr {
-
-namespace {
 
 // the notes under the new-game choices, read from the numbers campaignOptions() uses
 std::string sizeNote(NetworkSize n)
@@ -33,6 +30,8 @@ std::pair<std::string, std::string> pressureNote(Pressure p)
 	if (o.pressure < 1.f) return { start, "Swarms spawn " + n + "% slower and the swarm cap drops " + n + "%." };
 	return { start, "Swarms spawn " + n + "% faster, the swarm cap rises " + n + "%, one more offensive at a time." };
 }
+
+namespace {
 
 std::string when(int64_t t)
 {
@@ -75,23 +74,6 @@ void Hud::menuBack()
 	}
 }
 
-void Hud::typeChar(unsigned c)
-{
-	if (menu != Menu::NewGame) return;
-	if (form.focus == 0) {
-		if (c >= 32 && c < 127 && form.handle.size() < 20) form.handle += char(c);
-	} else if (c >= '0' && c <= '9' && form.seed.size() < 18) {
-		form.seed += char(c);
-	}
-}
-
-void Hud::backspace()
-{
-	if (menu != Menu::NewGame) return;
-	std::string& s = form.focus == 0 ? form.handle : form.seed;
-	if (!s.empty()) s.pop_back();
-}
-
 const Hud::Slot* Hud::newestSlot() const
 {
 	const Slot* best = nullptr;
@@ -110,33 +92,6 @@ GenOptions Hud::formOptions() const
 
 uint64_t Hud::formSeed() const { return form.seed.empty() ? 1 : std::strtoull(form.seed.c_str(), nullptr, 10); }
 
-// widgets --------------------------------------------------------------------
-
-void Hud::field(fx::Painter& p, const fx::Box& b, const std::string& value, const std::string& placeholder, bool focused, int index)
-{
-	if (m_in->released && b.contains(m_in->mouse) && b.contains(m_in->pressAt)) form.focus = index;
-	m_fields.push_back(b);
-	p.roundRect(b, glm::vec4(0.01f, 0.03f, 0.05f, 1.f), 3.f, focused ? ui::cyan : ui::edge, 1.f);
-	const fx::Box t{ b.x0 + 10.f, b.y0, b.x1 - 10.f, b.y1 };
-	if (value.empty() && !focused) p.text(t, placeholder, ui::dim);
-	else {
-		const bool caret = focused && std::fmod(m_map.time(), 1.f) < 0.6f;
-		p.text(t, value + (caret ? "_" : ""), ui::text);
-	}
-}
-
-int Hud::choice(fx::Painter& p, const fx::Box& b, const std::vector<std::string>& labels, int lit)
-{
-	const float gap = 8.f;
-	const float w = (b.w() - gap * float(labels.size() - 1)) / float(labels.size());
-	int clicked = -1;
-	for (int i = 0; i < int(labels.size()); ++i) {
-		const float x = b.x0 + float(i) * (w + gap);
-		if (button(p, { x, b.y0, x + w, b.y1 }, labels[size_t(i)], true, i == lit)) clicked = i;
-	}
-	return clicked;
-}
-
 // screens --------------------------------------------------------------------
 
 void Hud::drawMenu(fx::Painter& p, const fx::Box& area)
@@ -146,7 +101,13 @@ void Hud::drawMenu(fx::Painter& p, const fx::Box& area)
 	switch (menu) {
 	case Menu::None: break;
 	case Menu::Title: titleScreen(p, area); break;
-	case Menu::NewGame: newGameScreen(p, area); break;
+	case Menu::NewGame: {	// the plate; the windows of gui/layout.xml draw over it (newgame_screen.cpp)
+		const fx::Box& b = newGameWindows.box;
+		p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
+		panel(p, b, "New campaign");
+		m_buttons.insert(m_buttons.end(), newGameWindows.buttons.begin(), newGameWindows.buttons.end());
+		break;
+	}
 	case Menu::Pause: pauseMenu(p, area); break;
 	case Menu::Save: slotsScreen(p, area, true); break;
 	case Menu::Load: slotsScreen(p, area, false); break;
@@ -219,60 +180,6 @@ void Hud::titleScreen(fx::Painter& p, const fx::Box& area)
 	p.text({ b.x0, b.y1 - 30.f, b.x1, b.y1 - 12.f }, touch ? "Drag to pan, pinch to zoom, hold a subnet to fly there."
 		      : "In the game, Esc opens the menu. F5 saves, F9 loads the quick save.", ui::dim,
 		fx::Align::Center, true);
-}
-
-void Hud::newGameScreen(fx::Painter& p, const fx::Box& area)
-{
-	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
-	const fx::Box b{ c.x - 320.f, c.y - 230.f, c.x + 320.f, c.y + 230.f };
-	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
-	panel(p, b, "New campaign");
-	const fx::Box in = b.inset(24.f);
-	float y = b.y0 + 46.f;
-	auto label = [&](const char* text) {
-		p.text(row(in, y, 18.f), text, ui::label, fx::Align::Left, true);
-		y += 22.f;
-	};
-
-	label("Ranger handle");
-	field(p, { in.x0, y, in.x1 - 130.f, y + 32.f }, form.handle, "You (type a handle)", form.focus == 0, 0);
-	if (button(p, { in.x1 - 120.f, y, in.x1, y + 32.f }, "RANDOM")) {
-		std::random_device rd;
-		Rng rng(uint64_t(rd()) << 32 ^ rd());
-		form.handle = randomHandle(rng);
-		form.focus = 0;
-	}
-	y += 46.f;
-
-	label("Network seed");
-	field(p, { in.x0, y, in.x1 - 130.f, y + 32.f }, form.seed, "1", form.focus == 1, 1);
-	if (button(p, { in.x1 - 120.f, y, in.x1, y + 32.f }, "REROLL")) {
-		std::random_device rd;
-		form.seed = std::to_string((uint64_t(rd()) << 20 ^ rd()) % 1000000000ull);
-		form.focus = 1;
-	}
-	y += 40.f;
-	p.text(row(in, y, 16.f), "The same seed and choices make the same network.", ui::dim, fx::Align::Left, true);
-	y += 30.f;
-
-	label("Network size");
-	const int n = choice(p, { in.x0, y, in.x1, y + 32.f }, { "SMALL", "STANDARD", "LARGE" }, int(form.network));
-	if (n >= 0) form.network = NetworkSize(n);
-	y += 38.f;
-	p.text(row(in, y, 16.f), sizeNote(form.network), ui::dim, fx::Align::Left, true);
-	y += 30.f;
-
-	label("Purger pressure");
-	const int pr = choice(p, { in.x0, y, in.x1, y + 32.f }, { "LOW", "STANDARD", "HIGH" }, int(form.pressure));
-	if (pr >= 0) form.pressure = Pressure(pr);
-	y += 38.f;
-	const auto [start, campaign] = pressureNote(form.pressure);
-	p.text(row(in, y, 16.f), start, ui::dim, fx::Align::Left, true);
-	if (!campaign.empty()) p.text(row(in, y + 17.f, 16.f), campaign, ui::dim, fx::Align::Left, true);
-
-	if (button(p, { in.x0, in.y1 - 36.f, in.x0 + 160.f, in.y1 }, "BACK  [Esc]")) menuBack();
-	if (button(p, { in.x1 - 260.f, in.y1 - 36.f, in.x1, in.y1 }, "START CAMPAIGN  [Enter]", true, true) && onStart)
-		onStart(formOptions(), formSeed());
 }
 
 void Hud::pauseMenu(fx::Painter& p, const fx::Box& area)

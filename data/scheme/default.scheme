@@ -1,0 +1,18 @@
+<?xml version="1.0" ?>
+<!-- The game's scheme, found before gamegui's own: the same imageset and font,
+     with the text colours of a dark console (hud_style.h). -->
+<Scheme Name="cyber-rangers">
+	<DefaultImageset file="material" />
+	<DefaultFont file="default.font" />
+	<Transitions duration="0.1" easing="standard" />
+	<FocusMark imageset="cyber" Image="FocusMark" outset="3" />
+	<Colors>
+		<Color name="text" value="0.82 0.93 0.97 1" />
+		<Color name="placeholderText" value="0.45 0.6 0.68 1" />
+		<Color name="captionText" value="0.82 0.93 0.97 1" />
+		<Color name="menuText" value="0.110 0.110 0.110 1" />
+		<Color name="menuSelectedText" value="0.110 0.110 0.110 1" />
+		<Color name="tooltipText" value="0.960 0.960 0.960 1" />
+		<Color name="selectedTabText" value="0.25 0.95 1 1" />
+	</Colors>
+</Scheme>

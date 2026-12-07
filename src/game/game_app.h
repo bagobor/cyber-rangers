@@ -83,6 +83,11 @@ private:
 	void layout();
 	void frameMap(bool glide = false, bool onPlayer = false);
 	void draw(const std::string& panel, const fx::Box& area);
+	// the new-game screen's windows (newgame_screen.cpp)
+	bool newGameShown() const;
+	void syncNewGame();
+	void readNewGame();
+	void command(const std::string& name, const std::vector<std::string>& args);
 	void endTurnAnimated();
 	void jump(int subnet);
 	void openBattle();
@@ -212,6 +217,7 @@ private:
 	World m_world;
 	uint64_t m_seed = 1;
 	std::string m_saveDir;
+	bool m_newGameOpen = false;
 	bool m_timed = false;		///< a scripted or headless run: fixed seeds, no random reroll
 	bool m_playing = false;		///< a campaign is on (not the title screen's backdrop)
 	Meshes m_meshes;
