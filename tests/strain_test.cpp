@@ -471,3 +471,64 @@ TEST_CASE("Purgers go for the hurt; hex code goes for a firewall to strip")
 	b.units[size_t(u)].strain = Strain::Hex;
 	CHECK(aiTarget(b, u) == b.player);
 }
+
+namespace {
+
+/// The arena with a pack: `strains` in order, after the one arena() places.
+World packArena(const std::vector<Strain>& strains, int cycle)
+{
+	World w = arena(strains.front(), cycle);
+	for (size_t k = 1; k < strains.size(); ++k) {
+		Agent a;
+		a.id = int(w.agents.size());
+		a.subnet = w.me().subnet;
+		detail::makePurger(w, a, strains[k]);
+		w.agents.push_back(a);
+	}
+	return w;
+}
+
+} // namespace
+
+TEST_CASE("a Purger pack spreads round its target past a frag packet's splash")
+{
+	World w = packArena(std::vector<Strain>(6, Strain::Swarm), 100);
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[size_t(b.player)];
+	me.hull = me.maxHull = 100000;
+	me.mounts.clear();	// it fires nothing, so the whole pack closes in
+	me.cooldown.clear();
+	me.speed = 0.f;
+	for (int r = 0; r < 12; ++r) battleRound(b);
+	std::vector<glm::vec2> at;
+	for (const Combatant& c : b.units)
+		if (c.active() && c.side == BattleSide::Purger && !c.mite()) at.push_back(c.pos);
+	REQUIRE(at.size() == 6);
+	int bunched = 0;
+	for (size_t x = 0; x < at.size(); ++x) {
+		CHECK(glm::distance(at[x], me.pos) <= weaponSpec(Weapon::PurgeSpike).range);	// every one in reach
+		for (size_t y = x + 1; y < at.size(); ++y) bunched += glm::distance(at[x], at[y]) < weaponSpec(Weapon::FragPacket).splash;
+	}
+	CHECK(bunched <= 1);
+}
+
+TEST_CASE("Purgers deploy with Husks in front and ranged strains behind")
+{
+	World w = packArena({ Strain::Bombarder, Strain::Swarm, Strain::Husk, Strain::Cruiser, Strain::Swarm }, 160);
+	const Battle b = startBattle(w, w.me().subnet);
+	std::vector<float> front;
+	float husk = 1e9f, back = 1e9f, frontX = -1e9f;
+	for (const Combatant& c : b.units) {
+		if (c.side != BattleSide::Purger) continue;
+		if (c.strain == Strain::Bombarder || c.strain == Strain::Cruiser) {
+			back = std::min(back, c.pos.x);
+			continue;
+		}
+		frontX = std::max(frontX, c.pos.x);
+		front.push_back(c.pos.y);
+		if (c.strain == Strain::Husk) husk = c.pos.y;
+	}
+	REQUIRE(front.size() == 3);
+	CHECK(frontX < back);				// the ranged strains stand behind
+	CHECK(husk == doctest::Approx(0.f));	// the Husk at the middle of the front column
+}

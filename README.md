@@ -64,7 +64,9 @@ Saves stay in the browser.
   you turn to bring them to bear or back off on thrusters with the guns kept on the enemy.
   Each Purger strain fights its own way: swarms flank out of your arcs and press in as a pack,
   Lancers, Cruisers and Bombarders stand off where they outrange you, Hex code goes for your
-  firewall, and a pack finishes whoever is hurt.
+  firewall, and a pack finishes whoever is hurt. Packs deploy with the close-in strains in
+  front and the ranged ones behind, then spread round their target so one frag packet
+  catches only one of them.
   Swarms left alone in a subnet dig in: a mark stronger every 10 cycles, to Mk IV, and more
   of them.
 - Rig fitting: six chassis, an energy core whose mark the chassis caps (it powers the firewall

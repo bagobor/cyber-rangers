@@ -211,9 +211,28 @@ Battle startBattle(World& w, int subnet)
 			b.units.push_back(c);
 		}
 	// the Purgers on the right
-	for (int k = 0; k < int(swarms.size()); ++k) {
-		Combatant c = fromAgent(w.agents[size_t(swarms[size_t(k)])], BattleSide::Purger);
-		c.pos = formation(k, int(swarms.size()), 0.55f * R, 1.8f);
+	// close-in strains in the front column, Husks at its middle; the ranged ones (Lancers,
+	// Broods, Cruisers, Bombarders) in the columns behind
+	std::vector<int> front, husks, back;
+	for (int id : swarms) {
+		const Strain st = w.agents[size_t(id)].strain;
+		if (st == Strain::Husk) husks.push_back(id);
+		else if (st == Strain::Lancer || st == Strain::Brood || st == Strain::Cruiser || st == Strain::Bombarder) back.push_back(id);
+		else front.push_back(id);
+	}
+	front.insert(front.begin() + std::ptrdiff_t(front.size() / 2), husks.begin(), husks.end());
+	const int frontCols = (int(front.size()) + kPerColumn - 1) / kPerColumn;
+	for (int k = 0; k < int(front.size()); ++k) {
+		Combatant c = fromAgent(w.agents[size_t(front[size_t(k)])], BattleSide::Purger);
+		c.pos = formation(k, int(front.size()), 0.55f * R, 1.8f);
+		b.units.push_back(c);
+	}
+	// the last column stays inside the ring
+	const int backCols = (int(back.size()) + kPerColumn - 1) / kPerColumn;
+	const float backX = std::min(0.55f * R + 1.8f * float(frontCols), 0.88f * R - 1.8f * float(std::max(0, backCols - 1)));
+	for (int k = 0; k < int(back.size()); ++k) {
+		Combatant c = fromAgent(w.agents[size_t(back[size_t(k)])], BattleSide::Purger);
+		c.pos = formation(k, int(back.size()), backX, 1.8f);
 		b.units.push_back(c);
 	}
 	// black-hats: across from the player in a raid, off to the side otherwise
@@ -495,6 +514,50 @@ int aiTarget(const Battle& b, int u)
 	return best;
 }
 
+namespace {
+
+/// Where a Purger stands round its target, as a direction from it: the pack mates on
+/// the same target (close-in strains and ranged ones apart) share a ring, centred on
+/// the side they come from and at least kSlotGap apart along it where there is room
+/// (evenly round the whole ring when there is not), so one frag packet catches one of
+/// them. Each keeps its place in the order they stand round the target now, so none
+/// cross. (A ring centred on the target's tail made swarms walk round under its guns.)
+glm::vec2 packSlot(const Battle& b, int u, int target, glm::vec2 to, float rad)
+{
+	constexpr float kSlotGap = 2.6f;	// past a frag packet's splash (2)
+	const Combatant& c = b.units[size_t(u)];
+	const bool melee = maxReach(c) <= 6.f;
+	auto angleOf = [&](glm::vec2 p) { return std::atan2(p.y - to.y, p.x - to.x); };
+	std::vector<int> pack;
+	glm::vec2 mean{ 0.f };
+	for (int j = 0; j < int(b.units.size()); ++j) {
+		const Combatant& o = b.units[size_t(j)];
+		if (!o.active() || o.side != c.side || o.mite() || (maxReach(o) <= 6.f) != melee) continue;
+		if (j != u && o.target != target) continue;
+		pack.push_back(j);
+		const glm::vec2 d = o.pos - to;
+		if (glm::length(d) > 1e-3f) mean += glm::normalize(d);
+	}
+	const float centre = glm::length(mean) > 1e-3f ? std::atan2(mean.y, mean.x) : angleOf(c.pos);
+	auto offset = [&](int j) {
+		float a = angleOf(b.units[size_t(j)].pos) - centre;
+		while (a > 3.1416f) a -= 6.2832f;
+		while (a < -3.1416f) a += 6.2832f;
+		return a;
+	};
+	std::sort(pack.begin(), pack.end(), [&](int x, int y) {
+		const float ox = offset(x), oy = offset(y);
+		return ox != oy ? ox < oy : x < y;
+	});
+	const int n = int(pack.size());
+	const int rank = int(std::find(pack.begin(), pack.end(), u) - pack.begin());
+	const float step = n > 1 ? std::min(6.2832f / float(n), std::max(kSlotGap / std::max(rad, 0.5f), 0.35f)) : 0.f;
+	const float a = centre + (float(rank) - float(n - 1) * 0.5f) * step;
+	return { std::cos(a), std::sin(a) };
+}
+
+} // namespace
+
 void aiPlot(Battle& b, int u)
 {
 	Combatant& c = b.units[size_t(u)];
@@ -524,10 +587,16 @@ void aiPlot(Battle& b, int u)
 	const glm::vec2 d = c.pos - to;
 	const float len = glm::length(d);
 	glm::vec2 dir = len > 1e-3f ? d / len : glm::vec2(-1.f, 0.f);
-	// fan out so a pack does not stack on one spot
-	const float fan = float(u % 3 - 1) * 0.35f;
-	dir = glm::vec2(dir.x * std::cos(fan) - dir.y * std::sin(fan), dir.x * std::sin(fan) + dir.y * std::cos(fan));
-	glm::vec2 want = to + dir * (maxReach(c) * reach);
+	const float rad = maxReach(c) * reach;
+	if (c.side == BattleSide::Purger && !c.mite()) {
+		// a pack takes its places on a ring round the target (packSlot())
+		dir = packSlot(b, u, best, to, rad);
+	} else {
+		// fan out so a pack does not stack on one spot
+		const float fan = float(u % 3 - 1) * 0.35f;
+		dir = glm::vec2(dir.x * std::cos(fan) - dir.y * std::sin(fan), dir.x * std::sin(fan) + dir.y * std::cos(fan));
+	}
+	glm::vec2 want = to + dir * rad;
 	if (glm::length(want) > b.radius * 0.9f) want = glm::normalize(want) * b.radius * 0.9f;
 	c.plot = clampMove(b, u, want);
 	// guns that fire only ahead: near its target, a unit picks the stretch (its plan, a

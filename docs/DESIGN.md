@@ -1641,6 +1641,47 @@ The map and the battle arena pan the same way (`GameApp::m_pan`, game_app.cpp):
 
 A rift run keeps its fixed camera: its arrows and WASD fly the rig.
 
+## After milestone 8: enemy formations
+
+**Deployment** (`startBattle()`). The close-in strains (swarms, Leeches, Hex code) take the
+front column with the Husks at its middle. The ranged ones (Lancers, Broods, Cruisers,
+Bombarders) stand in their own column behind, never past 0.88 of the ring. Before, every
+Purger stood in one column in the order they arrived.
+
+**Rings** (`packSlot()`, battle.cpp). The Purgers on one target share a ring round it: the
+close-in strains on one, the ranged ones on another at their own range. Each ring centres on
+the side the pack comes from. Its places sit 2.6 apart along the ring (past a frag packet's
+splash of 2) where there is room, and evenly round the whole ring where there is not. Each
+Purger keeps its place in the order the pack stands round the target now, so none cross. The
+ring replaces the old fixed fan (three headings by unit index), which let a pack bunch up.
+Mites keep the fan.
+
+The formation probe (`tools/balance/formation.cpp`, 200 seeds) measures how a pack holds
+together: Purgers caught in the splash of each frag packet that hits, the share of Purger
+pairs within 1.5 of each other, the share of the pack whose guns bear each round, and the
+rounds between the first and the last to bring a gun to bear. Before → after:
+
+| Fight | Rig won | Splash a hit | Pairs within 1.5 |
+|---|---|---|---|
+| starting rig vs 3, cycle 20 | 88% → 83.5% | 0.77 → 0.07 | 17.2% → 0.6% |
+| Bulwark Mk II vs 6, cycle 100 | 43.5% → 34.5% | 1.16 → 0.57 | 9.6% → 2% |
+| Bulwark Mk II vs 6 plain swarms, cycle 100 | 14% → 18% | 1.94 → 0.48 | 19.4% → 1.1% |
+| Bulwark Mk II vs 6, cycle 150 | 43% → 34% | 1 → 0.51 | 6.5% → 1.5% |
+| Bulwark Mk II vs 6, 2 Husks, cycle 150 | 15% → 5.5% | 1.22 → 0.73 | 8.1% → 2.7% |
+| Bulwark Mk II vs 6 Lancers, cycle 150 | 25% → 15.5% | 0 → 0 | 1.6% → 0.9% |
+| Bulwark Mk II vs 6, 2 Cruisers, cycle 150 | 18% → 13% | 0.56 → 0.33 | 2.1% → 0.4% |
+| Bulwark Mk II vs 6, 2 Bombarders, cycle 150 | 72% → 64% | 0.46 → 0.29 | 2.2% → 0.9% |
+| Arbiter Mk III vs 8, cycle 200 | 94% → 93% | 1.15 → 0.74 | 8.3% → 3.8% |
+| Leviathan Mk IV vs 8, cycle 250 | 100% → 100% | | |
+
+Packs win more almost everywhere. Six plain swarms win a little less (within the noise of 200
+seeds, about 3.5 points): they gained from crowding the rig together more than they lost to its
+frag packets. The war without the player (`network_size`) does not move.
+
+First tries: rings centred on the target's tail (away from its nose guns) made swarms walk
+round the rig under fire, and the rig beat six of them 43.5% of the time (14% before); a
+second, outer row of close-in places spread them further but weakened every pack.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

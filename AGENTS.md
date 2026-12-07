@@ -19,7 +19,8 @@
   returns the new nose; `tools/balance/strain_fight.cpp` measures fights, and many sit on a
   knife edge where small changes swing win rates far. Purgers and black-hats move by
   `tacticalMove()` (per-strain `tactic()`: reach and caution); docs/DESIGN.md "enemy tactics"
-  has the probe table to compare against.
+  has the probe table to compare against; `packSlot()` spreads a pack on rings round its
+  target, and `tools/balance/formation.cpp` measures bunching, engagement and trickling.
 - Fitting rules (chassis, energy cores, modules, relics, shops, the clinic) live in
   `src/sim/fitting.cpp` with tests in `tests/fitting_test.cpp`. A rig's stats come from
   `refit()`; call it after changing what is fitted (it also keeps `Agent::core` inside the
