@@ -1072,8 +1072,8 @@ The map labels it "carrier rift X" and the subnet panel says what it pays.
   an outer deflector of 260 and an inner barrier of 200, all scaled by the grade like every
   daemon's. A hit lands on the outermost layer still up, which soaks all of it; the hull takes
   hits only with both layers down. A broken layer stays down 6 s (`kShieldDown`) and reboots
-  at 40% (`kShieldReboot`); left unhit for 2.5 s (`kShieldQuiet`) each layer regrows 15% a
-  second. Logic-bomb splash hits shields twice as hard. It holds about 11 units from the rig.
+  at 40% (`kShieldReboot`); left unhit for 2.5 s (`kShieldQuiet`) each layer regrows 12.75% a
+  second (`kShieldRegen`, 15% before "the Carrier's rockets" below). Logic-bomb splash hits shields twice as hard. It holds about 11 units from the rig.
 - **The attack cycle** (`CarrierMove`), one move every 2.4 s (1.8 s below half hull):
   1. *Launch*: the bay puts out 3 + grade/3 drones, while fewer than 8 + grade fly. They drop
      nothing and die with the Carrier. Launches go through `RiftRun::launches`, like a
@@ -1084,8 +1084,10 @@ The map labels it "carrier rift X" and the subnet panel says what it pays.
      reach and its three gaps (`kShockGaps`, 0.6 rad each, at a random turn). Then the ring
      grows at 11 units a second to 14 (`kShockReach`) and hits the rig once as it passes
      (12 damage), unless the rig sits in a gap or beyond the reach (`RiftRun::shocks`).
-  4. *Rockets*: 2 + grade/3 homing rockets (one more below half hull) leave the stern, turn
-     wide and fly at 8.5 units a second for 6 s (12 damage). The rig's shots bring them down.
+  4. *Rockets*: 4 + grade/3 homing rockets (one more below half hull) leave the stern, swing
+     round to strike the rig from behind and the sides, and fly at 9.8 units a second for 7 s
+     (12 damage); "the Carrier's rockets" below has the details. The rig's shots bring them
+     down.
 
   Then it launches again. The autopilot slides round to the nearest gap and shoots rockets
   that come within 7 units first.
@@ -1096,11 +1098,11 @@ The map labels it "carrier rift X" and the subnet panel says what it pays.
 
   | Fury | Gap between attacks | Radial | Rockets | Shockwave |
   |---|---|---|---|---|
-  | 0 | 2.4 s | 1 ring of 14 + grade | 2 + grade/3 | 12 damage |
+  | 0 | 2.4 s | 1 ring of 14 + grade | 4 + grade/3 | 12 damage |
   | 1 | 2.26 s | 15 + grade | +1 | 13.2 |
-  | 2 | 2.11 s | two rings of 16 + grade | +1 | 14.4 |
-  | 3 | 1.97 s | two of 17 + grade | +2 | 15.6, and a second one 0.9 s later |
-  | 4 | 1.82 s | two of 18 + grade | +2 | 16.8, paired |
+  | 2 | 2.11 s | two rings of 16 + grade | +2 | 14.4 |
+  | 3 | 1.97 s | two of 17 + grade | +3 | 15.6, and a second one 0.9 s later |
+  | 4 | 1.82 s | two of 18 + grade | +4 | 16.8, paired |
 
   Damage and gaps scale with the grade as before; below half hull the gaps shrink by a further
   quarter and the rockets add one. The second shockwave of a pair opens its gaps half a gap
@@ -1681,6 +1683,43 @@ frag packets. The war without the player (`network_size`) does not move.
 First tries: rings centred on the target's tail (away from its nose guns) made swarms walk
 round the rig under fire, and the rig beat six of them 43.5% of the time (14% before); a
 second, outer row of close-in places spread them further but weakened every pack.
+
+## After milestone 8: the Carrier's rockets
+
+**More rockets.** A wave holds 4 + grade/3 rockets, one more below half hull and one more
+for each fury level (2 + grade/3 + 1 every two fury levels before). A grade F Carrier at full
+fury below half hull sends nine.
+
+**From behind and the sides.** Each rocket of a wave takes a bearing off the rig's nose
+(`RiftBullet::approach`), the wave's bearings spread from one side round the tail to the
+other. It flies to a post 4.5 units out on its bearing (`kRocketSwing`), keeping clear of the
+rig on the way, then dives in (`RiftBullet::diving`). It dives early once it is past the
+rig's beam and within 3.6 units. The nose is where the guns aim, so a rig that turns to face
+a rocket swings the posts round with it: the rockets keep circling for its tail. A test holds
+the rig still with its guns silent: every rocket of a wave strikes from behind or a side,
+none from the front quarter.
+
+**Speed.** 15% faster: 9.8 units a second (8.5 before), 6.9 out of the launch tubes (6).
+Each lives 7 s (6) for the longer flight.
+
+**Shields.** Each layer regrows 15% slower: 12.75% of its strength a second once nothing has
+hit it for 2.5 s (`kShieldRegen`, 15% before). The reboot after a break is unchanged.
+
+Carrier probe (`tools/balance/carrier_rift.cpp`, starting rig, autopilot, 60 seeds a grade;
+before → after):
+
+| Grade | Clears | Rockets a run | Shot down |
+|---|---|---|---|
+| F | 60 → 60 | 15.3 → 30.3 | 92% → 97% |
+| E | 57 → 58 | 19.4 → 37 | 94% → 98% |
+| D | 55 → 57 | 30.4 → 59.8 | 94% → 98% |
+| C | 16 → 17 | 29.8 → 54.7 | 94% → 96% |
+| B | 4 → 5 | 12.4 → 28.6 | 95% → 97% |
+| A | 0 → 0 | | |
+
+The autopilot's guns aim all round and take any rocket within 7 units first, so twice the
+rockets cost it nothing, and the slower shields win it a run or two. A player who aims at the
+Carrier meets twice the rockets coming in behind the rig.
 
 ## Later milestones
 

@@ -91,7 +91,8 @@ Saves stay in the browser.
 - Carrier rifts: three rifts in ten hold a Carrier, a mothership behind two shield layers that
   reboot after a break and regrow when you let them be. In turn it launches a wave of drones,
   fires a ring of shots, sends out a shockwave you dodge through one of its gaps, and looses
-  homing rockets you can shoot down. They pay half the shards
+  waves of homing rockets that swing round to hit you from behind and the sides; shoot them
+  down. They pay half the shards
   and no relic, but the Carrier's bay holds carrier cores. An R&D Sandbox's prototype lab turns
   cores into blueprints for Mk IV attack suites, energy cores and modules and the six-mount
   Leviathan chassis, which no hub sells; its prototype bay then builds them. Lab research takes

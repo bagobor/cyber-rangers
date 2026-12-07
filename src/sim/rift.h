@@ -62,6 +62,8 @@ constexpr int kShieldLayers = 2;
 /// Each layer: seconds it stays down once broken, the share it reboots with
 /// then, and how long the Carrier must go unhit before it regrows.
 constexpr float kShieldDown = 6.f, kShieldReboot = 0.4f, kShieldQuiet = 2.5f;
+/// The share of a Carrier's shield layer that regrows a second once nothing has hit it for kShieldQuiet.
+constexpr float kShieldRegen = 0.1275f;
 /// Each shield layer the rig breaks raises the Carrier's fury by one, up to
 /// kCarrierFury. Every level hits back at once with a ring of shots and steps up
 /// the attack cycle: a shorter gap between attacks, denser rings, more rockets
@@ -179,7 +181,14 @@ struct RiftBullet {
 	bool homing = false;	///< a logic-bomb after a daemon, or a Carrier's rocket after the rig
 	Weapon weapon = Weapon::Icebreaker;
 	int target = -1;		///< homing: enemy id
+	/// A Carrier's rocket: the bearing off the rig's nose it swings round to strike from
+	/// (pi: dead astern, pi/2: the left side), and whether it has swung round and dives in.
+	float approach = 0.f;
+	bool diving = false;
 };
+/// A Carrier's rockets: cruising speed (units a second), and how far off the rig they
+/// swing round to their bearing before they dive in.
+constexpr float kRocketSpeed = 9.8f, kRocketSwing = 4.5f;
 
 /// A Carrier's shockwave: a ring that grows from where it went off and hits
 /// the rig once as it passes, unless the rig sits in one of its gaps or out of

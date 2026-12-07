@@ -453,7 +453,7 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 				down = 0.f;
 				sh = std::max(sh, kShieldReboot * top);
 			}
-			if (down <= 0.f && e.sinceHit > kShieldQuiet) sh = std::min(top, sh + 0.15f * top * dt);
+			if (down <= 0.f && e.sinceHit > kShieldQuiet) sh = std::min(top, sh + kShieldRegen * top * dt);
 		}
 		const int fury = e.fury;
 		// a layer just broke: a ring of shots at once, and the next attack comes sooner
@@ -506,17 +506,20 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 			r.events.push_back({ RiftEvent::Type::ShockCharge, e.pos, e.kind });
 			break;
 		case CarrierMove::Rockets: {
-			const int n = 2 + r.grade / 3 + (angry ? 1 : 0) + (fury + 1) / 2;
+			// a wave out of the stern; each swings round to strike the rig from behind or
+			// from a side, their bearings spread from one side round the tail to the other
+			const int n = 4 + r.grade / 3 + (angry ? 1 : 0) + fury;
 			for (int k = 0; k < n; ++k) {
 				RiftBullet b;
-				const glm::vec2 out = rotate(-dir, (float(k) - 0.5f * float(n - 1)) * 0.6f);	// out of the stern, curling round
+				const glm::vec2 out = rotate(-dir, (float(k) - 0.5f * float(n - 1)) * std::min(0.6f, 3.f / float(n)));
 				b.pos = e.pos + out * e.radius;
-				b.vel = out * 6.f;
+				b.vel = out * 6.9f;
 				b.damage = 12.f * hitScale(r.grade);
-				b.life = 6.f;
+				b.life = 7.f;
 				b.radius = 0.35f;
 				b.hostile = true;
 				b.homing = true;
+				b.approach = 1.5708f + 3.1416f * (float(k) + 0.5f) / float(n);
 				r.bullets.push_back(b);
 			}
 			r.events.push_back({ RiftEvent::Type::Rockets, e.pos, e.kind });
@@ -810,8 +813,15 @@ void riftStep(RiftRun& r, const RiftInput& in)
 		if (b.life <= 0.f) continue;
 		b.life -= dt;
 		if (b.homing && b.hostile) {
-			// a Carrier's rocket: slow, and it turns wide, so the rig can outrun its turn or shoot it down
-			b.vel = glm::mix(b.vel, norm(r.pos - b.pos) * 8.5f, std::min(1.f, dt * 1.3f));
+			// a Carrier's rocket: it swings round to its bearing behind or beside the rig,
+			// then dives in; it turns wide, so the rig can outrun its turn or shoot it down
+			const glm::vec2 nose = norm(r.facing), off = b.pos - r.pos, post = r.pos + rotate(nose, b.approach) * kRocketSwing;
+			const float d = len(off);
+			// it dives once it reaches its post, or once it is past the rig's beam and close
+			if (!b.diving && (len(post - b.pos) < 1.5f || (glm::dot(off, nose) < 0.2f * d && d < 0.8f * kRocketSwing))) b.diving = true;
+			glm::vec2 want = norm((b.diving ? r.pos : post) - b.pos);
+			if (!b.diving && d < kRocketSwing) want = norm(want + norm(off) * (1.f - d / kRocketSwing) * 2.f);	// round the rig, not past its nose
+			b.vel = glm::mix(b.vel, want * kRocketSpeed, std::min(1.f, dt * (b.diving ? 2.5f : 2.2f)));
 		} else if (b.homing) {
 			const RiftEnemy* t = enemyById(r, b.target);
 			if (!t) {

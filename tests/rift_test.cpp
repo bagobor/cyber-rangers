@@ -578,7 +578,7 @@ TEST_CASE("the Carrier launches drones, then fires a ring, a shockwave and rocke
 					++rockets;
 					CHECK(glm::dot(b.vel, r.pos - b.pos) > 0.f);
 				}
-			CHECK(rockets >= 2 + r.grade / 3);
+			CHECK(rockets >= 4 + r.grade / 3);
 			rocketsTurn = true;
 		}
 	}
@@ -641,6 +641,49 @@ TEST_CASE("each broken shield layer raises the Carrier's fury: it hits back and 
 	}
 	CHECK(shocks == 2);
 	CHECK(std::abs(std::remainder(secondGap - firstGap, 6.2832f / float(kShockGaps))) > 0.1f);
+}
+
+TEST_CASE("the Carrier's rockets swing round and strike the rig from behind and the sides")
+{
+	World w = withCarrier(5, 0);
+	RiftRun r = carrierFight(w);
+	REQUIRE(carrierOf(r));
+	RiftEnemy& c = const_cast<RiftEnemy&>(*carrierOf(r));
+	c.move = CarrierMove::Rockets;
+	c.cooldown = c.charge = 0.f;
+	// the rig sits still with its nose on the Carrier and its guns silent
+	r.pos = c.pos + glm::vec2(-12.f, 0.f);
+	r.vel = glm::vec2(0.f);
+	int fired = 0, struck = 0, front = 0, behind = 0;
+	for (int i = 0; i < 60 * 9; ++i) {
+		RiftInput in;
+		in.aim = carrierOf(r) ? carrierOf(r)->pos : r.pos + r.facing;
+		std::vector<glm::vec2> near;
+		for (const RiftBullet& b : r.bullets)
+			if (b.hostile && b.homing && b.life > 0.f && glm::length(b.pos - r.pos) < 1.5f) near.push_back(b.pos);
+		const glm::vec2 nose = r.facing, at = r.pos;
+		const size_t seen = r.events.size();
+		riftStep(r, in);
+		for (size_t k = seen; k < r.events.size(); ++k)
+			if (r.events[k].type == RiftEvent::Type::Rockets && fired == 0)
+				for (const RiftBullet& b : r.bullets) fired += b.hostile && b.homing;
+		for (const glm::vec2 p : near) {
+			const bool gone = std::none_of(r.bullets.begin(), r.bullets.end(),
+				[&](const RiftBullet& b) { return b.hostile && b.homing && b.life > 0.f && glm::length(b.pos - p) < 0.6f; });
+			if (!gone) continue;
+			++struck;
+			const float cosine = glm::dot(glm::normalize(p - at), glm::normalize(nose));
+			front += cosine > 0.7071f;		// the front quarter
+			behind += cosine < 0.f;
+		}
+		if (fired > 0 && std::none_of(r.bullets.begin(), r.bullets.end(), [](const RiftBullet& b) { return b.hostile && b.homing && b.life > 0.f; }))
+			break;
+		c.move = CarrierMove::Launch;	// one wave of rockets only
+	}
+	REQUIRE(fired >= 4);
+	CHECK(struck >= fired - 1);
+	CHECK(front == 0);
+	CHECK(behind * 2 >= struck);	// half or more from astern
 }
 
 TEST_CASE("a shockwave hits the rig once as it passes, and not beyond its reach; shots bring rockets down")
