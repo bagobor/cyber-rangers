@@ -107,10 +107,12 @@ endif()
 # The game
 # ---------------------------------------------------------------------------
 set(CR_FXFORGE_TAG 2b5caf5d38dc9fc40b5f91acfe55abcebe674b1e)	# main, 2026-12-07 (driven tracks)
+# gamegui for both builds, declared ahead of fxforge so this tag wins over its pin.
+set(CR_GAMEGUI_TAG 5240ca57ba7dd690e9f25e0cb9be1f7a961ba6c8)	# master, 2026-12-07 (international text input)
 
 if(CR_BUILD_GAME AND EMSCRIPTEN)
 	# fxforge's core only (no Vulkan); its GuiHost and painter are compiled
-	# in below with FXFORGE_NO_VULKAN. gamegui at fxforge's pin.
+	# in below with FXFORGE_NO_VULKAN.
 	set(FXFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 	set(FXFORGE_BUILD_EDITOR OFF CACHE BOOL "" FORCE)
 	FetchContent_Declare(fxforge
@@ -121,7 +123,7 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 	set(GAMEGUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 	FetchContent_Declare(gamegui
 		GIT_REPOSITORY https://github.com/bagobor/gamegui.git
-		GIT_TAG        10ad71e16035bd3f4e26897167e97c635bc79393
+		GIT_TAG        ${CR_GAMEGUI_TAG}
 		EXCLUDE_FROM_ALL)
 	FetchContent_MakeAvailable(fxforge gamegui)
 
@@ -178,8 +180,8 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/web/manifest.webmanifest
 			$<TARGET_FILE_DIR:cyber_rangers>/manifest.webmanifest)
 elseif(CR_BUILD_GAME)
-	# fxforge brings gamegui, GLFW, slang-effects and vsd-render at its own
-	# pins. Only its libraries are used: EXCLUDE_FROM_ALL keeps the editor
+	# fxforge brings GLFW, slang-effects and vsd-render at its own pins (gamegui
+	# is pinned above). Only its libraries are used: EXCLUDE_FROM_ALL keeps the editor
 	# and its tools out of the default build.
 	set(FXFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 	set(FXFORGE_HOT_RELOAD OFF CACHE BOOL "" FORCE)
@@ -188,6 +190,9 @@ elseif(CR_BUILD_GAME)
 		GIT_REPOSITORY https://github.com/bagobor/fxforge.git
 		GIT_TAG        ${CR_FXFORGE_TAG}
 		EXCLUDE_FROM_ALL)
+	FetchContent_Declare(gamegui
+		GIT_REPOSITORY https://github.com/bagobor/gamegui.git
+		GIT_TAG        ${CR_GAMEGUI_TAG})
 	FetchContent_MakeAvailable(fxforge)
 
 	add_executable(cyber_rangers
