@@ -83,9 +83,15 @@ private:
 	void layout();
 	void frameMap(bool glide = false, bool onPlayer = false);
 	void draw(const std::string& panel, const fx::Box& area);
-	// the new-game screen's windows (newgame_screen.cpp)
+	// the menus' windows (menu_screens.cpp)
+	bool loadMenus();
 	bool newGameShown() const;
-	void syncNewGame();
+	void syncMenus();
+	void fillTitle(std::vector<std::string>& buttons);
+	void fillNewGame(bool opened);
+	void fillPause(std::vector<std::string>& buttons);
+	void fillSlots(bool saving, std::vector<std::string>& buttons);
+	std::vector<const Hud::Slot*> listedSlots(bool saving) const;
 	void readNewGame();
 	void command(const std::string& name, const std::vector<std::string>& args);
 	void endTurnAnimated();
@@ -217,7 +223,7 @@ private:
 	World m_world;
 	uint64_t m_seed = 1;
 	std::string m_saveDir;
-	bool m_newGameOpen = false;
+	Hud::Menu m_menuShown = Hud::Menu::None;	///< whose windows are up
 	bool m_timed = false;		///< a scripted or headless run: fixed seeds, no random reroll
 	bool m_playing = false;		///< a campaign is on (not the title screen's backdrop)
 	Meshes m_meshes;

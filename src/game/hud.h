@@ -145,12 +145,14 @@ public:
 	/// Touch: the centre of the button drawn last frame nearest to `p`, if one lies within
 	/// `reach` and `p` is on none, so a finger that lands beside a small button still hits it.
 	bool nearButton(glm::vec2 p, float reach, glm::vec2& out) const;
-	/// Where the new-game windows sit: the HUD paints their plate under them and
-	/// counts their buttons among its own, for touch.
-	struct Windows {
+	/// Where the open menu's windows sit (menu_screens.cpp): the HUD paints the
+	/// plate and art under them and counts their buttons among its own, for touch.
+	struct MenuWindows {
 		fx::Box box;
+		fx::Box mark, name;				///< the title screen's art
+		std::vector<fx::Box> rows;		///< the save slots' backgrounds
 		std::vector<fx::Box> buttons;
-	} newGameWindows;
+	} menuWindows;
 	/// Whether a point is on a button drawn last frame.
 	bool overButton(glm::vec2 p) const;
 	/// The part of the window the panels leave for the map.
@@ -240,10 +242,8 @@ private:
 	void priceCard(fx::Painter& p, const fx::Box& area);
 
 	// hud_menu.cpp
+	void titleArt(fx::Painter& p);
 	void drawMenu(fx::Painter& p, const fx::Box& area);
-	void titleScreen(fx::Painter& p, const fx::Box& area);
-	void pauseMenu(fx::Painter& p, const fx::Box& area);
-	void slotsScreen(fx::Painter& p, const fx::Box& area, bool saving);
 	Menu m_menuFrom = Menu::None;	///< where the save, load and new-game screens go back to
 
 	/// Level, experience and the six skills. Modal. (hud_ranger.cpp)

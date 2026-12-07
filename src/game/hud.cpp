@@ -217,10 +217,10 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 
 bool Hud::nearButton(glm::vec2 p, float reach, glm::vec2& out) const
 {
+	if (overButton(p)) return false;	// first: a button listed earlier must not move the point
 	float best = reach;
 	bool found = false;
 	for (const fx::Box& b : m_lastButtons) {
-		if (b.contains(p)) return false;
 		const glm::vec2 q{ std::clamp(p.x, b.x0, b.x1), std::clamp(p.y, b.y0, b.y1) };
 		const float d = glm::length(q - p);
 		if (d < best) {

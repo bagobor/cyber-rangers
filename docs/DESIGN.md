@@ -1984,17 +1984,19 @@ stays off. The pointed-at and selected subnets always show everything.
 Nothing is scheduled. Candidates: community championships
 on a shared seed (a seed and campaign options are all a championship needs now).
 
-## After milestone 8: screens made of gamegui windows
+## After milestone 8: menus made of gamegui windows
 
-The HUD paints in immediate mode with hand-computed rectangles. The New
-campaign screen is the first screen built from gamegui windows instead, as a
-pilot. `data/gui/layout.xml` places them in rows and columns, `data/gui/cr/`
-holds the control templates, `data/imageset/cyber.imageset` and
-`data/scheme/default.scheme` skin them in the HUD's colours, and
-`src/game/newgame_screen.cpp` keeps them in step with `Hud::NewGameForm`. The
-HUD still paints the plate under them. The two fields are gamegui edit boxes,
-so they gain a caret, selection and undo.
+The HUD paints in immediate mode with hand-computed rectangles. The menus
+(title, new campaign, Esc menu, save, load) are gamegui windows instead, placed
+in rows and columns by `data/gui/title.xml`, `newgame.xml`, `pause.xml` and
+`slots.xml`. `data/gui/cr/` holds the control templates,
+`data/imageset/cyber.imageset` and `data/scheme/default.scheme` skin them in the
+HUD's colours, and `src/game/menu_screens.cpp` shows the open one, fills it in
+and handles its buttons. The HUD still paints the plate, the title art and the
+slot rows' backgrounds under the windows. The two new-campaign fields are
+gamegui edit boxes, so they gain a caret, selection and undo. The in-game HUD
+stays immediate mode.
 
-Two things to know for the next screen: `On_Draw` runs over a window's
+Two things to know when adding a screen: `On_Draw` runs over a window's
 children, so paint a backdrop from the HUD below, and gamegui finds a nested
 window by its full path (`NewGame.SeedGroup.SeedRow.Seed`).

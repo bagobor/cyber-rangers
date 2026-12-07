@@ -1,0 +1,366 @@
+<?xml version="1.0" ?>
+<!-- The save and load screens: a row for each slot (the save screen hides the automatic two).
+     The HUD paints the plate and the rows' backgrounds. -->
+<root>
+	<Children>
+		<Panel name="Slots" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 860 436</Area>
+				<Visible>false</Visible>
+				<Layout>column</Layout>
+				<Padding>20 40 20 20</Padding>
+				<Gap>12</Gap>
+				<ChildAlign>hcenter</ChildAlign>
+				<Height>fit</Height>
+			</Properties>
+			<Children>
+				<WindowBase name="Rows">
+					<Properties>
+						<Layout>column</Layout>
+						<Gap>8</Gap>
+						<Width>grow</Width>
+					</Properties>
+					<Children>
+						<WindowBase name="Row0">
+							<Properties>
+								<Layout>row</Layout>
+								<Padding>12 6 10 6</Padding>
+								<Gap>8</Gap>
+								<Width>grow</Width>
+								<Height>54</Height>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="Slot">
+									<Properties>
+										<Layout>column</Layout>
+										<Width>90</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Name" file="gui\cr\slot.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Text">
+									<Properties>
+										<Layout>column</Layout>
+										<Gap>2</Gap>
+										<Width>grow</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Line" file="gui\cr\line.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+										<Label name="Sub" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>18</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<Button name="Act" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>LOAD</Text>
+										<Width>110</Width>
+										<Height>34</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("slots.act", 0)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Row1">
+							<Properties>
+								<Layout>row</Layout>
+								<Padding>12 6 10 6</Padding>
+								<Gap>8</Gap>
+								<Width>grow</Width>
+								<Height>54</Height>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="Slot">
+									<Properties>
+										<Layout>column</Layout>
+										<Width>90</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Name" file="gui\cr\slot.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Text">
+									<Properties>
+										<Layout>column</Layout>
+										<Gap>2</Gap>
+										<Width>grow</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Line" file="gui\cr\line.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+										<Label name="Sub" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>18</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<Button name="Act" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>LOAD</Text>
+										<Width>110</Width>
+										<Height>34</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("slots.act", 1)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Row2">
+							<Properties>
+								<Layout>row</Layout>
+								<Padding>12 6 10 6</Padding>
+								<Gap>8</Gap>
+								<Width>grow</Width>
+								<Height>54</Height>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="Slot">
+									<Properties>
+										<Layout>column</Layout>
+										<Width>90</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Name" file="gui\cr\slot.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Text">
+									<Properties>
+										<Layout>column</Layout>
+										<Gap>2</Gap>
+										<Width>grow</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Line" file="gui\cr\line.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+										<Label name="Sub" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>18</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<Button name="Act" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>LOAD</Text>
+										<Width>110</Width>
+										<Height>34</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("slots.act", 2)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Row3">
+							<Properties>
+								<Layout>row</Layout>
+								<Padding>12 6 10 6</Padding>
+								<Gap>8</Gap>
+								<Width>grow</Width>
+								<Height>54</Height>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="Slot">
+									<Properties>
+										<Layout>column</Layout>
+										<Width>90</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Name" file="gui\cr\slot.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Text">
+									<Properties>
+										<Layout>column</Layout>
+										<Gap>2</Gap>
+										<Width>grow</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Line" file="gui\cr\line.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+										<Label name="Sub" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>18</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<Button name="Act" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>LOAD</Text>
+										<Width>110</Width>
+										<Height>34</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("slots.act", 3)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Row4">
+							<Properties>
+								<Layout>row</Layout>
+								<Padding>12 6 10 6</Padding>
+								<Gap>8</Gap>
+								<Width>grow</Width>
+								<Height>54</Height>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="Slot">
+									<Properties>
+										<Layout>column</Layout>
+										<Width>90</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Name" file="gui\cr\slot.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Text">
+									<Properties>
+										<Layout>column</Layout>
+										<Gap>2</Gap>
+										<Width>grow</Width>
+										<Height>grow</Height>
+									</Properties>
+									<Children>
+										<Label name="Line" file="gui\cr\line.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>20</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+										<Label name="Sub" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>18</Height>
+												<Overflow>ellipsis</Overflow>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<Button name="Act" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Text>LOAD</Text>
+										<Width>110</Width>
+										<Height>34</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("slots.act", 4)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+					</Children>
+				</WindowBase>
+				<Label name="Dir" file="gui\cr\note.xml">
+					<Properties>
+						<Text> </Text>
+						<Width>grow</Width>
+						<Height>18</Height>
+					</Properties>
+				</Label>
+				<Button name="Back" file="gui\cr\button.xml">
+					<Properties>
+						<Text>BACK  [Esc]</Text>
+						<Width>180</Width>
+						<Height>36</Height>
+					</Properties>
+					<Events>
+						<On_Clicked>fx.cmd("menu.back")</On_Clicked>
+					</Events>
+				</Button>
+			</Children>
+		</Panel>
+	</Children>
+</root>

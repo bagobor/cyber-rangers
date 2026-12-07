@@ -238,7 +238,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_gui.setDrawHandler([this](const std::string& panel, const fx::Box& area) { draw(panel, area); });
 	m_gui.setCommandHandler([this](const std::string& name, const std::vector<std::string>& args) { command(name, args); });
 	m_gui.exec("gui:loadStyles(\"gui/cr.styles\", \"app\")", "styles");
-	if (!m_gui.loadLayout("gui/layout.xml") || !m_gui.find("Hud")) {
+	if (!m_gui.loadLayout("gui/layout.xml") || !m_gui.find("Hud") || !loadMenus()) {
 		error = "gui/layout.xml did not load";
 		return false;
 	}
@@ -1764,7 +1764,7 @@ void GameApp::frame(float dt, bool capture)
 	sf.width = m_web->width();
 	sf.height = m_web->height();
 	m_web->prepareScene(sf);
-	syncNewGame();
+	syncMenus();
 	m_gui.update(dt);
 	m_web->drawScene();
 	m_gui.render();
@@ -1784,7 +1784,7 @@ void GameApp::frame(float dt, bool capture)
 	vf.fxaa = m_antialias;
 	m_renderer->prepare(vf);
 	m_ctx.beginPass(glm::vec4(vf.background, 1.f));
-	syncNewGame();
+	syncMenus();
 	m_gui.update(dt);
 	m_renderer->record(m_ctx.cmd());
 	m_gui.render();

@@ -1,0 +1,105 @@
+<?xml version="1.0" ?>
+<!-- The Esc menu. The HUD paints its plate. -->
+<root>
+	<Children>
+		<Panel name="Pause" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 400 336</Area>
+				<Visible>false</Visible>
+				<Layout>column</Layout>
+				<Padding>0 44 0 12</Padding>
+				<ChildAlign>hcenter</ChildAlign>
+				<Height>fit</Height>
+			</Properties>
+			<Children>
+				<Label name="Who" file="gui\cr\note.xml">
+					<Properties>
+						<Text> </Text>
+						<Width>grow</Width>
+						<Height>18</Height>
+						<Formatting>Centred</Formatting>
+					</Properties>
+				</Label>
+				<WindowBase name="Under">
+					<Properties>
+						<Width>grow</Width>
+						<Height>14</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Buttons">
+					<Properties>
+						<Layout>column</Layout>
+						<Gap>10</Gap>
+						<Width>280</Width>
+					</Properties>
+					<Children>
+						<Button name="Resume" file="gui\cr\accent.xml">
+							<Properties>
+								<Text>RESUME  [Esc]</Text>
+								<Width>grow</Width>
+								<Height>34</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("pause.resume")</On_Clicked>
+							</Events>
+						</Button>
+						<Button name="Save" file="gui\cr\button.xml">
+							<Properties>
+								<Text>SAVE CAMPAIGN</Text>
+								<Width>grow</Width>
+								<Height>34</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("menu.save")</On_Clicked>
+							</Events>
+						</Button>
+						<Button name="Load" file="gui\cr\button.xml">
+							<Properties>
+								<Text>LOAD CAMPAIGN</Text>
+								<Width>grow</Width>
+								<Height>34</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("menu.load")</On_Clicked>
+							</Events>
+						</Button>
+						<Button name="New" file="gui\cr\button.xml">
+							<Properties>
+								<Text>NEW CAMPAIGN</Text>
+								<Width>grow</Width>
+								<Height>34</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("menu.newgame")</On_Clicked>
+							</Events>
+						</Button>
+						<Button name="Quit" file="gui\cr\button.xml">
+							<Properties>
+								<Text>QUIT TO TITLE</Text>
+								<Width>grow</Width>
+								<Height>34</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("pause.quit")</On_Clicked>
+							</Events>
+						</Button>
+					</Children>
+				</WindowBase>
+				<WindowBase name="Under2">
+					<Properties>
+						<Width>grow</Width>
+						<Height>20</Height>
+					</Properties>
+				</WindowBase>
+				<Label name="Hint" file="gui\cr\note.xml">
+					<Properties>
+						<Text>Autosaved every cycle. F5 quick save, F9 quick load.</Text>
+						<Width>grow</Width>
+						<Height>18</Height>
+						<Formatting>Centred</Formatting>
+					</Properties>
+				</Label>
+			</Children>
+		</Panel>
+	</Children>
+</root>

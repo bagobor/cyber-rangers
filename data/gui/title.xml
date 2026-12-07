@@ -1,0 +1,121 @@
+<?xml version="1.0" ?>
+<!-- The title screen. The HUD paints its plate, the mark and the name behind it. -->
+<root>
+	<Children>
+		<Panel name="Title" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 580 358</Area>
+				<Visible>false</Visible>
+				<Layout>column</Layout>
+				<Padding>0 30 0 12</Padding>
+				<ChildAlign>hcenter</ChildAlign>
+				<Height>fit</Height>
+			</Properties>
+			<Children>
+				<WindowBase name="Mark">
+					<Properties>
+						<Width>grow</Width>
+						<Height>48</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Name">
+					<Properties>
+						<Width>grow</Width>
+						<Height>30</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Under">
+					<Properties>
+						<Width>grow</Width>
+						<Height>10</Height>
+					</Properties>
+				</WindowBase>
+				<Label name="Story1" file="gui\cr\note.xml">
+					<Properties>
+						<Text>The Purger swarms are eating the Hypernet one subnet at a time.</Text>
+						<Width>grow</Width>
+						<Height>18</Height>
+						<Formatting>Centred</Formatting>
+					</Properties>
+				</Label>
+				<Label name="Story2" file="gui\cr\note.xml">
+					<Properties>
+						<Text>The Coalition needs Rangers. Plug in.</Text>
+						<Width>grow</Width>
+						<Height>18</Height>
+						<Formatting>Centred</Formatting>
+					</Properties>
+				</Label>
+				<WindowBase name="Under2">
+					<Properties>
+						<Width>grow</Width>
+						<Height>22</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Buttons">
+					<Properties>
+						<Layout>column</Layout>
+						<Gap>10</Gap>
+						<Width>340</Width>
+					</Properties>
+					<Children>
+						<Button name="Continue" file="gui\cr\accent.xml" class="choice">
+							<Properties>
+								<Text>CONTINUE</Text>
+								<Width>grow</Width>
+								<Height>36</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("title.continue")</On_Clicked>
+							</Events>
+						</Button>
+						<Button name="New" file="gui\cr\accent.xml" class="choice">
+							<Properties>
+								<Text>NEW CAMPAIGN</Text>
+								<Width>grow</Width>
+								<Height>36</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("menu.newgame")</On_Clicked>
+							</Events>
+						</Button>
+						<Button name="Load" file="gui\cr\accent.xml" class="choice">
+							<Properties>
+								<Text>LOAD CAMPAIGN</Text>
+								<Width>grow</Width>
+								<Height>36</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("menu.load")</On_Clicked>
+							</Events>
+						</Button>
+						<Button name="Quit" file="gui\cr\accent.xml" class="choice">
+							<Properties>
+								<Text>QUIT</Text>
+								<Width>grow</Width>
+								<Height>36</Height>
+							</Properties>
+							<Events>
+								<On_Clicked>fx.cmd("title.quit")</On_Clicked>
+							</Events>
+						</Button>
+					</Children>
+				</WindowBase>
+				<WindowBase name="Under3">
+					<Properties>
+						<Width>grow</Width>
+						<Height>24</Height>
+					</Properties>
+				</WindowBase>
+				<Label name="Hint" file="gui\cr\note.xml">
+					<Properties>
+						<Text> </Text>
+						<Width>grow</Width>
+						<Height>18</Height>
+						<Formatting>Centred</Formatting>
+					</Properties>
+				</Label>
+			</Children>
+		</Panel>
+	</Children>
+</root>
