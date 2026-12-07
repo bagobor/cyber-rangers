@@ -121,11 +121,17 @@ public:
 	bool riftAutopilot = false;
 	std::function<void()> onRiftAutopilot;	///< touch: the rift's autopilot button
 	std::function<void()> onRiftBomb;		///< touch: the rift's logic-bomb button
-	/// Set once a finger touches the screen: the rift shows touch controls and its thumb stick.
+	/// Set once a finger touches the screen: the rift shows touch controls and its thumb sticks.
 	bool touch = false;
-	bool stickOn = false;
-	static constexpr float kStickReach = 56.f;	///< window units from the base to full speed
-	glm::vec2 stickFrom{ 0.f }, stickAt{ 0.f };
+	/// A virtual thumb stick in the rift: its base sits where the thumb came down.
+	struct Stick {
+		bool on = false;
+		glm::vec2 from{ 0.f }, at{ 0.f };
+	};
+	Stick moveStick;	///< left half of the screen: flies the rig
+	Stick aimStick;		///< right half: turns the guns, fires past kFireDeflect
+	static constexpr float kStickReach = 56.f;	///< window units from the base to full deflection
+	static constexpr float kFireDeflect = 0.3f;	///< aim stick deflection that pulls the trigger
 
 	int selected = -1;
 	/// The subnet under the cursor last frame, or -1.
@@ -279,7 +285,7 @@ private:
 
 	void drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
-	void drawStick(fx::Painter& p);
+	void drawSticks(fx::Painter& p, const fx::Box& area);
 	/// The rift in the selected subnet, in the subnet panel; returns the y below it.
 	float riftBox(fx::Painter& p, const fx::Box& in, float y);
 	/// The lost-packet field in the selected subnet, with RECOVER (hud_salvage.cpp).

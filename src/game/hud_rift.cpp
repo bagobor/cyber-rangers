@@ -79,16 +79,29 @@ float Hud::riftBox(fx::Painter& p, const fx::Box& in, float y)
 	return box.y1 + 10.f;
 }
 
-void Hud::drawStick(fx::Painter& p)
+void Hud::drawSticks(fx::Painter& p, const fx::Box& area)
 {
-	if (!stickOn) return;
-	// the base where the thumb came down, the knob where it is now
-	ring(p, stickFrom, kStickReach, ui::withAlpha(ui::cyan, 0.35f), 1.5f);
-	p.circle(stickFrom, 6.f, ui::withAlpha(ui::cyan, 0.25f));
-	glm::vec2 d = stickAt - stickFrom;
-	if (glm::length(d) > kStickReach) d *= kStickReach / glm::length(d);
-	p.circle(stickFrom + d, 18.f, ui::withAlpha(ui::cyan, 0.3f));
-	ring(p, stickFrom + d, 18.f, ui::withAlpha(ui::cyan, 0.8f), 1.5f);
+	if (!touch || !rift || rift->over()) return;
+	auto draw = [&](const Stick& s, glm::vec2 rest, glm::vec4 c, bool firing) {
+		if (!s.on) {
+			// where the thumb goes: a faint base in its half of the screen
+			ring(p, rest, kStickReach, ui::withAlpha(c, 0.12f), 1.f);
+			ring(p, rest, 18.f, ui::withAlpha(c, 0.18f), 1.f);
+			return;
+		}
+		// the base where the thumb came down, the knob where it is now
+		ring(p, s.from, kStickReach, ui::withAlpha(c, firing ? 0.6f : 0.35f), 1.5f);
+		p.circle(s.from, 6.f, ui::withAlpha(c, 0.25f));
+		glm::vec2 d = s.at - s.from;
+		if (glm::length(d) > kStickReach) d *= kStickReach / glm::length(d);
+		p.circle(s.from + d, 18.f, ui::withAlpha(c, firing ? 0.55f : 0.3f));
+		ring(p, s.from + d, 18.f, ui::withAlpha(c, 0.8f), 1.5f);
+	};
+	// the bottom panels sit in the corners; the resting bases go above them
+	const float y = area.y1 - 150.f - kStickReach - 20.f;
+	draw(moveStick, { area.x0 + 150.f, y }, ui::cyan, false);
+	const float aimed = glm::length(aimStick.at - aimStick.from) / kStickReach;
+	draw(aimStick, { area.x1 - 150.f, y }, ui::warn, aimStick.on && aimed >= kFireDeflect);
 }
 
 void Hud::drawRift(fx::Painter& p, const fx::Box& area)
@@ -173,7 +186,7 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		float y = cb.y0 + 30.f;
 		if (touch) {
 			// fingers: a thumb stick on the left, aim and fire on the right, buttons for the rest
-			for (const char* line : { "Left thumb  move", "Touch the arena  aim and fire" }) {
+			for (const char* line : { "Left thumb  move", "Right thumb  aim, push to fire" }) {
 				p.text(row(in, y, 14.f), line, ui::dim, fx::Align::Left, true);
 				y += 14.f;
 			}

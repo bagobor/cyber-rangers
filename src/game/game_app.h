@@ -168,7 +168,7 @@ private:
 	void windowSize(int& w, int& h) const;
 	struct Finger {
 		int id = -1;
-		enum class Role : uint8_t { Main, Second, Stick, Aim, Panel } role = Role::Main;
+		enum class Role : uint8_t { Main, Second, MoveStick, AimStick, Panel } role = Role::Main;
 		glm::vec2 start{ 0.f }, at{ 0.f };
 		glm::vec2 tapAt{ 0.f };	///< where a tap clicks: on the button it landed beside
 	};
@@ -228,6 +228,7 @@ private:
 	std::optional<QuestRun> m_quest;	///< the console, while a text quest runs
 	BattleView m_bview{ m_meshes };
 	static constexpr float kRiftEndHold = 1.2f;	///< seconds the outcome shows before the rig drops out
+	static constexpr float kStickAimReach = 8.f; 	///< arena units ahead of the rig the aim stick points at
 	float m_riftEndAge = 0.f;
 	std::optional<RiftRun> m_rift;		///< while the rig is inside a Zero-Day Rift
 	RiftView m_rview{ m_meshes };
@@ -235,7 +236,10 @@ private:
 		bool up = false, down = false, left = false, right = false, bomb = false;	///< keyboard, held
 		bool fire = false, bombMouse = false;										///< mouse buttons, held
 		bool autopilot = false;
-		glm::vec2 stick{ 0.f };			///< touch: the thumb stick, length up to 1
+		glm::vec2 stick{ 0.f };			///< touch: the move stick, length up to 1
+		glm::vec2 aimStick{ 0.f };		///< touch: the aim stick in screen space, length up to 1; 0 when lifted
+		glm::vec2 aimDir{ 0.f };		///< touch: the arena direction the aim stick last pointed; 0 = mouse aims
+		bool stickFire = false;			///< touch: the aim stick is pushed past Hud::kFireDeflect
 		float bombTap = 0.f;			///< touch: seconds the Bomb button still holds the trigger
 		glm::vec2 aim{ 1.f, 0.f };		///< arena point
 		glm::vec2 lastMouse{ -1.f };	///< the aim follows the mouse only when it moves

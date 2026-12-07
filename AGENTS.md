@@ -161,8 +161,12 @@
   renderers in step: `scene_plan.cpp` holds what both draw, and `scene_shaders_gl.h` and the
   GLSL in `gui_device_gl.cpp` port the WGSL line for line, so a shader change goes into both.
   Compare the page with `?renderer=webgl` against the WebGPU one in Playwright.
-- Touch lives in `src/game/game_touch.cpp`: taps, drags, pinches, long presses and the rift's
-  thumb stick become the game's own mouse calls. `tap X Y` and `touch down|move|up ID X Y`
+- Touch lives in `src/game/game_touch.cpp`: taps, drags, pinches and long presses become the
+  game's own mouse calls. In a rift a thumb on the left half is the move stick and one on the
+  right half the aim stick (`Hud::moveStick`, `aimStick`; their base sits where the thumb
+  lands): `GameApp::riftInput()` turns the aim stick's screen direction into an arena
+  direction through the camera, aims `kStickAimReach` ahead, and fires past
+  `Hud::kFireDeflect`. `tap X Y` and `touch down|move|up ID X Y`
   drive it headless. In the browser the page listens first (capture phase) and the GLFW mouse
   callbacks drop GLFW's copy of a finger (`mouseFromTouch()`). Phones draw the desktop layout
   smaller (`GameApp::uiScale()`); check a screen at `--width 1240 --height 572`, the smallest

@@ -260,7 +260,7 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	}
 	if (rift) {
 		drawRift(p, area);
-		drawStick(p);
+		drawSticks(p, area);
 		drawTip(p, area);
 		m_lastPanels = m_panels;
 		return;

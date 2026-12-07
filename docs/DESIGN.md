@@ -1877,6 +1877,22 @@ networks. They now read the numbers from `campaignOptions()`, and the pressure n
 changes over the campaign. A test checks that each pressure reaches the generated world and
 survives a save.
 
+## After milestone 8: twin-stick rifts on touch screens
+
+Play feedback: rifts were awkward on a touch screen. One thumb steered while another finger
+had to touch the arena where the guns should point, covering the fight it aimed at.
+
+A rift on a touch screen now plays like a twin-stick shooter. A thumb on the left half of the
+screen sets down the move stick where it lands; a thumb on the right half sets down the aim
+stick the same way. Both bases follow a thumb that slides past full reach. A light push on the
+aim stick turns the guns; past 30% of its reach it fires the icebreakers and fragmentation
+packets. Lifting the thumb stops the fire and keeps the direction. The game turns the stick's
+screen direction into an arena direction through the camera (`RiftView::project()` and
+`ground()` from the rig's place on screen) and aims 8 units ahead, so a logic-bomb homes on
+the daemon nearest the line of fire. The Bomb, Autopilot and JACK OUT buttons stay in the
+Controls panel, and faint bases show where the thumbs go while no thumb is down. Mouse aim
+ignores the cursor moves that touches make (`mouseFromTouch()`).
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

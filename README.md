@@ -11,7 +11,8 @@ The game design is [docs/GDD.md](docs/GDD.md); how it is built and what comes ne
 It draws with WebGPU where the browser has it and falls back to WebGL 2 elsewhere, so a
 current Chrome, Edge, Firefox or Safari runs it on Windows, macOS and Linux.
 Phones and tablets work too, held sideways: tap to click, drag to pan, pinch to zoom, and hold
-a subnet to fly there. In a rift your left thumb steers and another finger aims and fires.
+a subnet to fly there. In a rift two virtual sticks appear where your thumbs land: the left
+flies the rig, the right aims the guns and fires once you push it past a third of its reach.
 Saves stay in the browser.
 
 ![The network map at cycle 25](docs/map.png)

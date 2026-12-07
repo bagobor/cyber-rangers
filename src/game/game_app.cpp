@@ -663,7 +663,7 @@ void GameApp::diveRift()
 	}
 	m_rift = startRift(m_world);
 	m_keys = RiftKeys{};
-	m_hud.stickOn = false;
+	m_hud.moveStick = m_hud.aimStick = Hud::Stick{};
 	m_keys.aim = m_rift->pos + glm::vec2(4.f, 0.f);
 	m_keys.lastMouse = m_ui.mouse;
 	m_hud.rift = &*m_rift;
@@ -703,13 +703,25 @@ RiftInput GameApp::riftInput()
 	RiftInput in;
 	in.move = { float(m_keys.right) - float(m_keys.left), float(m_keys.down) - float(m_keys.up) };
 	if (m_keys.stick != glm::vec2(0.f)) in.move = m_keys.stick;
-	if (m_ui.mouse != m_keys.lastMouse) {
+	if (m_keys.aimStick != glm::vec2(0.f)) {
+		// the aim stick points in screen space: turn it into an arena direction through the
+		// camera, from the rig's place on the screen
+		glm::vec2 s, g;
+		const fx::Box vp = view();
+		if (m_rview.project(RiftView::toWorld(r.pos), vp, s) && m_rview.ground(s + glm::normalize(m_keys.aimStick) * 80.f, vp, g) &&
+			glm::length(g - r.pos) > 1e-3f)
+			m_keys.aimDir = glm::normalize(g - r.pos);
+	}
+	if (m_ui.mouse != m_keys.lastMouse && !mouseFromTouch()) {
 		glm::vec2 g;
 		if (m_rview.ground(m_ui.mouse, view(), g)) m_keys.aim = g;
-		m_keys.lastMouse = m_ui.mouse;
+		m_keys.aimDir = glm::vec2(0.f);	// the mouse aims again
 	}
-	in.aim = m_keys.aim;
-	in.fire = m_keys.fire;
+	m_keys.lastMouse = m_ui.mouse;
+	// a stick holds its direction as the rig moves; a logic-bomb homes on the daemon nearest the
+	// point kStickAimReach ahead
+	in.aim = m_keys.aimDir != glm::vec2(0.f) ? r.pos + m_keys.aimDir * kStickAimReach : m_keys.aim;
+	in.fire = m_keys.fire || m_keys.stickFire;
 	in.bomb = m_keys.bomb || m_keys.bombMouse || m_keys.bombTap > 0.f;
 	return in;
 }

@@ -54,14 +54,14 @@ void GameApp::touchDown(int id, glm::vec2 p)
 			f.tapAt = at;
 			onCursor(at.x, at.y);
 			onButton(0, true);
-		} else if (p.x < float(m_width) * 0.4f && !has(Finger::Role::Stick)) {
-			f.role = Finger::Role::Stick;
-			m_hud.stickOn = true;
-			m_hud.stickFrom = m_hud.stickAt = p;
-		} else if (!has(Finger::Role::Aim)) {
-			f.role = Finger::Role::Aim;
-			onCursor(p.x, p.y);
-			onButton(0, true);
+		} else if (p.x < float(m_width) * 0.5f && !has(Finger::Role::MoveStick)) {
+			// two sticks whose base sits where the thumb lands: the left half flies the rig,
+			// the right half aims the guns and fires
+			f.role = Finger::Role::MoveStick;
+			m_hud.moveStick = { true, p, p };
+		} else if (p.x >= float(m_width) * 0.5f && !has(Finger::Role::AimStick)) {
+			f.role = Finger::Role::AimStick;
+			m_hud.aimStick = { true, p, p };
 		} else {
 			f.role = Finger::Role::Second;
 		}
@@ -112,21 +112,29 @@ void GameApp::touchMove(int id, glm::vec2 p)
 
 	if (m_rift) {
 		switch (it->role) {
-		case Finger::Role::Stick: {
-			// the base follows a thumb that slides past full speed
+		case Finger::Role::MoveStick:
+		case Finger::Role::AimStick: {
+			const bool aim = it->role == Finger::Role::AimStick;
+			Hud::Stick& s = aim ? m_hud.aimStick : m_hud.moveStick;
+			// the base follows a thumb that slides past full deflection
 			const float reach = Hud::kStickReach;
-			glm::vec2 d = p - m_hud.stickFrom;
+			glm::vec2 d = p - s.from;
 			const float len = glm::length(d);
 			if (len > reach) {
-				m_hud.stickFrom += d * ((len - reach) / len);
-				d = p - m_hud.stickFrom;
+				s.from += d * ((len - reach) / len);
+				d = p - s.from;
 			}
-			m_hud.stickAt = p;
+			s.at = p;
 			const glm::vec2 v = d / reach;
-			m_keys.stick = glm::length(v) < 0.15f ? glm::vec2(0.f) : v;
+			if (!aim) {
+				m_keys.stick = glm::length(v) < 0.15f ? glm::vec2(0.f) : v;
+			} else {
+				// a small push turns the guns, a firm one fires them
+				if (glm::length(v) >= 0.15f) m_keys.aimStick = v;
+				m_keys.stickFire = glm::length(v) >= Hud::kFireDeflect;
+			}
 			break;
 		}
-		case Finger::Role::Aim:
 		case Finger::Role::Panel: onCursor(p.x, p.y); break;
 		default: break;
 		}
@@ -182,11 +190,16 @@ void GameApp::touchUp(int id, glm::vec2 p)
 
 	if (m_rift) {
 		switch (f.role) {
-		case Finger::Role::Stick:
+		case Finger::Role::MoveStick:
 			m_keys.stick = glm::vec2(0.f);
-			m_hud.stickOn = false;
+			m_hud.moveStick.on = false;
 			break;
-		case Finger::Role::Aim: onButton(0, false); break;
+		case Finger::Role::AimStick:
+			// the guns keep their last direction (m_keys.aimDir) and stop firing
+			m_keys.aimStick = glm::vec2(0.f);
+			m_keys.stickFire = false;
+			m_hud.aimStick.on = false;
+			break;
 		case Finger::Role::Panel:
 			if (glm::length(p - f.start) * m_uiScale < kDragSlop) p = f.tapAt;	// the button it snapped to
 			onCursor(p.x, p.y);
