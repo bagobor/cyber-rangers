@@ -1804,6 +1804,23 @@ A rift hit that lands on bare hull (firewall at 0) also plays a small `hull_hit`
 spark, at most two a frame. The rift glow sprites go out in one particle batch
 (`RiftView::kGlowId`), drawn after the line work.
 
+## After milestone 8: player attack effects
+
+The same pass over the rig's own guns. In rifts they drew as one-pixel lines, and a logic-bomb
+going off showed only the hit sparks of what it caught.
+
+| Weapon | Where | Before | After |
+|---|---|---|---|
+| Icebreaker | battle | a thin beam | a wide cyan sheath with a white core, bright pulses running to the target, a muzzle flare, a burn with 6 sparks where it lands; holds 0.34 s (was 0.3) |
+| Frag packet | battle | small dots | a launch flash, three hot packets with white cores and 14 embers each that cool from amber to red |
+| Logic bomb | battle | an orb with a trail | a bigger orb, three sparks circling it and a launch flash (the landing blast was strong already) |
+| Icebreaker | rift | a line | a muzzle flash and a laser bolt: a white-hot core in a cyan sheath |
+| Frag packet | rift | six lines | six glowing pellets with spark trails |
+| Logic bomb | rift | a line and a small hexagon | a pulsing violet orb with two circling sparks and a long trail; a launch flash and a `logic_blast` where it bursts |
+
+The rift's bomb blast needs the sim to say where a bomb went off: `riftStep` now pushes a
+`RiftEvent::Type::Blast` when a splash shot bursts. Nothing else in the sim changed.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

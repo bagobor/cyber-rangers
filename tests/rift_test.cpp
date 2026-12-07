@@ -813,3 +813,28 @@ TEST_CASE("Carrier rifts and cores survive a save")
 	CHECK(back.me().cores == 7);
 	CHECK(back.me().blueprints == 0b101u);
 }
+
+TEST_CASE("a logic-bomb that goes off reports a blast where it burst; a plain bolt does not")
+{
+	World w = withRift(4, 2);
+	RiftRun r = startRift(w);
+	auto foe = [&]() { return std::find_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.active(); }); };
+	for (int i = 0; i < 60 * 60 && foe() == r.enemies.end(); ++i) riftStep(r, RiftInput{});
+	REQUIRE(foe() != r.enemies.end());
+	auto blasts = [&]() { return std::count_if(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::Blast; }); };
+	RiftBullet bolt;
+	bolt.damage = 1.f;
+	bolt.pos = foe()->pos;
+	r.bullets.push_back(bolt);
+	riftStep(r, RiftInput{});
+	CHECK(blasts() == 0);
+	RiftBullet bomb = bolt;
+	bomb.splash = 3.f;
+	bomb.weapon = Weapon::LogicBomb;
+	bomb.pos = foe()->pos;
+	r.bullets.push_back(bomb);
+	riftStep(r, RiftInput{});
+	REQUIRE(blasts() == 1);
+	const auto ev = std::find_if(r.events.begin(), r.events.end(), [](const RiftEvent& e) { return e.type == RiftEvent::Type::Blast; });
+	CHECK(glm::length(ev->pos - foe()->pos) < foe()->radius + bomb.radius + 1.f);
+}

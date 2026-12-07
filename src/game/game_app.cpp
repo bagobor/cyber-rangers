@@ -1654,6 +1654,8 @@ void GameApp::frame(float dt, bool capture)
 				m_effects.spawn("logic_blast", RiftView::toWorld(e.pos, 0.2f), 0.f, glm::mix(ui::shock, ui::bad, float(e.layer) / float(kCarrierFury)),
 					1.6f + 0.35f * float(e.layer));
 				break;
+			case RiftEvent::Type::Bomb: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f), 0.f, weaponColor(Weapon::LogicBomb), 1.f); break;
+			case RiftEvent::Type::Blast: m_effects.spawn("logic_blast", RiftView::toWorld(e.pos, 0.1f), 0.f, glm::vec4(1.f), 1.f); break;
 			default: break;
 			}
 		}

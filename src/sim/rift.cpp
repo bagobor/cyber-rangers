@@ -866,6 +866,7 @@ void riftStep(RiftRun& r, const RiftInput& in)
 		for (RiftEnemy& e : r.enemies) {
 			if (!e.active() || len(e.pos - b.pos) > e.radius + b.radius) continue;
 			if (b.splash > 0.f) {
+				r.events.push_back({ RiftEvent::Type::Blast, b.pos });
 				for (RiftEnemy& o : r.enemies)
 					if (o.active() && len(o.pos - b.pos) < b.splash + o.radius) hurtEnemy(r, o, b.damage, true, 2.f, b.pos);
 			} else {

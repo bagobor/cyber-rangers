@@ -354,6 +354,52 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 			const glm::vec3 tail = toWorld(b.pos - b.vel * (b.homing ? 0.08f : 0.025f));
 			segment(lines, tail, p, col * glm::vec4(1, 1, 1, 0.1f), col);
 			if (b.homing) circle(lines, p, 0.12f, col, 6, m_time * 8.f);
+			// the rig's fire glows too: a flash at the muzzle as it leaves, then each
+			// weapon its own way (a laser bolt, a hot pellet, a crackling orb)
+			const float speed = glm::length(b.vel);
+			const glm::vec2 f = speed > 0.f ? b.vel / speed : glm::vec2(1.f, 0.f);
+			const float flick = 0.85f + 0.15f * std::sin(m_time * 50.f + b.pos.x * 3.f + b.pos.y * 5.f);
+			const float born = b.weapon == Weapon::Icebreaker ? 0.75f : b.weapon == Weapon::FragPacket ? 0.32f : 3.f;
+			const float age = born - b.life;
+			if (age < 0.06f) {	// the muzzle: where the shot left the rig
+				const float m = 1.f - age / 0.06f;
+				const glm::vec3 at = toWorld(b.pos - b.vel * age);
+				const float share = b.weapon == Weapon::FragPacket ? 0.35f : 1.f;	// six pellets leave at once
+				sprite(at, 0.9f * m, col * glm::vec4(1.3f, 1.3f, 1.3f, 0.8f * share));
+				sprite(at, 0.35f * m, glm::vec4(1.f, 1.f, 1.f, share));
+			}
+			if (b.weapon == Weapon::Icebreaker) {
+				// a laser bolt: a long white-hot core in a cyan sheath
+				const float len = std::min(speed * 0.04f, speed * age);
+				for (int j = 0; j <= 16; ++j) {
+					const float k = float(j) / 16.f;
+					const glm::vec3 q = toWorld(b.pos - f * len * k);
+					sprite(q, (0.42f - 0.2f * k) * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.75f * (1.f - 0.7f * k)));
+					sprite(q, 0.13f - 0.06f * k, glm::vec4(1.f, 1.f, 1.f, 0.95f * (1.f - k)));
+				}
+				segment(lines, toWorld(b.pos - f * len), p, glm::vec4(1.f, 1.f, 1.f, 0.f), glm::vec4(1.f));
+			} else if (b.weapon == Weapon::FragPacket) {
+				// a hot pellet with a short spark trail
+				sprite(p, 0.5f * flick, col * glm::vec4(1.3f, 1.2f, 1.1f, 0.85f));
+				sprite(p, 0.16f, glm::vec4(1.f, 0.97f, 0.85f, 1.f));
+				for (int j = 1; j <= 5; ++j) {
+					const float k = float(j) / 5.f;
+					sprite(toWorld(b.pos - b.vel * 0.02f * k), 0.3f * (1.f - 0.6f * k), col * glm::vec4(1.2f, 1.f, 0.8f, 0.6f * (1.f - k)));
+				}
+			} else if (b.weapon == Weapon::LogicBomb) {
+				// a crackling orb: a pulsing halo, two sparks circling it, a long smoky trail
+				const float pulse = 0.8f + 0.2f * std::sin(m_time * 18.f);
+				sprite(p, 1.1f * pulse, col * glm::vec4(1.2f, 1.2f, 1.3f, 0.7f));
+				sprite(p, 0.32f, glm::vec4(1.f, 0.95f, 1.f, 1.f));
+				for (int k = 0; k < 2; ++k) {
+					const float a = m_time * 14.f + float(k) * kPi;
+					sprite(p + glm::vec3(std::cos(a), 0.f, std::sin(a)) * 0.28f, 0.14f, glm::vec4(1.f, 0.9f, 1.f, 0.95f));
+				}
+				for (int j = 1; j <= 12; ++j) {
+					const float k = float(j) / 12.f;
+					sprite(toWorld(b.pos - b.vel * 0.09f * k), 0.5f * (1.f - 0.5f * k), col * glm::vec4(1.1f, 1.f, 1.2f, 0.5f * (1.f - k)));
+				}
+			}
 		}
 	}
 	if (!glow.empty()) {

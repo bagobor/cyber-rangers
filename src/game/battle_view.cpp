@@ -270,8 +270,10 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 		const glm::vec4 col = weaponColor(s.weapon);
 		switch (s.weapon) {
 		case Weapon::Icebreaker: {
-			// a beam that strikes at once, holds, flickers and fades
-			const float life = 0.3f;
+			// a beam that strikes at once, holds, flickers and fades: a white-hot core in a
+			// wide cyan sheath, pulses running down it, a flare at the muzzle and a burn
+			// with sparks where it lands
+			const float life = 0.34f;
 			if (t > life) break;
 			const float reach = std::min(1.f, t / fly);
 			const float fade = 1.f - smooth((t - fly) / (life - fly));
@@ -280,29 +282,58 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 			const float len = glm::length(end - a);
 			const int n = std::max(2, int(len / 0.04f));
 			for (int k = 0; k <= n; ++k) {
-				const glm::vec3 p = glm::mix(a, end, float(k) / float(n));
-				sprite(p, 0.2f * flick, col * glm::vec4(0.9f, 0.9f, 0.9f, 0.55f * fade));
-				sprite(p, 0.07f, white * glm::vec4(1.f, 1.f, 1.f, 0.9f * fade));
+				const float q = float(k) / float(n);
+				const glm::vec3 p = glm::mix(a, end, q);
+				// pulses: bright knots that run from the muzzle to the target
+				const float knot = 0.5f + 0.5f * std::cos(2.f * kPi * (q * 4.f - t * 9.f));
+				sprite(p, (0.3f + 0.1f * knot) * flick, col * glm::vec4(0.9f, 0.9f, 0.9f, (0.4f + 0.25f * knot) * fade));
+				sprite(p, 0.09f, white * glm::vec4(1.f, 1.f, 1.f, 0.95f * fade));
 			}
 			segment(lines, a, end, white * glm::vec4(1, 1, 1, fade), white * glm::vec4(1, 1, 1, fade));
-			if (reach >= 1.f) sprite(end, 0.45f * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, fade));
+			sprite(a, 0.5f * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.9f * fade));
+			sprite(a, 0.18f, white * glm::vec4(1.f, 1.f, 1.f, fade));
+			if (reach >= 1.f) {
+				sprite(end, 0.7f * flick, col * glm::vec4(1.3f, 1.3f, 1.3f, fade));
+				sprite(end, 0.24f * flick, white * glm::vec4(1.f, 1.f, 1.f, fade));
+				// sparks spraying back off the burn
+				const glm::vec3 d = glm::normalize(a - z + glm::vec3(1e-4f));
+				const float e = (t - fly) / (life - fly);
+				for (int k = 0; k < 6; ++k) {
+					const uint32_t seed = uint32_t(i) * 97u + uint32_t(k) * 13u;
+					const float ang = (hash01(seed) - 0.5f) * 2.4f;
+					const glm::vec3 dir = glm::vec3(d.x * std::cos(ang) - d.z * std::sin(ang), 0.f, d.x * std::sin(ang) + d.z * std::cos(ang));
+					const glm::vec3 sp = end + dir * (0.1f + 0.5f * hash01(seed + 5u)) * smooth(e) + up * 0.25f * std::sin(kPi * e);
+					sprite(sp, 0.07f, white * glm::vec4(0.8f, 1.f, 1.f, 1.f - e));
+				}
+			}
 			break;
 		}
 		case Weapon::FragPacket: {
-			// three packets lobbed in a spread, each with a short trail
+			// three hot packets lobbed in a spread: a burning core in an amber glow, each
+			// with a trail of embers that cool to red behind it
 			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
 			const glm::vec3 side{ -d.z, 0.f, d.x };
 			const float len = glm::length(z - a);
+			if (t < 0.08f) {	// the launch: one flash at the tube
+				const float m = 1.f - t / 0.08f;
+				sprite(a, 0.6f * m, col * glm::vec4(1.3f, 1.2f, 1.f, 0.9f));
+				sprite(a, 0.22f * m, white);
+			}
 			for (int k = 0; k < 3; ++k) {
 				const float lag = 0.03f * float(k);
 				const glm::vec3 to = z + side * (float(k) - 1.f) * 0.18f;
-				for (int j = 0; j < 10; ++j) {
+				for (int j = 0; j < 14; ++j) {
 					const float q = (t - lag - 0.012f * float(j)) / fly;
 					if (q < 0.f || q > 1.f) continue;
 					const glm::vec3 p = glm::mix(a, to, q) + up * std::sin(kPi * q) * std::min(0.6f, 0.12f * len);
-					const float fadeTrail = 1.f - float(j) / 10.f;
-					sprite(p, 0.16f * fadeTrail + 0.04f, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.85f * fadeTrail));
-					if (j == 0) sprite(p, 0.06f, white);
+					const float fadeTrail = 1.f - float(j) / 14.f;
+					const glm::vec4 ember = glm::mix(glm::vec4(1.f, 0.25f, 0.1f, 1.f), col * glm::vec4(1.3f, 1.2f, 1.1f, 1.f), fadeTrail);
+					sprite(p, 0.2f * fadeTrail + 0.05f, ember * glm::vec4(1.f, 1.f, 1.f, 0.85f * fadeTrail));
+					if (j == 0) {
+						const float flick = 0.85f + 0.15f * std::sin(m_time * 70.f + float(k) * 2.f);
+						sprite(p, 0.34f * flick, col * glm::vec4(1.3f, 1.2f, 1.1f, 0.9f));
+						sprite(p, 0.1f, white);
+					}
 				}
 			}
 			break;
@@ -322,8 +353,18 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 			}
 			const float pulse = 0.85f + 0.15f * std::sin(m_time * 40.f);
 			const glm::vec3 head = bezier(a, c, z, smooth(t / fly));
-			sprite(head, 0.34f * pulse, col * glm::vec4(1.3f, 1.3f, 1.3f, 1.f));
-			sprite(head, 0.11f, white);
+			sprite(head, 0.5f * pulse, col * glm::vec4(1.3f, 1.3f, 1.3f, 1.f));
+			sprite(head, 0.16f, white);
+			// three sparks circling the orb, and a flash as it leaves
+			for (int k = 0; k < 3; ++k) {
+				const float ang = m_time * 16.f + float(k) * 2.f * kPi / 3.f;
+				sprite(head + glm::vec3(std::cos(ang) * 0.16f, 0.08f * std::sin(ang * 0.5f), std::sin(ang) * 0.16f), 0.07f, white);
+			}
+			if (t < 0.1f) {
+				const float m = 1.f - t / 0.1f;
+				sprite(a, 0.7f * m, col * glm::vec4(1.3f, 1.3f, 1.3f, 0.9f));
+				sprite(a, 0.25f * m, white);
+			}
 			break;
 		}
 		case Weapon::PurgeLance: {

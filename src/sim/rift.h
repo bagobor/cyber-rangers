@@ -224,7 +224,8 @@ struct RiftShard {
 struct RiftEvent {
 	enum class Type : uint8_t {
 		Hit, Kill, PlayerHit, Shard, Wave, ExitOpen, Bomb, ShieldHit, ShieldBreak, Launch, Radial, ShockCharge, Shock, Rockets, RocketDown,
-		Fury	///< a broken layer raised the Carrier's fury: `layer` holds the new level
+		Fury,	///< a broken layer raised the Carrier's fury: `layer` holds the new level
+		Blast	///< one of the rig's logic-bombs went off
 	} type = Type::Hit;
 	glm::vec2 pos{ 0.f };
 	RiftFoe foe = RiftFoe::Drone;
