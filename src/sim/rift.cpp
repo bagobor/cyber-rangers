@@ -173,7 +173,12 @@ void startWave(RiftRun& r)
 	auto spawn = [&](RiftFoe kind) {
 		for (int i = 0; i < n[size_t(kind)]; ++i) {
 			addEnemy(r, kind, spawnPoint(r), delay);
-			r.enemies.back().boss = last && kind == r.bossKind;
+			RiftEnemy& e = r.enemies.back();
+			e.boss = last && kind == r.bossKind;
+			if (e.boss && kind != RiftFoe::Carrier) {	// a standard rift's boss: one shield layer
+				e.maxShield[0] = kBossShield * e.maxHp;
+				e.shield[0] = e.maxShield[0];
+			}
 			delay += 0.12f;
 		}
 	};
@@ -271,7 +276,7 @@ void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true, float 
 			r.events.push_back(ev);
 			// the Carrier's fury rises; it hits back on its own turn (a shot from
 			// here could land in r.bullets while the caller walks it)
-			if (e.fury < kCarrierFury) {
+			if (e.kind == RiftFoe::Carrier && e.fury < kCarrierFury) {
 				++e.fury;
 				e.furyAt = r.time;
 				e.lashOut = true;
@@ -387,6 +392,25 @@ void fireGuns(RiftRun& r, const RiftInput& in)
 	}
 }
 
+/// A shielded daemon's layers (a Carrier's two, a boss's one): each broken layer reboots at
+/// kShieldReboot once its window closes, and every layer regrows whenever nothing has hit
+/// the daemon for a while.
+void tickShields(RiftEnemy& e, float dt)
+{
+	e.sinceHit += dt;
+	for (int i = 0; i < kShieldLayers; ++i) {
+		const float top = e.maxShield[size_t(i)];
+		if (top <= 0.f) continue;
+		float& down = e.shieldDown[size_t(i)];
+		float& sh = e.shield[size_t(i)];
+		if (down > 0.f && (down -= dt) <= 0.f) {
+			down = 0.f;
+			sh = std::max(sh, kShieldReboot * top);
+		}
+		if (down <= 0.f && e.sinceHit > kShieldQuiet) sh = std::min(top, sh + kShieldRegen * top * dt);
+	}
+}
+
 void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 {
 	const glm::vec2 toRig = r.pos - e.pos;
@@ -394,6 +418,7 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 	const glm::vec2 dir = norm(toRig);
 	e.phase += dt;
 	e.cooldown -= dt;
+	if (e.shielded()) tickShields(e, dt);
 	switch (e.kind) {
 	case RiftFoe::Drone: {
 		const float speed = 7.8f + 0.4f * float(r.grade);
@@ -442,19 +467,6 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 		const float radial = std::clamp((d - 11.f) * 0.5f, -2.5f, 2.5f);
 		e.vel = glm::mix(e.vel, e.charge > 0.f ? glm::vec2(0.f) : tangent * 1.2f + dir * radial, std::min(1.f, dt * 2.f));
 		const bool angry = e.hp < e.maxHp * 0.5f;
-		// each broken layer reboots at kShieldReboot once its window closes, and
-		// every layer regrows whenever nothing has hit the Carrier for a while
-		e.sinceHit += dt;
-		for (int i = 0; i < kShieldLayers; ++i) {
-			float& down = e.shieldDown[size_t(i)];
-			float& sh = e.shield[size_t(i)];
-			const float top = e.maxShield[size_t(i)];
-			if (down > 0.f && (down -= dt) <= 0.f) {
-				down = 0.f;
-				sh = std::max(sh, kShieldReboot * top);
-			}
-			if (down <= 0.f && e.sinceHit > kShieldQuiet) sh = std::min(top, sh + kShieldRegen * top * dt);
-		}
 		const int fury = e.fury;
 		// a layer just broke: a ring of shots at once, and the next attack comes sooner
 		if (e.lashOut) {

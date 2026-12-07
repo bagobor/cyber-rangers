@@ -552,6 +552,49 @@ TEST_CASE("the Carrier's two shield layers soak hits in turn, break, reboot and 
 	CHECK(r.killsBy[size_t(RiftFoe::Carrier)] == 1);
 }
 
+TEST_CASE("a standard rift's boss carries one shield layer: it soaks hits, breaks with no fury and reboots")
+{
+	World w = withRift(3, 2);
+	RiftRun r = carrierFight(w);	// skipped to the last wave: the Warden boss and its escort
+	const auto boss = std::find_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& o) { return o.alive && o.boss; });
+	REQUIRE(boss != r.enemies.end());
+	CHECK(boss->kind == RiftFoe::Warden);
+	for (const RiftEnemy& o : r.enemies)
+		if (!o.boss) CHECK_FALSE(o.shielded());
+	const int id = boss->id;
+	auto B = [&]() -> RiftEnemy& { return *std::find_if(r.enemies.begin(), r.enemies.end(), [&](const RiftEnemy& o) { return o.id == id; }); };
+	CHECK(B().maxShield[0] == doctest::Approx(kBossShield * B().maxHp));
+	CHECK(B().maxShield[1] == 0.f);
+	CHECK(B().shield[0] == B().maxShield[0]);
+	const float hp = B().hp;
+	RiftBullet b;
+	b.damage = 50.f;
+	b.life = 1.f;
+	auto shoot = [&]() {
+		b.pos = B().pos;
+		r.bullets.push_back(b);
+		riftStep(r, RiftInput{});
+	};
+	r.events.clear();
+	shoot();
+	CHECK(B().hp == hp);
+	CHECK(B().shield[0] == doctest::Approx(B().maxShield[0] - 50.f));
+	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::ShieldHit && ev.layer == 0; }));
+	// break it: no fury, and the next hit lands on the hull
+	B().shield[0] = 1.f;
+	r.events.clear();
+	shoot();
+	CHECK(B().shieldLayer() == -1);
+	CHECK(B().fury == 0);
+	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::ShieldBreak; }));
+	CHECK_FALSE(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::Fury; }));
+	shoot();
+	CHECK(B().hp < hp);
+	// it reboots once its window closes
+	for (int i = 0; i < int(kShieldDown * 60.f) + 2; ++i) riftStep(r, RiftInput{});
+	CHECK(B().shield[0] >= kShieldReboot * B().maxShield[0]);
+}
+
 TEST_CASE("the Carrier launches drones, then fires a ring, a shockwave and rockets, in turn")
 {
 	World w = withCarrier(7, 3);

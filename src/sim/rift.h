@@ -64,6 +64,10 @@ constexpr int kShieldLayers = 2;
 constexpr float kShieldDown = 6.f, kShieldReboot = 0.4f, kShieldQuiet = 2.5f;
 /// The share of a Carrier's shield layer that regrows a second once nothing has hit it for kShieldQuiet.
 constexpr float kShieldRegen = 0.1275f;
+/// A standard rift's boss (its Warden, or its Sentinel in F and E rifts) carries one
+/// shield layer, layer 0, worth this share of its hull. It breaks, reboots and regrows
+/// as a Carrier's layers do, but raises no fury.
+constexpr float kBossShield = 0.4f;
 /// Each shield layer the rig breaks raises the Carrier's fury by one, up to
 /// kCarrierFury. Every level hits back at once with a ring of shots and steps up
 /// the attack cycle: a shorter gap between attacks, denser rings, more rockets

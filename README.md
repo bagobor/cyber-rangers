@@ -86,7 +86,8 @@ Saves stay in the browser.
   goes on. The subnet panel rates each one easy, fair, hard or deadly for your rig. A higher
   grade means tougher daemons, more waves and Wardens, more shards and a richer cache: relic
   odds, Mk III modules, credits, and both a relic and a module from S up. The final boss holds
-  80% of the shards and the cache. Delete it and every shard flies to your rig; leave early and
+  80% of the shards and the cache behind a shield worth 40% of its hull, which reboots after
+  a break and regrows when you let it be. Delete it and every shard flies to your rig; leave early and
   its hoard stays behind. A rift summary waits on the map when you come out.
 - Carrier rifts: three rifts in ten hold a Carrier, a mothership behind two shield layers that
   reboot after a break and regrow when you let them be. In turn it launches a wave of drones,

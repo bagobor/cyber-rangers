@@ -221,24 +221,26 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		else if (r.timeLeft() < 15.f)
 			p.text(mid, "THE RIFT IS COLLAPSING", ui::withAlpha(ui::bad, 0.6f + 0.4f * std::sin(r.time * 8.f)), fx::Align::Center);
 	}
-	// the Warden's bar, and the boss's (a Sentinel in F and E rifts); the Carrier
-	// shows its two shield layers over its hull, each on a bar of its own
+	// the Warden's bar, and the boss's (a Sentinel in F and E rifts); a shielded daemon
+	// shows its shield layers over its hull, each on a bar of its own: the Carrier two,
+	// a standard rift's boss one
 	float by = area.y0 + 50.f;
 	for (const RiftEnemy& e : r.enemies) {
 		if (!(e.kind == RiftFoe::Warden || e.boss) || !e.active()) continue;
-		const bool carrier = e.kind == RiftFoe::Carrier;
-		if (carrier) {
-			by = area.y0 + 46.f;
+		const bool carrier = e.kind == RiftFoe::Carrier, shielded = e.shielded();
+		if (shielded) {
+			by -= 4.f;
 			const float x0 = centre(area).x - 220.f, x1 = centre(area).x + 220.f;
 			static const char* const layerNames[kShieldLayers] = { "Outer shield", "Inner shield" };
 			for (int l = 0; l < kShieldLayers; ++l) {
+				if (e.maxShield[size_t(l)] <= 0.f) continue;
 				const fx::Box sb{ x0, by, x1, by + 6.f };
 				const float sh = e.shield[size_t(l)], top = e.maxShield[size_t(l)];
 				const glm::vec4 c = ui::shieldLayer[l];
 				const bool down = sh <= 0.f;
 				// down: a dim bar filling as the layer reboots
 				bar(p, sb, down ? 1.f - e.shieldDown[size_t(l)] / kShieldDown : sh / top, down ? ui::withAlpha(c, 0.3f) : c);
-				p.text({ x0 - 120.f, by - 5.f, x0 - 8.f, by + 11.f }, layerNames[l], down ? ui::dim : c, fx::Align::Right, true);
+				p.text({ x0 - 120.f, by - 5.f, x0 - 8.f, by + 11.f }, carrier ? layerNames[l] : "Shield", down ? ui::dim : c, fx::Align::Right, true);
 				p.text({ x1 + 8.f, by - 5.f, x1 + 120.f, by + 11.f }, down ? std::string("rebooting") : std::to_string(int(std::ceil(sh))),
 					down ? ui::dim : c, fx::Align::Left, true);
 				by += 15.f;
@@ -246,7 +248,7 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 		}
 		const fx::Box wb{ centre(area).x - 220.f, by, centre(area).x + 220.f, by + 7.f };
 		bar(p, wb, e.hp / e.maxHp, e.boss ? ui::warn : foeColor(e.kind));
-		if (carrier) {
+		if (shielded) {
 			const glm::vec4 hc = e.shieldLayer() < 0 ? ui::warn : ui::withAlpha(ui::warn, 0.7f);
 			p.text({ wb.x0 - 120.f, wb.y0 - 4.f, wb.x0 - 8.f, wb.y0 + 12.f }, "Hull", hc, fx::Align::Right, true);
 			p.text({ wb.x1 + 8.f, wb.y0 - 4.f, wb.x1 + 120.f, wb.y0 + 12.f }, std::to_string(int(std::ceil(e.hp))), hc, fx::Align::Left, true);
@@ -283,8 +285,10 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 				"sends its shockwaves in pairs. It carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
 					"% of this rift's shards and its carrier cores.");
 		else if (e.boss)
-			tip({ wb.x0, wb.y0 - 4.f, wb.x1, wb.y1 + 16.f }, "The boss carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
-				"% of this rift's data shards and its cache. Delete it and win the rift: every shard flies to your rig.");
+			tip({ wb.x0 - 120.f, wb.y0 - 19.f, wb.x1 + 120.f, wb.y1 + 16.f }, "The boss carries " + std::to_string(int(kRiftBossShare * 100.f + 0.5f)) +
+				"% of this rift's data shards and its cache. Delete it and win the rift: every shard flies to your rig. A shield "
+				"soaks your shots until it breaks; then it stays down " + std::to_string(int(kShieldDown)) +
+				" seconds and regrows when you stop hitting it. Logic-bombs hit it twice as hard.");
 		by += 30.f;
 	}
 

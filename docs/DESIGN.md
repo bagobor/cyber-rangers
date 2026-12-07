@@ -1742,6 +1742,24 @@ rockets take:
 | C | 2 → 0 | 86% → 85% | 6 → 8 |
 | B | 0 → 0 | 81% | 1 → 3 |
 
+## After milestone 8: the rift boss's shield
+
+A standard rift's boss (its Warden, or its Sentinel in F and E rifts) carries one shield layer
+worth 40% of its hull (`kBossShield`). It works as a Carrier's layer does: it soaks every hit
+until it breaks, stays down 6 s, reboots at 40% and regrows when nothing has hit the boss for
+2.5 s; logic-bombs' splash hits it twice as hard. Breaking it raises no fury. The other
+daemons, the Wardens that are not the boss among them, carry none.
+
+The view and the HUD reuse the Carrier's: a faint shell of rings round the boss, a hex flare
+where a shot meets it, a shatter when it breaks, a dashed ring that fills in as it reboots,
+and a Shield bar over the boss's Hull bar with "SHIELDS DOWN: HIT THE HULL" while it is down.
+The shield's regrowth moved out of the Carrier's turn into `tickShields()`, which runs for
+any shielded daemon.
+
+Rift ladder (`tools/balance/rift_ladder.cpp`, 30 seeds a grade, before → after): the starting
+rig clears D 28 → 26, C 18 → 13, B 7 → 7. Bigger rigs move by a run or two, inside the
+seeds' noise.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships
