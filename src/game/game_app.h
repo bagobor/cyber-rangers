@@ -81,7 +81,7 @@ private:
 	void shutdown();
 	void frame(float dt, bool capture);
 	void layout();
-	void frameMap(bool glide = false);
+	void frameMap(bool glide = false, bool onPlayer = false);
 	void draw(const std::string& panel, const fx::Box& area);
 	void endTurnAnimated();
 	void jump(int subnet);

@@ -202,7 +202,7 @@ was about to start when you saved starts again after loading.
 | Space | End the turn |
 | Drag (left or middle button), or hold WASD or the arrows | Pan |
 | Wheel | Zoom |
-| F | Frame the charted network (the view follows new charts on its own) |
+| F | Frame the charted network (a game starts centred on your rig; the view follows new charts on its own) |
 | K | Open the Ranger panel: level, experience and skills |
 | Esc | Open the menu: save, load, new campaign, quit to the title |
 | F5, F9 | Quick save, quick load |

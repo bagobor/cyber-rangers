@@ -1943,6 +1943,15 @@ back: a right click and a Control-click each fire a logic-bomb and plot a jump o
 left click fires a volley, a long press plots a jump and the touch Bomb button fires. Not tried
 on a real touchpad or phone.
 
+## After milestone 8: a game starts on the player's rig
+
+Play feedback: on game start the map should centre on the player. It framed the charted
+network, so the rig could sit off to a side. A new campaign, a loaded save and a `--seed` or
+`--turns` start now put the rig in the middle of the area the panels leave free
+(`MapView::frame()` with `onPlayer`). The zoom reaches the farthest chart, capped at 11 by 7
+metres each way, so a late save opens close around the rig; F frames the whole network. The
+view that widens after new charts is unchanged.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

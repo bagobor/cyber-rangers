@@ -255,7 +255,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_timed = o.frames > 0;
 	newGame(o.seed);
 	for (int t = 0; t < o.turns; ++t) endTurn(m_world);
-	frameMap();
+	frameMap(false, true);
 	m_hud.saveDir = m_saveDir;
 	m_hud.onRefreshSlots = [this] { refreshSlots(); };
 	m_hud.onSave = [this](const std::string& slot) {
@@ -337,10 +337,10 @@ void GameApp::shutdown()
 	glfwTerminate();
 }
 
-void GameApp::frameMap(bool glide)
+void GameApp::frameMap(bool glide, bool onPlayer)
 {
 	const fx::Box vp{ 0.f, 0.f, float(m_width), float(m_height) };
-	m_map.frame(m_world, vp, m_hud.mapArea(vp), glide);
+	m_map.frame(m_world, vp, m_hud.mapArea(vp), glide, onPlayer);
 }
 
 void GameApp::layout() { m_gui.setArea("Hud", { 0.f, 0.f, float(m_width), float(m_height) }); }
@@ -363,6 +363,7 @@ void GameApp::resetScreens()
 	m_hud.rift = nullptr;
 	m_hud.riftView = nullptr;
 	m_hud.rangerOpen = false;
+	m_reframe = false;
 	m_map.finishAnimation();
 }
 
@@ -375,7 +376,7 @@ void GameApp::newGame(uint64_t seed, const GenOptions& options)
 	for (const QuestDef& q : m_quests) offers.push_back(q.offer());
 	setQuestCatalogue(m_world, std::move(offers));
 	m_hud.selected = m_world.me().subnet;
-	frameMap();
+	frameMap(false, true);
 }
 
 void GameApp::openNewGame(uint64_t seed)
@@ -445,7 +446,7 @@ bool GameApp::loadSlot(const std::string& slot)
 	m_playing = true;
 	m_hud.selected = m_world.me().travelling() ? m_world.me().destination : m_world.me().subnet;
 	m_hud.menu = Hud::Menu::None;
-	frameMap();
+	frameMap(false, true);
 	m_hud.toast("Loaded " + m_world.me().name + ", cycle " + std::to_string(m_world.cycle));
 	return true;
 }

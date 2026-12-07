@@ -44,8 +44,10 @@ public:
 #endif
 
 	/// Frames the charted network inside `free` (window units) of the view
-	/// `vp`; with `glide` the camera flies there instead of cutting.
-	void frame(const World& w, const fx::Box& vp, const fx::Box& free, bool glide = false);
+	/// `vp`; with `glide` the camera flies there instead of cutting. With
+	/// `onPlayer` (a game starting) the player's rig sits in the middle of
+	/// `free`, close enough to read even when the charts reach far.
+	void frame(const World& w, const fx::Box& vp, const fx::Box& free, bool glide = false, bool onPlayer = false);
 	/// Stops a glide, when the player takes the camera.
 	void stopGlide() { m_glide = 1.f; }
 	/// Call before endTurn: remembers where everything is, to animate from.

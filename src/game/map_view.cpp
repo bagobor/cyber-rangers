@@ -173,7 +173,7 @@ bool groundPoint(const fx::OrbitCamera& camera, glm::vec2 mouse, const fx::Box& 
 	return true;
 }
 
-void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free, bool glide)
+void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free, bool glide, bool onPlayer)
 {
 	// the charted subnets, at least a fair stretch of the network around them
 	glm::vec3 mn(1e9f), mx(-1e9f);
@@ -185,7 +185,13 @@ void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free, bool
 	}
 	if (mn.x > mx.x) mn = mx = subnetPos(w, w.me().subnet);
 	const glm::vec3 least{ 11.f, 0.f, 6.5f };
-	const glm::vec3 c = (mn + mx) * 0.5f, half = glm::max((mx - mn) * 0.5f, least * 0.5f);
+	glm::vec3 c = (mn + mx) * 0.5f, half = glm::max((mx - mn) * 0.5f, least * 0.5f);
+	const glm::vec3 rig = agentPos(w, w.player);
+	if (onPlayer) {
+		// reach the farthest chart from the rig, up to a stretch that keeps labels readable
+		c = { rig.x, 0.f, rig.z };
+		half = glm::clamp(glm::max(mx - c, c - mn), least * 0.5f, glm::vec3(11.f, 0.f, 7.f));
+	}
 	mn = c - half;
 	mx = c + half;
 	// room for the platforms and their labels
@@ -197,6 +203,10 @@ void MapView::frame(const World& w, const fx::Box& vp, const fx::Box& free, bool
 	goal.fov = 38.f;
 	goal.farZ = 200.f;
 	fitCamera(goal, mn, mx, vp, free);
+	// perspective leaves the box's middle a little off the area's: slide the rig onto it
+	glm::vec3 under;
+	if (onPlayer && groundPoint(goal, { (free.x0 + free.x1) * 0.5f, (free.y0 + free.y1) * 0.5f }, vp, rig.y, under))
+		goal.target += glm::vec3(rig.x - under.x, 0.f, rig.z - under.z);
 	if (!glide) {
 		camera = goal;
 		m_glide = 1.f;
