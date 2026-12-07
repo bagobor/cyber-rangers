@@ -52,6 +52,9 @@ enum class RiftFoe : uint8_t { Drone, Turret, Sentinel, Warden, Carrier };
 constexpr int kRiftFoes = 5;
 /// The share of a run's shard credits the final boss drops.
 constexpr float kRiftBossShare = 0.8f;
+/// How much longer a rift's collapse clock runs than its base (70 + 10 a grade seconds,
+/// a Carrier rift's 95 + 12 a grade, plus the long runs' bonus).
+constexpr float kRiftClock = 2.f;
 /// A Carrier rift's shards against a standard rift's of the same grade.
 constexpr float kCarrierPay = 0.5f;
 /// The share of new rifts that open as Carrier rifts (never the first one near home).
@@ -238,7 +241,7 @@ struct RiftRun {
 	RiftKind kind = RiftKind::Standard;
 	glm::vec2 half{ 20.f, 12.f };	///< the arena: [-half, half]
 	float time = 0.f;
-	float collapseAt = 90.f;		///< seconds
+	float collapseAt = 180.f;		///< seconds
 
 	// the rig
 	int chassis = -1;				///< for its look
