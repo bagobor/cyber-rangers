@@ -513,8 +513,8 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 				RiftBullet b;
 				const glm::vec2 out = rotate(-dir, (float(k) - 0.5f * float(n - 1)) * std::min(0.6f, 3.f / float(n)));
 				b.pos = e.pos + out * e.radius;
-				b.vel = out * 6.9f;
-				b.damage = 12.f * hitScale(r.grade);
+				b.vel = out * 7.6f;
+				b.damage = kRocketDamage * hitScale(r.grade);
 				b.life = 7.f;
 				b.radius = 0.35f;
 				b.hostile = true;

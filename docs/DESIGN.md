@@ -1085,8 +1085,8 @@ The map labels it "carrier rift X" and the subnet panel says what it pays.
      grows at 11 units a second to 14 (`kShockReach`) and hits the rig once as it passes
      (12 damage), unless the rig sits in a gap or beyond the reach (`RiftRun::shocks`).
   4. *Rockets*: 4 + grade/3 homing rockets (one more below half hull) leave the stern, swing
-     round to strike the rig from behind and the sides, and fly at 9.8 units a second for 7 s
-     (12 damage); "the Carrier's rockets" below has the details. The rig's shots bring them
+     round to strike the rig from behind and the sides, and fly at 10.8 units a second for 7 s
+     (16.8 damage); "the Carrier's rockets" below has the details. The rig's shots bring them
      down.
 
   Then it launches again. The autopilot slides round to the nearest gap and shoots rockets
@@ -1720,6 +1720,23 @@ before → after):
 The autopilot's guns aim all round and take any rocket within 7 units first, so twice the
 rockets cost it nothing, and the slower shields win it a run or two. A player who aims at the
 Carrier meets twice the rockets coming in behind the rig.
+
+**Harder and faster rockets.** Each rocket hits 40% harder, 16.8 before the grade's scale
+(`kRocketDamage`, 12 before), and flies 10% faster again: 10.78 units a second (9.8),
+7.6 out of the launch tubes (6.9).
+
+The autopilot still shoots 96–98% of the rockets down, so its clears hardly move (F60 E58
+D55 C18 B4 A0, against F60 E58 D57 C17 B5 A0). The probe's `FOCUS=1` mode keeps the
+autopilot's guns on the Carrier, as a player chasing the kill does, and counts the hull the
+rockets take:
+
+| Grade | Clears | Shot down | Hull lost to rockets a run |
+|---|---|---|---|
+| F | 59 → 57 | 91% → 90% | 7 → 12 |
+| E | 48 → 47 | 89% | 10 → 15 |
+| D | 25 → 17 | 85% → 84% | 15 → 27 |
+| C | 2 → 0 | 86% → 85% | 6 → 8 |
+| B | 0 → 0 | 81% | 1 → 3 |
 
 ## Later milestones
 

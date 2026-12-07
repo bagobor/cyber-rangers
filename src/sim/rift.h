@@ -186,9 +186,9 @@ struct RiftBullet {
 	float approach = 0.f;
 	bool diving = false;
 };
-/// A Carrier's rockets: cruising speed (units a second), and how far off the rig they
-/// swing round to their bearing before they dive in.
-constexpr float kRocketSpeed = 9.8f, kRocketSwing = 4.5f;
+/// A Carrier's rockets: cruising speed (units a second), how far off the rig they swing
+/// round to their bearing before they dive in, and the hit (before the grade's hitScale).
+constexpr float kRocketSpeed = 10.78f, kRocketSwing = 4.5f, kRocketDamage = 16.8f;
 
 /// A Carrier's shockwave: a ring that grows from where it went off and hits
 /// the rig once as it passes, unless the rig sits in one of its gaps or out of
