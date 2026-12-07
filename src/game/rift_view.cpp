@@ -6,6 +6,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace cr {
@@ -68,6 +69,63 @@ const glm::vec4 kHoard{ 1.f, 0.8f, 0.25f, 1.f };	///< the boss's share
 const glm::vec4 kCache{ 0.35f, 1.f, 1.f, 1.f };
 const glm::vec4 kCores{ 1.f, 0.5f, 0.85f, 1.f };	///< a Carrier's cache: carrier cores
 
+
+const glm::vec4 kCollapse{ 1.f, 0.15f, 0.2f, 1.f };	///< the floor as the rift falls apart
+const glm::vec4 kCalm{ 0.3f, 1.f, 1.f, 1.f };		///< the floor once the exit opens
+
+uint32_t mix32(uint32_t x)
+{
+	x ^= x >> 16;
+	x *= 0x7feb352du;
+	x ^= x >> 15;
+	x *= 0x846ca68bu;
+	x ^= x >> 16;
+	return x;
+}
+
+/// 0..1 from two keys, the same every frame.
+float hash01(uint32_t a, uint32_t b) { return float(mix32(a * 0x9e3779b9u + mix32(b)) >> 8) / 16777216.f; }
+
+/// What the rift is doing, as the floor shows it.
+struct Mood {
+	float decay = 0.f;	///< 0..1 across the last half of the collapse clock
+	float calm = 0.f;	///< 0..1 in the two seconds after the last wave falls
+	float wave = 0.f;	///< since the current wave came in, in seconds
+	float lull = -1.f;	///< 0..1 across the pause before the next wave, -1 outside it
+	bool boss = false;	///< the last wave, the boss's, is on
+};
+
+Mood moodOf(const RiftRun& r)
+{
+	Mood m;
+	m.calm = r.won ? std::clamp((r.time - r.wonAt) / 2.f, 0.f, 1.f) : 0.f;
+	const float t = r.won ? r.wonAt : r.time;	// the clock stops once the rift is won
+	m.decay = std::clamp(1.f - (r.collapseAt - t) / (0.5f * r.collapseAt), 0.f, 1.f) * (1.f - m.calm);
+	m.wave = r.time - r.waveAt;
+	const bool clear = std::none_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; });
+	if (clear && !r.exitOpen && r.wave < r.waves) m.lull = std::clamp(1.f - r.waveDelay / 2.f, 0.f, 1.f);
+	m.boss = r.wave >= r.waves && !r.won;
+	return m;
+}
+
+/// The floor's data speed, in metres a second.
+float flowRate(const Mood& m) { return 1.6f * (1.f + 3.f * m.decay) * (1.f - 0.6f * m.calm) * (1.f + 2.f * std::exp(-2.f * m.wave)); }
+
+/// An axis-aligned rectangle in the floor plane.
+void rect(std::vector<fx::LineVertex>& lines, glm::vec2 h, float y, glm::vec4 col, bool dashed = false)
+{
+	const glm::vec3 c[4] = { { -h.x, y, -h.y }, { h.x, y, -h.y }, { h.x, y, h.y }, { -h.x, y, h.y } };
+	for (int i = 0; i < 4; ++i) {
+		if (!dashed) {
+			segment(lines, c[i], c[(i + 1) % 4], col, col);
+			continue;
+		}
+		const glm::vec3 a = c[i], b = c[(i + 1) % 4];
+		const int n = std::max(2, int(glm::length(b - a) / 0.6f));
+		for (int k = 0; k < n; k += 2) segment(lines, glm::mix(a, b, float(k) / float(n)), glm::mix(a, b, float(k + 1) / float(n)), col, col);
+	}
+}
+
 } // namespace
 
 glm::vec4 foeColor(RiftFoe f)
@@ -123,29 +181,256 @@ void RiftView::put(fx::RenderList& list, uint32_t id, const Shape& s, const glm:
 	}
 }
 
+void RiftView::update(float dt, const RiftRun* r)
+{
+	m_time += dt;
+	if (r) m_flow += dt * flowRate(moodOf(*r));
+}
+
+void RiftView::backdrop(const RiftRun& r, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const
+{
+	const Mood m = moodOf(r);
+	const glm::vec2 H = r.half * kScale;
+	const bool carrier = r.kind == RiftKind::Carrier;
+	const uint32_t seed = mix32(uint32_t(r.subnet + 2) * 7919u + uint32_t(r.grade) * 131u + uint32_t(r.kind));
+	const float flash = m.wave >= 0.f ? std::exp(-1.5f * m.wave) : 0.f;	// 1 as a wave comes in
+	const float alarm = m.boss ? 0.5f + 0.5f * std::sin(m_time * 2.5f) : 0.f;
+	const float y = -0.1f;
+	// the kind's colours, pulled to red as the rift falls apart and to cyan once it is won
+	auto tone = [&](glm::vec4 c) {
+		c = glm::mix(c, kHostileShot, 0.3f * alarm);
+		c = glm::mix(c, kCollapse, 0.75f * m.decay);
+		c = glm::mix(c, kCalm, 0.7f * m.calm);
+		c.a = 1.f;
+		return c;
+	};
+	auto with = [](glm::vec4 c, float a) { return glm::vec4(glm::vec3(c), a); };
+	// heavy daemons sit in the floor like weights on a rubber sheet: the lines round them bend in
+	struct Well {
+		glm::vec2 c;
+		float r, k;
+	};
+	std::array<Well, 8> wells{};
+	int nWells = 0;
+	for (const RiftEnemy& e : r.enemies) {
+		if (!e.alive || nWells == int(wells.size())) continue;
+		float w = e.kind == RiftFoe::Carrier ? 1.f : e.kind == RiftFoe::Warden ? 0.7f : e.kind == RiftFoe::Sentinel ? 0.35f : 0.f;
+		if (e.boss) w = std::min(1.f, w + 0.3f);
+		w *= 1.f - std::clamp(e.spawnIn / 0.9f, 0.f, 1.f);	// it settles in as it materialises
+		if (w > 0.f) wells[size_t(nWells++)] = { e.pos * kScale, e.radius * kScale * 4.f, 0.35f * w };
+	}
+	auto warp = [&](glm::vec2 p) {
+		const float pin = std::clamp(std::min(H.x - std::abs(p.x), H.y - std::abs(p.y)), 0.f, 1.f);	// the walls hold the sheet
+		glm::vec2 q = p;
+		for (int i = 0; i < nWells; ++i) {
+			const glm::vec2 d = p - wells[size_t(i)].c;
+			q -= d * (pin * wells[size_t(i)].k * std::exp(-glm::dot(d, d) / (wells[size_t(i)].r * wells[size_t(i)].r)));
+		}
+		return q;
+	};
+	// how hard the sheet is stretched at a point: stretched lines catch more light
+	auto stretch = [&](glm::vec2 p) {
+		float f = 0.f;
+		for (int i = 0; i < nWells; ++i) {
+			const glm::vec2 d = p - wells[size_t(i)].c;
+			f += wells[size_t(i)].k * std::exp(-glm::dot(d, d) / (wells[size_t(i)].r * wells[size_t(i)].r));
+		}
+		return f;
+	};
+	auto at = [&](glm::vec2 p, float h) {
+		const glm::vec2 q = warp(p);
+		return glm::vec3(q.x, h, q.y);
+	};
+	// a straight floor line, cut fine only where it passes a well so it can bend there
+	auto bent = [&](glm::vec2 a, glm::vec2 b, float h, glm::vec4 ca, glm::vec4 cb) {
+		const float len = glm::length(b - a);
+		float s = 0.f;
+		glm::vec3 prev = at(a, h);
+		auto lit = [&](glm::vec4 c, glm::vec2 p) { return glm::vec4(glm::vec3(c), std::min(1.f, c.a * (1.f + 2.5f * stretch(p)))); };
+		glm::vec4 cPrev = lit(ca, a);
+		while (s < len - 1e-4f) {
+			const glm::vec2 p = glm::mix(a, b, s / len);
+			float step = len - s;
+			for (int i = 0; i < nWells; ++i)
+				step = std::min(step, std::max(0.2f, glm::length(p - wells[size_t(i)].c) - 2.2f * wells[size_t(i)].r));
+			s = std::min(len, s + step);
+			const glm::vec2 p2 = glm::mix(a, b, s / len);
+			const glm::vec3 q = at(p2, h);
+			const glm::vec4 cq = lit(glm::mix(ca, cb, s / len), p2);
+			segment(lines, prev, q, cPrev, cq);
+			prev = q;
+			cPrev = cq;
+		}
+	};
+
+	glm::vec4 floorTint = carrier ? glm::vec4(0.35f, 0.55f, 0.75f, 1.f) : glm::vec4(0.6f, 0.4f, 0.8f, 1.f);
+	floorTint = glm::mix(floorTint, glm::vec4(0.95f, 0.3f, 0.35f, 1.f), 0.6f * m.decay);
+	floorTint = glm::mix(floorTint, glm::vec4(0.4f, 0.8f, 0.9f, 1.f), 0.5f * m.calm) * (1.f + 0.5f * flash);
+	floorTint.a = 1.f;
+	put(list, kGroundId, m_meshes.ground, glm::mat4(1.f), glm::vec4(0.f), 0.f, floorTint);
+
+	// a torn line: near collapse a few grid lines jump sideways for a tenth of a second
+	const uint32_t tick = uint32_t(m_time * 10.f);
+	auto tear = [&](uint32_t line) {
+		return hash01(seed + line, tick) < 0.35f * m.decay * m.decay ? (hash01(seed + line, tick + 7777u) - 0.5f) * 0.6f : 0.f;
+	};
+
+	if (!carrier) {
+		// a Zero-Day rift: a square grid with circuit traces on it, data packets running along them
+		const glm::vec4 grid = tone({ 0.3f, 0.1f, 0.5f, 1.f });
+		uint32_t n = 0;
+		for (float x = -H.x; x <= H.x + 1e-3f; x += 1.f, ++n) {
+			const float k = 0.5f + 0.5f * std::sin(x * 0.6f - m_time * 2.f);
+			const float o = std::abs(x) < H.x - 0.5f ? tear(n) : 0.f;
+			const glm::vec4 c = o != 0.f ? with(kCollapse, 0.45f) : with(grid, 0.16f + 0.1f * k + 0.2f * flash);
+			bent({ x + o, -H.y }, { x + o, H.y }, y, c, c);
+		}
+		for (float z = -H.y; z <= H.y + 1e-3f; z += 1.f, ++n) {
+			const float k = 0.5f + 0.5f * std::sin(z * 0.6f - m_time * 2.f);
+			const float o = std::abs(z) < H.y - 0.5f ? tear(n) : 0.f;
+			const glm::vec4 c = o != 0.f ? with(kCollapse, 0.45f) : with(grid, 0.16f + 0.1f * k + 0.2f * flash);
+			bent({ -H.x, z + o }, { H.x, z + o }, y, c, c);
+		}
+
+		constexpr uint32_t kTraces = 18;
+		const glm::vec4 trace = tone({ 0.55f, 0.2f, 1.f, 1.f }), packet = tone({ 0.9f, 0.75f, 1.f, 1.f });
+		for (uint32_t t = 0; t < kTraces; ++t) {
+			const uint32_t key = seed + t * 101u;
+			glm::vec2 pts[8];
+			int n = 1;
+			pts[0] = glm::round(glm::vec2(glm::mix(-H.x + 1.f, H.x - 1.f, hash01(key, 0)), glm::mix(-H.y + 1.f, H.y - 1.f, hash01(key, 1))));
+			bool alongX = hash01(key, 2) < 0.5f;
+			const int legs = 3 + int(hash01(key, 3) * 4.f);
+			float len = 0.f;
+			for (int k = 0; k < legs; ++k) {
+				const float d = (1.f + std::floor(hash01(key, 10 + k) * 4.f)) * (hash01(key, 20 + k) < 0.5f ? -1.f : 1.f);
+				const glm::vec2 q = glm::clamp(pts[n - 1] + (alongX ? glm::vec2(d, 0.f) : glm::vec2(0.f, d)), -H + 0.5f, H - 0.5f);
+				alongX = !alongX;
+				if (q == pts[n - 1]) continue;
+				len += glm::length(q - pts[n - 1]);
+				pts[n++] = q;
+			}
+			if (n < 2) continue;
+			const float glow = 0.12f + 0.3f * flash;
+			for (int k = 1; k < n; ++k) bent(pts[k - 1], pts[k], y + 0.005f, with(trace, glow), with(trace, glow));
+			circle(lines, at(pts[0], y + 0.005f), 0.1f, with(trace, glow + 0.2f), 6);
+			circle(lines, at(pts[n - 1], y + 0.005f), 0.1f, with(trace, glow + 0.2f), 6);
+			// the point `d` metres along the trace
+			auto along = [&](float d) {
+				for (int k = 1; k < n; ++k) {
+					const float l = glm::length(pts[k] - pts[k - 1]);
+					if (d <= l) return glm::mix(pts[k - 1], pts[k], d / l);
+					d -= l;
+				}
+				return pts[n - 1];
+			};
+			for (uint32_t j = 0; j < 2; ++j) {
+				const float u = std::fmod(m_flow * (0.7f + 0.6f * hash01(key, 40 + j)) + hash01(key, 30 + j) * len, len);
+				const glm::vec2 a = along(std::max(0.f, u - 0.5f)), b = along(std::max(0.f, u - 0.25f)), c = along(u);
+				segment(lines, at(a, y + 0.01f), at(b, y + 0.01f), with(packet, 0.f), with(packet, 0.5f));
+				segment(lines, at(b, y + 0.01f), at(c, y + 0.01f), with(packet, 0.5f), with(packet, 0.95f));
+			}
+		}
+	} else {
+		// a Carrier rift: a hangar deck of hex plates, some lit, and two launch lanes of chevrons
+		constexpr float R = 0.8f;
+		const float rowH = std::sqrt(3.f) * R;
+		const glm::vec4 plate = tone({ 0.12f, 0.45f, 0.6f, 1.f }), lit = tone({ 0.3f, 0.8f, 1.f, 1.f });
+		const uint32_t blink = uint32_t(m_time * 1.5f);
+		uint32_t cell = 0;
+		for (int col = -int(H.x / (1.5f * R)); col <= int(H.x / (1.5f * R)); ++col)
+			for (int row = -int(H.y / rowH) - 1; row <= int(H.y / rowH) + 1; ++row, ++cell) {
+				const glm::vec2 c{ float(col) * 1.5f * R, (float(row) + (col & 1 ? 0.5f : 0.f)) * rowH };
+				if (std::abs(c.x) + R > H.x + 1e-3f || std::abs(c.y) + 0.5f * rowH > H.y + 1e-3f) continue;
+				const float k = 0.5f + 0.5f * std::sin(glm::length(c) * 0.8f - m_time * 2.f);
+				const float o = tear(cell);
+				const glm::vec4 edge = o != 0.f ? with(kCollapse, 0.45f) : with(plate, 0.13f + 0.08f * k + 0.25f * flash);
+				const glm::vec2 cc = c + glm::vec2(o, 0.f);
+				for (int e = 0; e < 6; ++e) {
+					const float a0 = kPi / 3.f * float(e), a1 = kPi / 3.f * float(e + 1);
+					bent(cc + R * glm::vec2(std::cos(a0), std::sin(a0)), cc + R * glm::vec2(std::cos(a1), std::sin(a1)), y, edge, edge);
+				}
+				// a lit plate: a few at a time, more of them breached red as the rift falls apart
+				if (hash01(seed + cell, blink) < 0.05f + 0.2f * m.decay) {
+					const glm::vec4 in = with(glm::mix(lit, kCollapse, m.decay), 0.3f + 0.2f * std::sin(m_time * 6.f + float(cell)));
+					for (int e = 0; e < 6; ++e) {
+						const float a0 = kPi / 3.f * float(e), a1 = kPi / 3.f * float(e + 1);
+						segment(lines, at(cc + 0.6f * R * glm::vec2(std::cos(a0), std::sin(a0)), y + 0.005f),
+							at(cc + 0.6f * R * glm::vec2(std::cos(a1), std::sin(a1)), y + 0.005f), in, in);
+					}
+				}
+			}
+		const glm::vec4 lane = tone({ 1.f, 0.6f, 0.2f, 1.f });
+		for (const float side : { -1.f, 1.f }) {
+			const float z = side * H.y * 0.55f;
+			const float span = 2.f * H.x - 1.f;
+			for (float s = 0.f; s < span; s += 1.2f) {
+				const float x = -H.x + 0.5f + std::fmod(s + m_flow * side + 100.f * span, span);
+				const float edgeFade = std::clamp(std::min(x + H.x, H.x - x) - 0.5f, 0.f, 1.f);
+				const glm::vec4 c = with(lane, (0.24f + 0.3f * flash) * edgeFade);
+				const glm::vec3 tip = at({ x + side * 0.2f, z }, y + 0.005f);
+				segment(lines, tip, at({ x - side * 0.15f, z - 0.3f }, y + 0.005f), c, c);
+				segment(lines, tip, at({ x - side * 0.15f, z + 0.3f }, y + 0.005f), c, c);
+			}
+		}
+	}
+
+	// cracks creeping in from the walls as the collapse clock runs down
+	if (m.decay > 0.f) {
+		constexpr uint32_t kCracks = 8;
+		for (uint32_t c = 0; c < kCracks; ++c) {
+			const uint32_t key = seed * 3u + c * 977u;
+			const int side = int(hash01(key, 0) * 4.f);
+			const float along = hash01(key, 1) * 1.6f - 0.8f;
+			glm::vec2 p = side == 0 ? glm::vec2(-H.x, along * H.y) : side == 1 ? glm::vec2(H.x, along * H.y) :
+					  side == 2 ? glm::vec2(along * H.x, -H.y) : glm::vec2(along * H.x, H.y);
+			const glm::vec2 in = side == 0 ? glm::vec2(1, 0) : side == 1 ? glm::vec2(-1, 0) : side == 2 ? glm::vec2(0, 1) : glm::vec2(0, -1);
+			const float reach = std::pow(m.decay, 1.3f) * (2.f + 4.f * hash01(key, 2));
+			const glm::vec4 col = with(glm::mix(kCollapse, glm::vec4(1.f), 0.25f), 0.45f + 0.3f * hash01(key, tick));
+			for (float d = 0.f; d < reach; d += 0.4f) {
+				const glm::vec2 q = p + in * std::min(0.4f, reach - d) + glm::vec2(in.y, in.x) * (hash01(key, 100u + uint32_t(d * 10.f)) - 0.5f) * 0.35f;
+				segment(lines, at(p, y + 0.01f), at(q, y + 0.01f), col, col);
+				p = q;
+			}
+		}
+		// dead pixels: blocks of the floor dropping out, more of them every second
+		const int blocks = int(m.decay * m.decay * 16.f);
+		const uint32_t fast = uint32_t(m_time * 8.f);
+		for (int b = 0; b < blocks; ++b) {
+			const glm::vec2 c{ glm::mix(-H.x + 0.5f, H.x - 0.5f, hash01(seed + uint32_t(b), fast)),
+				glm::mix(-H.y + 0.5f, H.y - 0.5f, hash01(seed + uint32_t(b), fast + 999u)) };
+			const float s = 0.12f + 0.18f * hash01(uint32_t(b), fast + 3u);
+			const glm::vec4 col = with(kCollapse, 0.35f + 0.3f * hash01(uint32_t(b), fast + 5u));
+			for (float dz = -s; dz <= s + 1e-3f; dz += 0.1f) segment(lines, { c.x - s, y + 0.012f, c.y + dz }, { c.x + s, y + 0.012f, c.y + dz }, col, col);
+		}
+	}
+
+	// a wave coming in sweeps out from the centre; the boss's comes in twice, red
+	const glm::vec4 front = m.boss ? kHostileShot : carrier ? glm::vec4(1.f, 0.6f, 0.2f, 1.f) : glm::vec4(0.8f, 0.55f, 1.f, 1.f);
+	for (int pass = 0; pass < (m.boss ? 2 : 1); ++pass) {
+		const float t = m.wave - 0.35f * float(pass);
+		if (t < 0.f || t > 1.4f) continue;
+		const float s = std::min(1.f, t / 1.2f), a = 1.f - t / 1.4f;
+		rect(lines, H * s, y + 0.02f, with(front, 0.8f * a));
+		rect(lines, H * std::max(0.f, s - 0.04f), y + 0.02f, with(front, 0.35f * a));
+	}
+	// the pause before the next wave: a dashed frame closing in from the walls
+	if (m.lull >= 0.f) {
+		const glm::vec4 next = r.wave + 1 >= r.waves ? kHostileShot : front;
+		rect(lines, H * (1.f - 0.9f * m.lull), y + 0.02f, with(next, 0.2f + 0.4f * m.lull), true);
+	}
+}
+
 void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const
 {
 	const float pulse = 0.5f + 0.5f * std::sin(m_time * 3.f);
 	const glm::vec2 H = r.half * kScale;
 	// the last fifteen seconds: the walls go red and the grid shakes
 	const float urgency = r.over() ? 0.f : std::clamp(1.f - r.timeLeft() / 15.f, 0.f, 1.f);
-	const glm::vec4 wall = glm::mix(kViolet, glm::vec4(1.f, 0.15f, 0.2f, 1.f), urgency);
+	const glm::vec4 wall = glm::mix(r.kind == RiftKind::Carrier ? glm::vec4(0.2f, 0.55f, 1.f, 1.f) : kViolet, kCollapse, urgency);
 
-	put(list, kGroundId, m_meshes.ground, glm::mat4(1.f), glm::vec4(0.f), 0.f, glm::vec4(0.6f, 0.4f, 0.8f, 1.f));
+	backdrop(r, list, lines);
 
-	// grid, rippling out from the centre
-	const float step = 1.f;
-	for (float x = -H.x; x <= H.x + 1e-3f; x += step) {
-		const float wob = urgency * 0.05f * std::sin(m_time * 20.f + x);
-		const float k = 0.5f + 0.5f * std::sin(x * 0.6f - m_time * 2.f);
-		const glm::vec4 c = glm::vec4(0.3f, 0.1f, 0.5f, 0.18f + 0.12f * k);
-		segment(lines, { x + wob, -0.1f, -H.y }, { x + wob, -0.1f, H.y }, c, c);
-	}
-	for (float z = -H.y; z <= H.y + 1e-3f; z += step) {
-		const float k = 0.5f + 0.5f * std::sin(z * 0.6f - m_time * 2.f);
-		const glm::vec4 c = glm::vec4(0.3f, 0.1f, 0.5f, 0.18f + 0.12f * k);
-		segment(lines, { -H.x, -0.1f, z }, { H.x, -0.1f, z }, c, c);
-	}
 	// walls: a double frame, the inner one pulsing
 	for (int ring = 0; ring < 2; ++ring) {
 		const float o = ring * 0.12f;

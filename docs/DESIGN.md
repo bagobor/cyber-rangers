@@ -1893,6 +1893,39 @@ the daemon nearest the line of fire. The Bomb, Autopilot and JACK OUT buttons st
 Controls panel, and faint bases show where the thumbs go while no thumb is down. Mouse aim
 ignores the cursor moves that touches make (`mouseFromTouch()`).
 
+## After milestone 8: a live rift floor
+
+Play feedback: the rift's background looked empty, a dark plane with a faint grid. The player
+asked for something livelier but cheap, different for each rift kind, reacting to waves and
+state changes, and changing step by step as the rift nears collapse. A follow-up asked for a
+slight rubber-sheet dent under powerful daemons.
+
+`RiftView::backdrop()` draws the floor from lines only, in the batch the grid already used, plus
+a tint on the ground mesh. A frame stays under about 2,000 line vertices.
+
+- A Zero-Day rift keeps its violet square grid and adds 18 circuit traces, laid out from a
+  hash of the subnet and grade, so every rift has its own board. Short white packets run
+  along them. `RiftView::m_flow` integrates their speed in `update()`, so a speed change never
+  makes a packet jump.
+- A Carrier rift lays a teal hangar deck of hex plates, a few lit at a time, with two lanes of
+  amber chevrons scrolling in opposite directions. Its walls are blue instead of violet.
+- A new wave sends a frame sweeping out from the centre; traces, plates and lanes flash, and
+  the data runs up to three times faster for a moment. Between waves a dashed frame closes in
+  from the walls as the next wave counts down, red if the boss's wave comes next.
+- The boss's wave sweeps in twice in red, and the floor pulses toward red until the boss
+  falls. Once the rift is won the floor turns calm cyan over two seconds and the data slows.
+- Decay starts halfway through the collapse clock and grows to the end: colours slide to red,
+  the data runs up to four times faster, cracks grow in from the walls, grid lines tear
+  sideways for a tenth of a second, dead pixel blocks flicker in and more Carrier plates light
+  up red. The red walls of the last 15 seconds are unchanged.
+- Sentinels, Wardens, Carriers and bosses pull the floor toward them like weights on a rubber
+  sheet (Carrier 1, Warden 0.7, Sentinel 0.35, a boss 0.3 more, capped at 1). The dent reaches
+  four body radii, moves a line at most 35% of the way to the centre and brightens the
+  stretched lines. A daemon sinks in as it materialises. The walls hold the sheet, so lines
+  still meet them. Lines are cut into 0.2 m pieces only near a daemon.
+
+`riftclear` and `riftclock SECONDS` (debug) reach these states headless.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

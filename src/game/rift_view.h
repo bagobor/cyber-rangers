@@ -1,7 +1,7 @@
 #pragma once
 
-// A Zero-Day Rift in 3D, seen from above: a violet arena grid inside
-// pulsing walls, the player's rig, the rogue daemons, every shot as a neon
+// A Zero-Day Rift in 3D, seen from above: a live floor (see backdrop())
+// inside pulsing walls, the player's rig, the rogue daemons, every shot as a neon
 // streak, data shards and, once the last wave falls, the exit at the centre.
 
 #include "game/map_view.h"
@@ -29,7 +29,8 @@ public:
 
 	/// Frames the arena inside `free` (window units) of the view `vp`.
 	void frame(const RiftRun& r, const fx::Box& vp, const fx::Box& free);
-	void update(float dt) { m_time += dt; }
+	/// `r`: the run on screen, if any; its state sets how fast the floor's data flows.
+	void update(float dt, const RiftRun* r = nullptr);
 
 	/// `aim`: the arena point the guns point at.
 	void build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
@@ -39,6 +40,11 @@ public:
 	bool ground(glm::vec2 mouse, const fx::Box& vp, glm::vec2& out) const;
 
 private:
+	/// The floor under the fight: the ground, its grid and the moving data on it
+	/// (circuit traces in a Zero-Day rift, hex plating and launch lanes in a
+	/// Carrier rift), which flash when a wave comes in, warn before the next one,
+	/// glitch and crack as the collapse clock runs down and calm once the exit opens.
+	void backdrop(const RiftRun& r, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
 	void put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
 		glm::vec4 bodyTint = glm::vec4(1.f)) const;
 
@@ -51,6 +57,7 @@ private:
 
 	const Meshes& m_meshes;
 	float m_time = 0.f;
+	float m_flow = 0.f;	///< the floor's data, in metres travelled
 };
 
 /// The colour a daemon's neon is drawn in.

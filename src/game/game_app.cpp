@@ -1257,6 +1257,25 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		openRift(m_world, me.subnet, grade, 8, kind);
 		diveRift();
 		if (!m_rift) return false;
+	} else if (op == "openrift") {	// openrift [GRADE]: (debug) open a rift (F..SSS or 0..8) where the rig is, without diving in
+		std::string name;
+		int grade = 0;
+		if (in >> name && (grade = parseGrade(name)) < 0) return false;
+		if (m_battle || m_rift || m_quest) return false;
+		const Agent& me = m_world.me();
+		const int i = riftIn(m_world, me.subnet);
+		if (i >= 0) m_world.rifts.erase(m_world.rifts.begin() + i);
+		openRift(m_world, me.subnet, grade);
+	} else if (op == "riftclock") {	// riftclock SECONDS: (debug) rift: the collapse clock jumps to SECONDS left
+		float left = 0.f;
+		if (!m_rift || !(in >> left)) return false;
+		RiftRun& r = *m_rift;
+		const float skip = std::max(0.f, r.collapseAt - left - r.time);
+		r.time += skip;
+		r.waveAt += skip;
+	} else if (op == "riftclear") {	// riftclear: (debug) rift: every daemon on the field drops dead, shards and all
+		if (!m_rift) return false;
+		for (RiftEnemy& e : m_rift->enemies) e.alive = false;
 	} else if (op == "dive") {	// dive: into the rift in the rig's subnet
 		diveRift();
 		if (!m_rift) return false;
@@ -1611,7 +1630,7 @@ void GameApp::frame(float dt, bool capture)
 	m_bview.update(battleDt);
 	if (m_battle) m_bview.steerYaws(*m_battle, battleDt);
 	if (m_stepping && !m_bview.animating()) m_stepping = false;
-	m_rview.update(dt);
+	m_rview.update(dt, m_rift ? &*m_rift : nullptr);
 	m_hud.tick(dt);
 	glm::vec2 riftAim{ 0.f };
 	if (m_rift) {

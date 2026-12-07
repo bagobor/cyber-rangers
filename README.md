@@ -329,6 +329,16 @@ each blueprint, 63 for all six) set up the prototype lab on an R&D Sandbox's tab
 
 ![The prototype lab at Lumvex: three Mk IV suites researched, their prototypes in the bay](docs/prototype_lab.png)
 
+`openrift GRADE` opens a rift where the rig is without diving in, for a save that starts next to
+one. Two more debug steps reach a rift's later states fast: `riftclear` drops every daemon on the
+field, so the next wave comes in (or the rift is won after the last one), and
+`riftclock SECONDS` jumps the collapse clock to that many seconds left. The rift floor reacts to
+both:
+
+```bash
+./build/game/cyber_rangers --headless --input "rift C; autopilot; wait 120; riftclear; wait 200; riftclock 10; wait 30; shot collapse.png"
+```
+
 `lab scrub` or `lab N` (a blueprint, 0 to 5) starts a lab project at a docked R&D Sandbox,
 `boost N` buys N boosts, `turns N` runs the lab on, and `scrubtier N` sets the scrubbing tier:
 

@@ -81,6 +81,10 @@
   waves or the weapons, rerun the grade calibration (the table in docs/DESIGN.md) and move
   `kGradesPerDoubling` or the starting numbers if the rig grade no longer matches the
   autopilot's clears.
+- The rift floor is `RiftView::backdrop()` in `src/game/rift_view.cpp`: `moodOf()` turns the run
+  into decay, calm, wave and lull numbers, and everything on the floor goes through `at()` and
+  `bent()` so the heavy daemons' dents bend it. Keep it to lines; `riftclear` and
+  `riftclock SECONDS` reach its states headless.
 - Purger offensives live in `src/sim/offensive.cpp` (`tests/offensive_test.cpp`):
   `thinkPurger()` keeps swarms on fallen ground and `detail::runOffensives()` (in `endTurn`,
   after `spawn`) plans, launches and ends them. Re-check the war's pace after changing
