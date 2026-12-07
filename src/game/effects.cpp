@@ -14,7 +14,7 @@ bool Effects::load(const std::string& dir, fx::AssetCache& assets, std::string& 
 	m_assets = &assets;
 	for (const char* name : { "purge_burst", "rig_crash", "liberation", "hit_spark", "muzzle_flash", "shield_flare", "hull_hit", "frag_burst",
 			 "logic_blast", "corrupt_hit", "snapback", "breach_hit", "logic_hit", "lance_hit", "hex_hit", "firewall_break",
-			 "firewall_strip", "system_short" }) {
+			 "firewall_strip", "system_short", "frag_packet", "logic_bomb", "purge_lance", "purge_missile", "purge_shell" }) {
 		auto e = std::make_unique<fx::Effect>();
 		if (!fx::loadEffect(dir + "/" + name + ".fxeffect", *e, error)) {
 			error = std::string(name) + ".fxeffect: " + error;
@@ -47,6 +47,41 @@ void Effects::spawn(const std::string& name, glm::vec3 pos, float delay, glm::ve
 	l.yaw = yaw;
 	if (delay <= 0.f) l.player->play();
 	m_live.push_back(std::move(l));
+}
+
+Effects::Handle Effects::spawnDriven(const std::string& name, glm::vec4 tint)
+{
+	const size_t before = m_live.size();
+	spawn(name, glm::vec3(0.f), 0.f, tint);
+	if (m_live.size() == before) return 0;
+	m_live.back().handle = m_nextHandle++;
+	if (m_nextHandle == 0) m_nextHandle = 1;
+	return m_live.back().handle;
+}
+
+Effects::Live* Effects::find(Handle h)
+{
+	if (!h) return nullptr;
+	for (Live& l : m_live)
+		if (l.handle == h) return &l;
+	return nullptr;
+}
+
+bool Effects::drive(Handle h, const std::string& track, const glm::mat4& m)
+{
+	Live* l = find(h);
+	return l && l->player->drive(track, m);
+}
+
+void Effects::land(Handle h)
+{
+	Live* l = find(h);
+	if (!l) return;
+	// on to the last stage, even from the launch instant
+	const int last = int(l->effect->stages.size()) - 1;
+	for (int guard = 0; guard < 8 && l->player->stage() < last; ++guard)
+		if (!l->player->nextStage()) break;
+	if (last < 0) l->player->pause();
 }
 
 void Effects::update(float dt)

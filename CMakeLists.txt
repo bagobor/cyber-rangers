@@ -106,7 +106,7 @@ endif()
 # ---------------------------------------------------------------------------
 # The game
 # ---------------------------------------------------------------------------
-set(CR_FXFORGE_TAG dff8866a9d16b9abddce9abc673d76eb4630f27f)	# main, 2026-12-05
+set(CR_FXFORGE_TAG 2b5caf5d38dc9fc40b5f91acfe55abcebe674b1e)	# main, 2026-12-07 (driven tracks)
 
 if(CR_BUILD_GAME AND EMSCRIPTEN)
 	# fxforge's core only (no Vulkan); its GuiHost and painter are compiled

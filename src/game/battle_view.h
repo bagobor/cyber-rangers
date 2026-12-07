@@ -9,6 +9,7 @@
 // muzzle flashes are effects (game_app.cpp spawns them at shotStart() and
 // shotLand()); a firewall shows as a faint ring under the unit.
 
+#include "game/effects.h"
 #include "game/map_view.h"
 #include "game/meshes.h"
 #include "sim/battle.h"
@@ -22,6 +23,10 @@ namespace cr {
 class BattleView {
 public:
 	explicit BattleView(const Meshes& meshes) : m_meshes(meshes) {}
+
+	/// Where shots in flight that are fxforge effects play (frag packets...):
+	/// build() drives them, so update `fx` before build() and collect it after.
+	void setEffects(Effects* fx) { m_fx = fx; }
 
 	fx::OrbitCamera camera;
 
@@ -96,12 +101,19 @@ private:
 	static constexpr uint32_t kGroundId = 500001u;
 	static constexpr uint32_t kPlatformId = 500002u;
 	static constexpr uint32_t kTargetRingId = 500003u;
-	static constexpr uint32_t kShotsId = 500004u;
+	static constexpr uint32_t kShotsId = 500004u;	///< soft glow sprites; 500005..500006 the flat ones
 	static uint32_t serverId(int k) { return 500010u + uint32_t(k); }
 	static uint32_t unitId(int u) { return 510000u + uint32_t(u); }
 	static constexpr uint32_t kGhostId = 519999u;	///< the corrupted rig's glitch ghost
 
 	const Meshes& m_meshes;
+	Effects* m_fx = nullptr;
+	/// The driven effects of this round's shots, by shot index * 16 + part; 0 once landed.
+	mutable std::map<size_t, Effects::Handle> m_flying;
+	/// Drives a shot part's effect to `at`, spawning it the first time; lands it when `landed`.
+	void flyShot(size_t key, const char* effect, const char* track, const glm::mat4& at, bool landed) const;
+	/// Lands whatever this round left in the air.
+	void groundAll() const;
 	std::vector<bool> m_aliveBefore;
 	std::vector<float> m_yaw, m_bank;	///< each unit's drawn heading and roll (steerYaws)
 	float m_anim = kMove + kFire;

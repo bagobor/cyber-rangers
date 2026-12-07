@@ -236,6 +236,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_meshes.load(m_assets, std::string(CR_DATA_DIR) + "/models");
 	m_assets.addSearchPath(std::string(CR_DATA_DIR) + "/effects");	// particle textures: textures/fx_*.png
 	if (!m_effects.load(std::string(CR_DATA_DIR) + "/effects", m_assets, error)) return false;
+	m_bview.setEffects(&m_effects);
 
 	// the campaign
 	std::vector<std::string> questErrors;
@@ -1676,6 +1677,8 @@ void GameApp::frame(float dt, bool capture)
 		m_reframe = false;
 		frameMap(true);
 	}
+	// before build(): the battle view drives its shots' effects there
+	m_effects.update(m_battle ? battleDt : dt);
 	m_list.clear();
 	m_lines.clear();
 	if (m_rift) {
@@ -1687,7 +1690,6 @@ void GameApp::frame(float dt, bool capture)
 	} else {
 		m_map.build(m_world, m_hud.selected, m_hud.hovered >= 0 ? m_hud.hovered : m_hud.selected, m_list, m_lines);
 	}
-	m_effects.update(m_battle ? battleDt : dt);
 	m_effects.collect(m_list);
 
 	const glm::vec3 background = m_rift || m_battle ? glm::vec3(0.005f, 0.012f, 0.025f) : MapView::kFloorClear;

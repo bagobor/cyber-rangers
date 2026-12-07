@@ -1,0 +1,1689 @@
+{
+  "background": [
+    0.07,
+    0.075,
+    0.09
+  ],
+  "duration": 0.97,
+  "format": "fxforge.effect",
+  "loop": false,
+  "name": "Purge missile",
+  "nextId": 7,
+  "version": 1,
+  "tracks": [
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1.0,
+                  0.8,
+                  0.18,
+                  1.0
+                ],
+                "linear"
+              ]
+            ],
+            "value": [
+              1.0,
+              0.8,
+              0.18,
+              1.0
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 100.0,
+          "lifeMax": 100.0,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.34,
+                "linear"
+              ]
+            ],
+            "value": 0.34
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_hex2.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": false
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.52,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 1,
+      "name": "missile",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ],
+            [
+              0.06166666666666666,
+              [
+                0.3333333333333333,
+                0.27499999999999997,
+                0.07638888888888888
+              ],
+              "linear"
+            ],
+            [
+              0.10333333333333333,
+              [
+                0.6666666666666666,
+                0.5,
+                -0.1388888888888889
+              ],
+              "linear"
+            ],
+            [
+              0.145,
+              [
+                1.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.18666666666666665,
+              [
+                1.3333333333333333,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.22833333333333333,
+              [
+                1.6666666666666667,
+                0.8749999999999999,
+                0.24305555555555552
+              ],
+              "linear"
+            ],
+            [
+              0.27,
+              [
+                2.0,
+                0.9,
+                -0.25
+              ],
+              "linear"
+            ],
+            [
+              0.3116666666666667,
+              [
+                2.3333333333333335,
+                0.875,
+                0.24305555555555555
+              ],
+              "linear"
+            ],
+            [
+              0.35333333333333333,
+              [
+                2.6666666666666665,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.395,
+              [
+                3.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.4366666666666667,
+              [
+                3.3333333333333335,
+                0.4999999999999999,
+                -0.13888888888888887
+              ],
+              "linear"
+            ],
+            [
+              0.47833333333333333,
+              [
+                3.6666666666666665,
+                0.27500000000000013,
+                0.07638888888888892
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "linear"
+              ]
+            ],
+            "value": [
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 100.0,
+          "lifeMax": 100.0,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.085,
+                "linear"
+              ]
+            ],
+            "value": 0.085
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_square.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": false
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.52,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 2,
+      "name": "missile core",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ],
+            [
+              0.06166666666666666,
+              [
+                0.3333333333333333,
+                0.27499999999999997,
+                0.07638888888888888
+              ],
+              "linear"
+            ],
+            [
+              0.10333333333333333,
+              [
+                0.6666666666666666,
+                0.5,
+                -0.1388888888888889
+              ],
+              "linear"
+            ],
+            [
+              0.145,
+              [
+                1.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.18666666666666665,
+              [
+                1.3333333333333333,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.22833333333333333,
+              [
+                1.6666666666666667,
+                0.8749999999999999,
+                0.24305555555555552
+              ],
+              "linear"
+            ],
+            [
+              0.27,
+              [
+                2.0,
+                0.9,
+                -0.25
+              ],
+              "linear"
+            ],
+            [
+              0.3116666666666667,
+              [
+                2.3333333333333335,
+                0.875,
+                0.24305555555555555
+              ],
+              "linear"
+            ],
+            [
+              0.35333333333333333,
+              [
+                2.6666666666666665,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.395,
+              [
+                3.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.4366666666666667,
+              [
+                3.3333333333333335,
+                0.4999999999999999,
+                -0.13888888888888887
+              ],
+              "linear"
+            ],
+            [
+              0.47833333333333333,
+              [
+                3.6666666666666665,
+                0.27500000000000013,
+                0.07638888888888892
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 0,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1.0,
+                  0.8,
+                  0.18,
+                  0.85
+                ],
+                "step"
+              ],
+              [
+                0.4,
+                [
+                  0.62,
+                  0.55,
+                  0.48,
+                  0.55
+                ],
+                "step"
+              ],
+              [
+                0.8,
+                [
+                  0.62,
+                  0.55,
+                  0.48,
+                  0.25
+                ],
+                "step"
+              ],
+              [
+                0.95,
+                [
+                  0.62,
+                  0.55,
+                  0.48,
+                  0.0
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1.0,
+              0.8,
+              0.18,
+              0.85
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "random",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.3,
+          "lifeMax": 0.3,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": {
+            "keys": [
+              [
+                0,
+                22.0,
+                "linear"
+              ]
+            ],
+            "value": 22.0
+          },
+          "rateScale": {
+            "keys": [
+              [
+                0,
+                1.0,
+                "step"
+              ],
+              [
+                0.52,
+                0.0,
+                "step"
+              ]
+            ],
+            "value": 1.0
+          },
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.153,
+                "step"
+              ],
+              [
+                0.5,
+                0.11900000000000001,
+                "step"
+              ]
+            ],
+            "value": 0.153
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_bits_flat.png",
+          "tilesX": 2,
+          "tilesY": 2,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.8200000000000001,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 3,
+      "name": "missile bits",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ],
+            [
+              0.06166666666666666,
+              [
+                0.3333333333333333,
+                0.27499999999999997,
+                0.07638888888888888
+              ],
+              "linear"
+            ],
+            [
+              0.10333333333333333,
+              [
+                0.6666666666666666,
+                0.5,
+                -0.1388888888888889
+              ],
+              "linear"
+            ],
+            [
+              0.145,
+              [
+                1.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.18666666666666665,
+              [
+                1.3333333333333333,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.22833333333333333,
+              [
+                1.6666666666666667,
+                0.8749999999999999,
+                0.24305555555555552
+              ],
+              "linear"
+            ],
+            [
+              0.27,
+              [
+                2.0,
+                0.9,
+                -0.25
+              ],
+              "linear"
+            ],
+            [
+              0.3116666666666667,
+              [
+                2.3333333333333335,
+                0.875,
+                0.24305555555555555
+              ],
+              "linear"
+            ],
+            [
+              0.35333333333333333,
+              [
+                2.6666666666666665,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.395,
+              [
+                3.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.4366666666666667,
+              [
+                3.3333333333333335,
+                0.4999999999999999,
+                -0.13888888888888887
+              ],
+              "linear"
+            ],
+            [
+              0.47833333333333333,
+              [
+                3.6666666666666665,
+                0.27500000000000013,
+                0.07638888888888892
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 0,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1.0,
+                  0.8,
+                  0.18,
+                  0.8
+                ],
+                "step"
+              ],
+              [
+                0.6,
+                [
+                  0.85,
+                  0.42,
+                  0.1,
+                  0.4
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1.0,
+              0.8,
+              0.18,
+              0.8
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.12,
+          "lifeMax": 0.12,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": {
+            "keys": [
+              [
+                0,
+                50.0,
+                "linear"
+              ]
+            ],
+            "value": 50.0
+          },
+          "rateScale": {
+            "keys": [
+              [
+                0,
+                1.0,
+                "step"
+              ],
+              [
+                0.52,
+                0.0,
+                "step"
+              ]
+            ],
+            "value": 1.0
+          },
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.068,
+                "step"
+              ]
+            ],
+            "value": 0.068
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_square.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.8200000000000001,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 4,
+      "name": "missile trail",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ],
+            [
+              0.06166666666666666,
+              [
+                0.3333333333333333,
+                0.27499999999999997,
+                0.07638888888888888
+              ],
+              "linear"
+            ],
+            [
+              0.10333333333333333,
+              [
+                0.6666666666666666,
+                0.5,
+                -0.1388888888888889
+              ],
+              "linear"
+            ],
+            [
+              0.145,
+              [
+                1.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.18666666666666665,
+              [
+                1.3333333333333333,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.22833333333333333,
+              [
+                1.6666666666666667,
+                0.8749999999999999,
+                0.24305555555555552
+              ],
+              "linear"
+            ],
+            [
+              0.27,
+              [
+                2.0,
+                0.9,
+                -0.25
+              ],
+              "linear"
+            ],
+            [
+              0.3116666666666667,
+              [
+                2.3333333333333335,
+                0.875,
+                0.24305555555555555
+              ],
+              "linear"
+            ],
+            [
+              0.35333333333333333,
+              [
+                2.6666666666666665,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.395,
+              [
+                3.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.4366666666666667,
+              [
+                3.3333333333333335,
+                0.4999999999999999,
+                -0.13888888888888887
+              ],
+              "linear"
+            ],
+            [
+              0.47833333333333333,
+              [
+                3.6666666666666665,
+                0.27500000000000013,
+                0.07638888888888892
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1.0,
+                  0.8,
+                  0.18,
+                  1.0
+                ],
+                "step"
+              ],
+              [
+                0.35,
+                [
+                  1.0,
+                  0.8,
+                  0.18,
+                  0.6
+                ],
+                "step"
+              ],
+              [
+                0.7,
+                [
+                  0.85,
+                  0.42,
+                  0.1,
+                  0.35
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1.0,
+              0.8,
+              0.18,
+              1.0
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.2,
+          "lifeMax": 0.2,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.306,
+                "step"
+              ],
+              [
+                0.35,
+                0.47600000000000003,
+                "step"
+              ],
+              [
+                0.7,
+                0.612,
+                "step"
+              ]
+            ],
+            "value": 0.306
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_hex2.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.52,
+      "end": 0.92,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 5,
+      "name": "missile pop",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ],
+            [
+              0.06166666666666666,
+              [
+                0.3333333333333333,
+                0.27499999999999997,
+                0.07638888888888888
+              ],
+              "linear"
+            ],
+            [
+              0.10333333333333333,
+              [
+                0.6666666666666666,
+                0.5,
+                -0.1388888888888889
+              ],
+              "linear"
+            ],
+            [
+              0.145,
+              [
+                1.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.18666666666666665,
+              [
+                1.3333333333333333,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.22833333333333333,
+              [
+                1.6666666666666667,
+                0.8749999999999999,
+                0.24305555555555552
+              ],
+              "linear"
+            ],
+            [
+              0.27,
+              [
+                2.0,
+                0.9,
+                -0.25
+              ],
+              "linear"
+            ],
+            [
+              0.3116666666666667,
+              [
+                2.3333333333333335,
+                0.875,
+                0.24305555555555555
+              ],
+              "linear"
+            ],
+            [
+              0.35333333333333333,
+              [
+                2.6666666666666665,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.395,
+              [
+                3.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.4366666666666667,
+              [
+                3.3333333333333335,
+                0.4999999999999999,
+                -0.13888888888888887
+              ],
+              "linear"
+            ],
+            [
+              0.47833333333333333,
+              [
+                3.6666666666666665,
+                0.27500000000000013,
+                0.07638888888888892
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0.9
+                ],
+                "linear"
+              ]
+            ],
+            "value": [
+              1,
+              1,
+              1,
+              0.9
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.07,
+          "lifeMax": 0.07,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.204,
+                "linear"
+              ]
+            ],
+            "value": 0.204
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_square.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.52,
+      "end": 0.92,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 6,
+      "name": "missile flash",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ],
+            [
+              0.06166666666666666,
+              [
+                0.3333333333333333,
+                0.27499999999999997,
+                0.07638888888888888
+              ],
+              "linear"
+            ],
+            [
+              0.10333333333333333,
+              [
+                0.6666666666666666,
+                0.5,
+                -0.1388888888888889
+              ],
+              "linear"
+            ],
+            [
+              0.145,
+              [
+                1.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.18666666666666665,
+              [
+                1.3333333333333333,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.22833333333333333,
+              [
+                1.6666666666666667,
+                0.8749999999999999,
+                0.24305555555555552
+              ],
+              "linear"
+            ],
+            [
+              0.27,
+              [
+                2.0,
+                0.9,
+                -0.25
+              ],
+              "linear"
+            ],
+            [
+              0.3116666666666667,
+              [
+                2.3333333333333335,
+                0.875,
+                0.24305555555555555
+              ],
+              "linear"
+            ],
+            [
+              0.35333333333333333,
+              [
+                2.6666666666666665,
+                0.8,
+                -0.22222222222222224
+              ],
+              "linear"
+            ],
+            [
+              0.395,
+              [
+                3.0,
+                0.675,
+                0.1875
+              ],
+              "linear"
+            ],
+            [
+              0.4366666666666667,
+              [
+                3.3333333333333335,
+                0.4999999999999999,
+                -0.13888888888888887
+              ],
+              "linear"
+            ],
+            [
+              0.47833333333333333,
+              [
+                3.6666666666666665,
+                0.27500000000000013,
+                0.07638888888888892
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0.0,
+                -0.0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    }
+  ],
+  "stages": [
+    {
+      "name": "launch",
+      "start": 0.0,
+      "loop": false
+    },
+    {
+      "name": "flight",
+      "start": 0.02,
+      "loop": true
+    },
+    {
+      "name": "done",
+      "start": 0.52,
+      "loop": false
+    }
+  ]
+}

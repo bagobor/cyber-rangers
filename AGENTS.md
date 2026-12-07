@@ -180,5 +180,9 @@
   zero `emitter.gravity` for sparks that should hang in the air. Camera-facing sprites take a
   random spin; use `emitter.orient` `vertical` for a texture that must stay level (scanlines).
   Damage effects speak the network's language (pixels, glyphs, scanlines, hex cells), never
-  fire or smoke, and stay small.
+  fire or smoke, and stay small. Keep them flat: hard-edged shapes from `flat_textures.py`,
+  `softEdge` 0, and colour curves in `step` keys, no soft glow sprites. After
+  `battle_effects.py`, run `flat_style.py` on the same folder. Shots in flight are driven
+  effects from `projectiles.py`: `BattleView::flyShot()` moves the head track each frame
+  (fxforge `Player::drive()`) and lands it when the shot arrives.
 - Use the game's own names (docs/DESIGN.md, Names), never the Space Rangers ones the GDD borrows.

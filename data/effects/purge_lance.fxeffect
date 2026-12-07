@@ -1,0 +1,1160 @@
+{
+  "background": [
+    0.07,
+    0.075,
+    0.09
+  ],
+  "duration": 0.92,
+  "format": "fxforge.effect",
+  "loop": false,
+  "name": "Purge lance",
+  "nextId": 7,
+  "version": 1,
+  "tracks": [
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1.0,
+                  0.42,
+                  0.12,
+                  1.0
+                ],
+                "step"
+              ],
+              [
+                0.35,
+                [
+                  1.0,
+                  0.42,
+                  0.12,
+                  0.7
+                ],
+                "step"
+              ],
+              [
+                0.7,
+                [
+                  0.85,
+                  0.15,
+                  0.06,
+                  0.5
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1.0,
+              0.42,
+              0.12,
+              1.0
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.16,
+          "lifeMax": 0.16,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.85,
+                "step"
+              ],
+              [
+                0.35,
+                0.612,
+                "step"
+              ],
+              [
+                0.7,
+                0.408,
+                "step"
+              ]
+            ],
+            "value": 0.85
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_hex2.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.52,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 1,
+      "name": "lance flash",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0,
+                0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "linear"
+              ]
+            ],
+            "value": [
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 100.0,
+          "lifeMax": 100.0,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.306,
+                "linear"
+              ]
+            ],
+            "value": 0.306
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_square.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": false
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.52,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 2,
+      "name": "lance tip",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0,
+                0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 0,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0.95
+                ],
+                "step"
+              ],
+              [
+                0.5,
+                [
+                  1,
+                  0.85,
+                  0.7,
+                  0.6
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1,
+              1,
+              1,
+              0.95
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.12,
+          "lifeMax": 0.12,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": {
+            "keys": [
+              [
+                0,
+                360.0,
+                "linear"
+              ]
+            ],
+            "value": 360.0
+          },
+          "rateScale": {
+            "keys": [
+              [
+                0,
+                1.0,
+                "step"
+              ],
+              [
+                0.52,
+                0.0,
+                "step"
+              ]
+            ],
+            "value": 1.0
+          },
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.102,
+                "step"
+              ],
+              [
+                0.5,
+                0.068,
+                "step"
+              ]
+            ],
+            "value": 0.102
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_square.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.72,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 3,
+      "name": "lance core",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0,
+                0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 0,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1.0,
+                  0.42,
+                  0.12,
+                  0.6
+                ],
+                "step"
+              ],
+              [
+                0.33,
+                [
+                  1.0,
+                  0.42,
+                  0.12,
+                  0.45
+                ],
+                "step"
+              ],
+              [
+                0.66,
+                [
+                  0.85,
+                  0.15,
+                  0.06,
+                  0.35
+                ],
+                "step"
+              ],
+              [
+                0.95,
+                [
+                  0.85,
+                  0.15,
+                  0.06,
+                  0.0
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1.0,
+              0.42,
+              0.12,
+              0.6
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.18,
+          "lifeMax": 0.18,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": {
+            "keys": [
+              [
+                0,
+                320.0,
+                "linear"
+              ]
+            ],
+            "value": 320.0
+          },
+          "rateScale": {
+            "keys": [
+              [
+                0,
+                1.0,
+                "step"
+              ],
+              [
+                0.52,
+                0.0,
+                "step"
+              ]
+            ],
+            "value": 1.0
+          },
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.34,
+                "step"
+              ],
+              [
+                0.33,
+                0.255,
+                "step"
+              ],
+              [
+                0.66,
+                0.17,
+                "step"
+              ]
+            ],
+            "value": 0.34
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_square.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.0,
+      "end": 0.72,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 4,
+      "name": "lance shaft",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0,
+                0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 1,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1.0,
+                  0.42,
+                  0.12,
+                  1.0
+                ],
+                "step"
+              ],
+              [
+                0.3,
+                [
+                  1.0,
+                  0.42,
+                  0.12,
+                  0.6
+                ],
+                "step"
+              ],
+              [
+                0.65,
+                [
+                  0.85,
+                  0.15,
+                  0.06,
+                  0.35
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1.0,
+              0.42,
+              0.12,
+              1.0
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 0.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.24,
+          "lifeMax": 0.24,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.595,
+                "step"
+              ],
+              [
+                0.3,
+                1.02,
+                "step"
+              ],
+              [
+                0.65,
+                1.4449999999999998,
+                "step"
+              ]
+            ],
+            "value": 0.595
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 0.0,
+          "speedMin": 0.0,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_ring_thin.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.52,
+      "end": 0.92,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 5,
+      "name": "lance ring",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0,
+                0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    },
+    {
+      "blend": "additive",
+      "data": {
+        "emitter": {
+          "arc": 360.0,
+          "boxSize": [
+            1,
+            1,
+            1
+          ],
+          "burstCount": 8,
+          "burstInterval": 0.0,
+          "burstTime": 0.0,
+          "collide": false,
+          "collisionRadius": 0.03,
+          "colorOverLife": {
+            "keys": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "step"
+              ],
+              [
+                0.3,
+                [
+                  1.0,
+                  0.42,
+                  0.12,
+                  0.9
+                ],
+                "step"
+              ],
+              [
+                0.7,
+                [
+                  0.85,
+                  0.15,
+                  0.06,
+                  0.5
+                ],
+                "step"
+              ]
+            ],
+            "value": [
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "coneAngle": 25.0,
+          "direction": "shape",
+          "drag": 3.0,
+          "emissive": 0.0,
+          "emitFromSurface": false,
+          "erosionOverLife": 0.0,
+          "flipFps": 12.0,
+          "flipMode": "life",
+          "forceScale": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "inheritVelocity": 0.0,
+          "length": 1.0,
+          "lifeMin": 0.26,
+          "lifeMax": 0.26,
+          "maxParticles": 4000,
+          "mesh": "",
+          "orient": "camera",
+          "radius": 0.0,
+          "rate": 0.0,
+          "rateScale": 1.0,
+          "seed": 1,
+          "shading": "unlit",
+          "shape": "point",
+          "shapeMesh": "",
+          "sizeOverLife": {
+            "keys": [
+              [
+                0,
+                0.102,
+                "step"
+              ],
+              [
+                0.5,
+                0.068,
+                "step"
+              ]
+            ],
+            "value": 0.102
+          },
+          "sizeRandom": 0.0,
+          "softEdge": 0.0,
+          "speedMax": 2.6,
+          "speedMin": 1.2,
+          "speedOverLife": 1.0,
+          "spinMax": 0.0,
+          "spinMin": 0.0,
+          "spinOverLife": 1.0,
+          "rotationMin": 0.0,
+          "rotationMax": 0.0,
+          "stretch": 0.0,
+          "texture": "textures/fx_square.png",
+          "tilesX": 1,
+          "tilesY": 1,
+          "tubeRadius": 0.08,
+          "turbulence": 0.0,
+          "worldSpace": true
+        }
+      },
+      "enabled": true,
+      "start": 0.52,
+      "end": 0.92,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0,
+      "id": 6,
+      "name": "lance sparks",
+      "solo": false,
+      "tint": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "transform": {
+        "position": {
+          "keys": [
+            [
+              0.0,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.02,
+              [
+                0,
+                0,
+                0
+              ],
+              "linear"
+            ],
+            [
+              0.52,
+              [
+                4.0,
+                0,
+                0
+              ],
+              "linear"
+            ]
+          ],
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "type": "particles",
+      "weight": 1.0
+    }
+  ],
+  "stages": [
+    {
+      "name": "launch",
+      "start": 0.0,
+      "loop": false
+    },
+    {
+      "name": "flight",
+      "start": 0.02,
+      "loop": true
+    },
+    {
+      "name": "done",
+      "start": 0.52,
+      "loop": false
+    }
+  ]
+}

@@ -278,22 +278,27 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 				true);
 	}
 
-	// the hostile fire glows: additive sprites over the line work (orbs, exhaust, the shockwave's rim)
-	std::vector<fx::ParticleVisual> glow;
-	auto sprite = [&](glm::vec3 p, float size, glm::vec4 c) {
+	// the fire over the line work: flat cyberspace shapes from data/effects/textures, one
+	// additive batch each (square pixels, thin hexagons, diamonds)
+	enum Tex { Square, Hex, Diamond, kTexCount };
+	static const char* const kTexName[kTexCount] = { "textures/fx_square.png", "textures/fx_hex2.png", "textures/fx_diamond_s.png" };
+	std::vector<fx::ParticleVisual> flat[kTexCount];
+	auto shape = [&](glm::vec3 p, float size, glm::vec4 c, Tex tex, float turn = 0.f) {
 		fx::ParticleVisual v;
 		v.pos = p;
 		v.size = size;
 		v.color = c;
-		v.id = uint32_t(glow.size()) + 1u;
-		glow.push_back(v);
+		v.rotation = turn;
+		v.id = uint32_t(flat[tex].size()) + 1u;
+		flat[tex].push_back(v);
 	};
+	auto bands = [](float f) { return f > 0.66f ? 1.f : f > 0.33f ? 0.6f : f > 0.02f ? 0.3f : 0.f; };
 
 	// shockwaves on their way out, fading as they near their reach
 	for (const RiftShock& s : r.shocks) {
 		const float fade = 1.f - std::clamp(s.radius / kShockReach, 0.f, 1.f);
 		const glm::vec3 c = toWorld(s.pos, 0.08f);
-		// a burning rim: glow beads round each arc between the gaps, brightest while young
+		// a rim of small squares round each arc between the gaps, stepping down as it spreads
 		const float step = 2.f * kPi / float(kShockGaps), rad = s.radius * kScale;
 		const int beads = std::clamp(int(rad * 6.f), 6, 48);
 		for (int k = 0; k < kShockGaps; ++k) {
@@ -301,8 +306,7 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 			for (int j = 0; j <= beads; ++j) {
 				const float a = g0 + (g1 - g0) * float(j) / float(beads);
 				const glm::vec3 p = c + glm::vec3(std::cos(a), 0.f, std::sin(a)) * rad;
-				sprite(p, 0.6f, ui::shock * glm::vec4(1.3f, 1.2f, 1.1f, 0.5f * fade));
-				if (j % 2 == 0) sprite(p, 0.18f, glm::vec4(1.f, 0.95f, 0.85f, 0.75f * fade));
+				if (j % 2 == 0) shape(p, 0.14f, ui::shock * glm::vec4(1.f, 1.f, 1.f, 0.8f * bands(fade)), Square);
 			}
 		}
 		gappedRing(lines, c, s.radius * kScale, s.gapAt, ui::shock * glm::vec4(1.4f, 1.4f, 1.4f, 0.3f + 0.7f * fade));
@@ -328,89 +332,80 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 			const float trail = kTrail * std::max(0.f, 0.25f * speed - 0.4f);	// a quarter second of flight
 			segment(lines, toWorld(back), toWorld(back - f * trail), c * glm::vec4(1, 1, 1, 0.8f), c * glm::vec4(1, 1, 1, 0.f));
 			circle(lines, p, 0.38f * kSize, c * glm::vec4(1, 1, 1, 0.45f + 0.35f * std::sin(m_time * 20.f)), 10);
-			// the motor's glow and its exhaust: hot at the nozzle, cooling and spreading behind
-			const float flick = 0.8f + 0.2f * std::sin(m_time * 60.f + b.pos.x * 7.f);
-			sprite(toWorld(b.pos), 0.8f * kSize * flick, ui::shock * glm::vec4(1.4f, 1.3f, 1.1f, 0.85f));
-			sprite(toWorld(back), 0.4f * flick, glm::vec4(1.f, 0.95f, 0.8f, 1.f));
-			for (int j = 1; j <= 14; ++j) {
-				const float k = float(j) / 14.f;
-				const glm::vec4 smoke = j < 6 ? ui::shock * glm::vec4(1.4f, 1.15f, 0.9f, 0.85f * (1.f - k)) : glm::vec4(0.75f, 0.6f, 0.65f, 0.4f * (1.f - k));
-				sprite(toWorld(back - f * trail * k), 0.18f + 0.36f * k, smoke);
+			// a thin hexagon on the motor, a white pixel at the nozzle, a dotted trail that greys
+			const glm::vec4 smoke{ 0.75f, 0.6f, 0.65f, 1.f };
+			shape(toWorld(b.pos), 0.6f, ui::shock, Hex);
+			shape(toWorld(back), 0.16f, glm::vec4(1.f), Square);
+			for (int j = 1; j <= 6; ++j) {
+				const float k = float(j) / 6.f;
+				shape(toWorld(back - f * trail * k), 0.09f, (j < 3 ? ui::shock : smoke) * glm::vec4(1, 1, 1, 0.85f * (1.f - 0.7f * k)), Square);
 			}
 		} else if (b.hostile) {
 			const glm::vec3 tail = toWorld(b.pos - b.vel * 0.035f);
 			segment(lines, tail, p, kHostileShot * glm::vec4(1, 1, 1, 0.2f), kHostileShot);
 			circle(lines, p, b.radius * kScale, kHostileShot, 8, m_time * 5.f);
-			// a hot orb: a white core in a red halo, a short glowing wake
-			const float flick = 0.85f + 0.15f * std::sin(m_time * 40.f + b.pos.y * 5.f);
-			sprite(p, b.radius * kScale * 5.f * flick, kHostileShot * glm::vec4(1.4f, 1.2f, 1.1f, 0.85f));
-			sprite(p, b.radius * kScale * 1.4f, glm::vec4(1.f, 0.92f, 0.85f, 1.f));
-			for (int j = 1; j <= 5; ++j) {
-				const float k = float(j) / 5.f;
-				sprite(toWorld(b.pos - b.vel * 0.03f * k), b.radius * kScale * (2.6f - 1.4f * k), kHostileShot * glm::vec4(1.2f, 1.1f, 1.f, 0.45f * (1.f - k)));
-			}
+			// a turning red diamond round a white pixel, a dotted wake
+			const float rad = b.radius * kScale;
+			shape(p, rad * 4.5f, kHostileShot, Diamond, m_time * 240.f);
+			shape(p, rad * 1.2f, glm::vec4(1.f), Square);
+			for (int j = 1; j <= 4; ++j)
+				shape(toWorld(b.pos - b.vel * 0.04f * float(j)), rad * 0.7f, kHostileShot * glm::vec4(1, 1, 1, 0.8f - 0.15f * float(j)), Square);
 		} else {
-			const glm::vec4 col = weaponColor(b.weapon);
-			const glm::vec3 tail = toWorld(b.pos - b.vel * (b.homing ? 0.08f : 0.025f));
-			segment(lines, tail, p, col * glm::vec4(1, 1, 1, 0.1f), col);
-			if (b.homing) circle(lines, p, 0.12f, col, 6, m_time * 8.f);
-			// the rig's fire glows too: a flash at the muzzle as it leaves, then each
-			// weapon its own way (a laser bolt, a hot pellet, a crackling orb)
+			// the rig's fire, flat: a square flashing at the muzzle as it leaves, then an
+			// Icebreaker bolt as a hard line with a white pixel at its tip, frag pellets as
+			// small squares dropping pixels that cool to red, a logic bomb as a violet hexagon
+			// round a white pixel on a dotted trail
+			const glm::vec4 col = weaponColor(b.weapon), white{ 1.f };
 			const float speed = glm::length(b.vel);
 			const glm::vec2 f = speed > 0.f ? b.vel / speed : glm::vec2(1.f, 0.f);
-			const float flick = 0.85f + 0.15f * std::sin(m_time * 50.f + b.pos.x * 3.f + b.pos.y * 5.f);
 			const float born = b.weapon == Weapon::Icebreaker ? 0.75f : b.weapon == Weapon::FragPacket ? 0.32f : 3.f;
 			const float age = born - b.life;
-			if (age < 0.06f) {	// the muzzle: where the shot left the rig
-				const float m = 1.f - age / 0.06f;
+			const glm::vec3 tail = toWorld(b.pos - b.vel * (b.homing ? 0.08f : 0.025f));
+			segment(lines, tail, p, col * glm::vec4(1, 1, 1, 0.1f), col);
+			if (age < 0.06f) {	// the muzzle: a square stepping out
+				const float m = bands(1.f - age / 0.06f);
 				const glm::vec3 at = toWorld(b.pos - b.vel * age);
-				const float share = b.weapon == Weapon::FragPacket ? 0.35f : 1.f;	// six pellets leave at once
-				sprite(at, 0.9f * m, col * glm::vec4(1.3f, 1.3f, 1.3f, 0.8f * share));
-				sprite(at, 0.35f * m, glm::vec4(1.f, 1.f, 1.f, share));
+				const float share = b.weapon == Weapon::FragPacket ? 0.4f : 1.f;	// six pellets leave at once
+				shape(at, age < 0.03f ? 0.22f : 0.3f, col * glm::vec4(1, 1, 1, 0.8f * m * share), Square);
+				shape(at, 0.14f, white * glm::vec4(1, 1, 1, m * share), Square);
 			}
 			if (b.weapon == Weapon::Icebreaker) {
-				// a laser bolt: a long white-hot core in a cyan sheath
 				const float len = std::min(speed * 0.04f, speed * age);
-				for (int j = 0; j <= 16; ++j) {
-					const float k = float(j) / 16.f;
-					const glm::vec3 q = toWorld(b.pos - f * len * k);
-					sprite(q, (0.42f - 0.2f * k) * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.75f * (1.f - 0.7f * k)));
-					sprite(q, 0.13f - 0.06f * k, glm::vec4(1.f, 1.f, 1.f, 0.95f * (1.f - k)));
-				}
-				segment(lines, toWorld(b.pos - f * len), p, glm::vec4(1.f, 1.f, 1.f, 0.f), glm::vec4(1.f));
+				segment(lines, toWorld(b.pos - f * len), p, col * glm::vec4(1, 1, 1, 0.3f), white);
+				shape(p, 0.2f, col * glm::vec4(1, 1, 1, 0.8f), Square);
+				shape(p, 0.12f, white, Square);
 			} else if (b.weapon == Weapon::FragPacket) {
-				// a hot pellet with a short spark trail
-				sprite(p, 0.5f * flick, col * glm::vec4(1.3f, 1.2f, 1.1f, 0.85f));
-				sprite(p, 0.16f, glm::vec4(1.f, 0.97f, 0.85f, 1.f));
-				for (int j = 1; j <= 5; ++j) {
-					const float k = float(j) / 5.f;
-					sprite(toWorld(b.pos - b.vel * 0.02f * k), 0.3f * (1.f - 0.6f * k), col * glm::vec4(1.2f, 1.f, 0.8f, 0.6f * (1.f - k)));
+				const glm::vec4 orange{ 1.f, 0.45f, 0.12f, 1.f }, red{ 0.9f, 0.18f, 0.08f, 1.f };
+				shape(p, 0.2f, col, Square);
+				shape(p, 0.1f, white, Square);
+				for (int j = 1; j <= 3; ++j) {
+					const float k = float(j) / 3.f;
+					shape(toWorld(b.pos - b.vel * 0.028f * float(j)), 0.07f, (k < 0.4f ? col : k < 0.75f ? orange : red) * glm::vec4(1, 1, 1, 0.85f - 0.4f * k),
+						Square);
 				}
 			} else if (b.weapon == Weapon::LogicBomb) {
-				// a crackling orb: a pulsing halo, two sparks circling it, a long smoky trail
-				const float pulse = 0.8f + 0.2f * std::sin(m_time * 18.f);
-				sprite(p, 1.1f * pulse, col * glm::vec4(1.2f, 1.2f, 1.3f, 0.7f));
-				sprite(p, 0.32f, glm::vec4(1.f, 0.95f, 1.f, 1.f));
-				for (int k = 0; k < 2; ++k) {
-					const float a = m_time * 14.f + float(k) * kPi;
-					sprite(p + glm::vec3(std::cos(a), 0.f, std::sin(a)) * 0.28f, 0.14f, glm::vec4(1.f, 0.9f, 1.f, 0.95f));
-				}
-				for (int j = 1; j <= 12; ++j) {
-					const float k = float(j) / 12.f;
-					sprite(toWorld(b.pos - b.vel * 0.09f * k), 0.5f * (1.f - 0.5f * k), col * glm::vec4(1.1f, 1.f, 1.2f, 0.5f * (1.f - k)));
+				const glm::vec4 purple{ 0.6f, 0.3f, 1.f, 1.f }, indigo{ 0.35f, 0.2f, 0.85f, 1.f };
+				if (b.homing) circle(lines, p, 0.12f, col, 6, m_time * 8.f);
+				shape(p, 0.6f, col, Hex);
+				shape(p, 0.16f, white, Square);
+				for (int j = 1; j <= 6; ++j) {
+					const float k = float(j) / 6.f;
+					shape(toWorld(b.pos - b.vel * 0.09f * k), 0.08f, (k < 0.35f ? col : k < 0.7f ? purple : indigo) * glm::vec4(1, 1, 1, 0.8f - 0.4f * k), Square);
 				}
 			}
 		}
 	}
-	if (!glow.empty()) {
+	for (int k = 0; k < kTexCount; ++k) {
+		if (flat[k].empty()) continue;
 		fx::ParticleBatch batch;
-		batch.trackId = kGlowId;
-		batch.texture = "glow";
+		batch.trackId = kFlatId + uint32_t(k);
+		batch.texture = kTexName[k];
 		batch.blend = fx::BlendMode::Additive;
 		batch.orient = fx::ParticleOrient::Camera;
+		batch.softEdge = 0.f;
 		batch.first = list.particles.size();
-		batch.count = glow.size();
-		list.particles.insert(list.particles.end(), glow.begin(), glow.end());
+		batch.count = flat[k].size();
+		list.particles.insert(list.particles.end(), flat[k].begin(), flat[k].end());
 		list.batches.push_back(std::move(batch));
 	}
 

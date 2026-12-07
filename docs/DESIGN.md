@@ -1801,8 +1801,7 @@ glow sprites over their line work. The sim did not change; only the drawing did.
 | Carrier shockwave | Carrier | a line ring | glowing beads along the ring between its gaps |
 
 A rift hit that lands on bare hull (firewall at 0) also plays a small `hull_hit` behind the
-spark, at most two a frame. The rift glow sprites go out in one particle batch
-(`RiftView::kGlowId`), drawn after the line work.
+spark, at most two a frame. The flat effects pass below replaced these glow sprites.
 
 ## After milestone 8: player attack effects
 
@@ -1820,6 +1819,48 @@ going off showed only the hit sparks of what it caught.
 
 The rift's bomb blast needs the sim to say where a bomb went off: `riftStep` now pushes a
 `RiftEvent::Type::Blast` when a splash shot bursts. Nothing else in the sim changed.
+
+## After milestone 8: flat effects
+
+The glow pass made attacks read, but the soft sprites looked fluffy against a world of neon
+lines. Every effect now speaks the cyberspace look: hard-edged white shapes (square pixels,
+thin hexagons, diamonds, frames, thin rings, line sparks) tinted per weapon, with colours that
+change in steps instead of fading. Motion, timing and the sim stayed as they were.
+
+Hits, blasts and wrecks keep their tracks; only their textures and colour curves changed.
+`tools/effects/flat_textures.py` draws the shapes and `tools/effects/flat_style.py` restyles
+what `battle_effects.py` builds. Six effects keep their old look: `lance_hit`, `logic_hit`,
+`shield_flare`, `firewall_strip`, `firewall_break` and `system_short`.
+
+Shots in flight became fxforge effects. fxforge's `Player::drive()` (fxforge PR 26) moves a
+named track along a path the game works out each frame, and particles emitted from a moving
+track spread along the step instead of bunching. Each projectile effect has three stages: a
+launch flash, a looping flight (a local-space head, world-space trails) and a landing.
+`tools/effects/projectiles.py` writes them; `Effects::spawnDriven()`, `drive()` and `land()`
+play them, and `BattleView::flyShot()` keys them by shot index × 16 + part.
+
+| Shot | Look |
+|---|---|
+| Icebreaker | a band of square cyan pixels round a white core, pulses that jump a size, thin hexagons at the muzzle and on the burn |
+| Frag packet | three thin amber hexagons round white pixels, dropping square pixels that step from amber to red |
+| Logic bomb | a turning violet diamond round a white pixel, shedding 0s and 1s and square pixels; a diamond flash at launch |
+| Purge lance | a long hard band: a white tip, a white core inside orange square pixels that step to red, a thin ring and square sparks on impact |
+| Purge missile | twelve thin amber hexagons round white pixels, shedding 0s and 1s, a hexagon pop where each lands |
+| Purge shell | a violet square frame turned 45° dropping onto its mark, a frame that steps out round a white flash where it lands |
+| Purge spike, hex spike | a circuit trace: five right-angle steps that re-route 30 times a second, square pixels at the corners, a hexagon bite on the target |
+
+The spikes stay in code (`BattleView::shots()`): a re-routing trace is lines, not particles.
+Rift shots stay in code too, since rift bullets carry no stable id to drive an effect by.
+`RiftView` draws them as flat sprites in three batches (`kFlatId`, 600004 to 600006):
+
+| Rift shot | Look |
+|---|---|
+| Icebreaker | a line with a square head |
+| Frag packet | squares with three dotted pixels cooling to red |
+| Logic bomb | a thin violet hexagon round a white square, six dotted squares behind |
+| Turret, Sentinel, Warden bullets | a turning red diamond round a white pixel, a dotted wake |
+| Carrier rockets | a thin hexagon on the motor, a white pixel at the nozzle, a dotted trail that greys |
+| Carrier shockwave | small squares on every other bead of the rim, stepping down as it spreads |
 
 ## Later milestones
 

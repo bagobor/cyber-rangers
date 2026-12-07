@@ -121,8 +121,33 @@ void BattleView::frame(const Battle& b, const fx::Box& vp, const fx::Box& free)
 	fitCamera(camera, glm::vec3(-r, 0.f, -r), glm::vec3(r, 0.f, r), vp, free);
 }
 
+void BattleView::flyShot(size_t key, const char* effect, const char* track, const glm::mat4& at, bool landed) const
+{
+	if (!m_fx) return;
+	auto it = m_flying.find(key);
+	if (it == m_flying.end()) {
+		if (landed) return;
+		it = m_flying.emplace(key, m_fx->spawnDriven(effect)).first;
+	}
+	if (!it->second) return;	// landed already, or never got to play
+	m_fx->drive(it->second, track, at);
+	if (landed) {
+		m_fx->land(it->second);
+		it->second = 0;
+	}
+}
+
+void BattleView::groundAll() const
+{
+	if (m_fx)
+		for (auto& [key, h] : m_flying)
+			if (h) m_fx->land(h);
+	m_flying.clear();
+}
+
 void BattleView::reset()
 {
+	groundAll();
 	m_aliveBefore.clear();
 	m_yaw.clear();
 	m_bank.clear();
@@ -131,6 +156,7 @@ void BattleView::reset()
 
 void BattleView::beforeRound(const Battle& b)
 {
+	groundAll();
 	m_aliveBefore.assign(b.units.size(), false);
 	for (size_t u = 0; u < b.units.size(); ++u) m_aliveBefore[u] = b.units[u].active();
 	m_anim = 0.f;
@@ -249,16 +275,22 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 {
 	// the battle camera sits far back, so shots draw larger than their units' scale
 	constexpr float kShotScale = 1.7f;
-	std::vector<fx::ParticleVisual> glow;
+	// sprites by texture: the soft glow, and the flat cyberspace shapes (hard square pixels,
+	// thin hexagon outlines) from data/effects/textures
+	enum Tex { Glow, Square, Hex, kTexCount };
+	static const char* const kTexName[kTexCount] = { "glow", "textures/fx_square.png", "textures/fx_hex2.png" };
+	std::vector<fx::ParticleVisual> glow[kTexCount];
 	uint32_t id = 0;
-	auto sprite = [&](glm::vec3 p, float size, glm::vec4 c) {
+	auto sprite = [&](glm::vec3 p, float size, glm::vec4 c, Tex tex = Glow) {
 		fx::ParticleVisual v;
 		v.pos = p;
 		v.size = size * kShotScale;
 		v.color = c;
 		v.id = ++id;
-		glow.push_back(v);
+		glow[tex].push_back(v);
 	};
+	// flat fades: brightness drops in hard steps instead of a smooth ramp
+	auto bands = [](float f) { return f > 0.66f ? 1.f : f > 0.33f ? 0.6f : f > 0.02f ? 0.3f : 0.f; };
 	const glm::vec3 up{ 0.f, 1.f, 0.f };
 	const glm::vec4 white{ 1.f, 1.f, 1.f, 1.f };
 	for (size_t i = 0; i < b.shots.size(); ++i) {
@@ -270,162 +302,96 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 		const glm::vec4 col = weaponColor(s.weapon);
 		switch (s.weapon) {
 		case Weapon::Icebreaker: {
-			// a beam that strikes at once, holds, flickers and fades: a white-hot core in a
-			// wide cyan sheath, pulses running down it, a flare at the muzzle and a burn
-			// with sparks where it lands
+			// a beam that strikes at once, holds and steps down: a hard band of square cyan pixels
+			// round a white core, pulses that jump a size as they run to the target, a thin hexagon
+			// at the muzzle and on the burn, square sparks thrown back off it
 			const float life = 0.34f;
 			if (t > life) break;
 			const float reach = std::min(1.f, t / fly);
-			const float fade = 1.f - smooth((t - fly) / (life - fly));
-			const float flick = 0.8f + 0.2f * std::sin(m_time * 90.f + float(i) * 1.7f);
+			const float fade = bands(1.f - smooth((t - fly) / (life - fly)));
 			const glm::vec3 end = glm::mix(a, z, reach);
 			const float len = glm::length(end - a);
 			const int n = std::max(2, int(len / 0.04f));
 			for (int k = 0; k <= n; ++k) {
 				const float q = float(k) / float(n);
 				const glm::vec3 p = glm::mix(a, end, q);
-				// pulses: bright knots that run from the muzzle to the target
-				const float knot = 0.5f + 0.5f * std::cos(2.f * kPi * (q * 4.f - t * 9.f));
-				sprite(p, (0.3f + 0.1f * knot) * flick, col * glm::vec4(0.9f, 0.9f, 0.9f, (0.4f + 0.25f * knot) * fade));
-				sprite(p, 0.09f, white * glm::vec4(1.f, 1.f, 1.f, 0.95f * fade));
+				const bool knot = std::cos(2.f * kPi * (q * 4.f - t * 9.f)) > 0.5f;
+				sprite(p, knot ? 0.2f : 0.14f, col * glm::vec4(0.8f, 0.8f, 0.8f, (knot ? 0.4f : 0.28f) * fade), Square);
+				sprite(p, 0.045f, white * glm::vec4(1.f, 1.f, 1.f, 0.9f * fade), Square);
 			}
 			segment(lines, a, end, white * glm::vec4(1, 1, 1, fade), white * glm::vec4(1, 1, 1, fade));
-			sprite(a, 0.5f * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.9f * fade));
-			sprite(a, 0.18f, white * glm::vec4(1.f, 1.f, 1.f, fade));
+			sprite(a, 0.42f, col * glm::vec4(1.f, 1.f, 1.f, 0.9f * fade), Hex);
+			sprite(a, 0.1f, white * glm::vec4(1.f, 1.f, 1.f, fade), Square);
 			if (reach >= 1.f) {
-				sprite(end, 0.7f * flick, col * glm::vec4(1.3f, 1.3f, 1.3f, fade));
-				sprite(end, 0.24f * flick, white * glm::vec4(1.f, 1.f, 1.f, fade));
-				// sparks spraying back off the burn
-				const glm::vec3 d = glm::normalize(a - z + glm::vec3(1e-4f));
 				const float e = (t - fly) / (life - fly);
-				for (int k = 0; k < 6; ++k) {
+				sprite(end, e < 0.3f ? 0.5f : 0.66f, col * glm::vec4(1.f, 1.f, 1.f, fade), Hex);
+				sprite(end, 0.14f, white * glm::vec4(1.f, 1.f, 1.f, fade), Square);
+				const glm::vec3 d = glm::normalize(a - z + glm::vec3(1e-4f));
+				for (int k = 0; k < 6; ++k) {	// square sparks thrown back off the burn
 					const uint32_t seed = uint32_t(i) * 97u + uint32_t(k) * 13u;
 					const float ang = (hash01(seed) - 0.5f) * 2.4f;
 					const glm::vec3 dir = glm::vec3(d.x * std::cos(ang) - d.z * std::sin(ang), 0.f, d.x * std::sin(ang) + d.z * std::cos(ang));
 					const glm::vec3 sp = end + dir * (0.1f + 0.5f * hash01(seed + 5u)) * smooth(e) + up * 0.25f * std::sin(kPi * e);
-					sprite(sp, 0.07f, white * glm::vec4(0.8f, 1.f, 1.f, 1.f - e));
+					sprite(sp, 0.05f, white * glm::vec4(0.8f, 1.f, 1.f, bands(1.f - e)), Square);
 				}
 			}
 			break;
 		}
 		case Weapon::FragPacket: {
-			// three hot packets lobbed in a spread: a burning core in an amber glow, each
-			// with a trail of embers that cool to red behind it
+			// three hot packets lobbed in a spread, each an fxforge effect (frag_packet,
+			// tools/effects/projectiles.py) driven along its arc: a thin amber hexagon round a
+			// white pixel, dropping square pixels that cool to red behind it
 			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
 			const glm::vec3 side{ -d.z, 0.f, d.x };
 			const float len = glm::length(z - a);
-			if (t < 0.08f) {	// the launch: one flash at the tube
-				const float m = 1.f - t / 0.08f;
-				sprite(a, 0.6f * m, col * glm::vec4(1.3f, 1.2f, 1.f, 0.9f));
-				sprite(a, 0.22f * m, white);
-			}
 			for (int k = 0; k < 3; ++k) {
-				const float lag = 0.03f * float(k);
+				const float q = (t - 0.03f * float(k)) / fly;
+				if (q < 0.f) continue;
 				const glm::vec3 to = z + side * (float(k) - 1.f) * 0.18f;
-				for (int j = 0; j < 14; ++j) {
-					const float q = (t - lag - 0.012f * float(j)) / fly;
-					if (q < 0.f || q > 1.f) continue;
-					const glm::vec3 p = glm::mix(a, to, q) + up * std::sin(kPi * q) * std::min(0.6f, 0.12f * len);
-					const float fadeTrail = 1.f - float(j) / 14.f;
-					const glm::vec4 ember = glm::mix(glm::vec4(1.f, 0.25f, 0.1f, 1.f), col * glm::vec4(1.3f, 1.2f, 1.1f, 1.f), fadeTrail);
-					sprite(p, 0.2f * fadeTrail + 0.05f, ember * glm::vec4(1.f, 1.f, 1.f, 0.85f * fadeTrail));
-					if (j == 0) {
-						const float flick = 0.85f + 0.15f * std::sin(m_time * 70.f + float(k) * 2.f);
-						sprite(p, 0.34f * flick, col * glm::vec4(1.3f, 1.2f, 1.1f, 0.9f));
-						sprite(p, 0.1f, white);
-					}
-				}
+				const float qc = std::min(q, 1.f);
+				const glm::vec3 p = glm::mix(a, to, qc) + up * std::sin(kPi * qc) * std::min(0.6f, 0.12f * len);
+				flyShot(i * 16 + size_t(k), "frag_packet", "packet", glm::translate(glm::mat4(1.f), p), q >= 1.f);
 			}
 			break;
 		}
 		case Weapon::LogicBomb: {
-			// a slow orb that swings wide and curves in, with a long trail
-			if (t > fly) break;
+			// a slow bomb that swings wide and curves in, an fxforge effect (logic_bomb,
+			// tools/effects/projectiles.py) driven along the curve: a turning violet diamond
+			// round a white pixel, shedding 0s and 1s and square pixels that step to indigo
 			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
 			const glm::vec3 side{ -d.z, 0.f, d.x };
 			const float len = glm::length(z - a);
 			const glm::vec3 c = (a + z) * 0.5f + side * (i % 2 ? 1.f : -1.f) * len * 0.35f + up * 0.5f;
-			for (int j = 0; j < 28; ++j) {
-				const float q = std::clamp((t - 0.009f * float(j)) / fly, 0.f, 1.f);
-				if (j > 0 && q <= 0.f) break;
-				const float fadeTrail = 1.f - float(j) / 28.f;
-				sprite(bezier(a, c, z, smooth(q)), 0.08f + 0.2f * fadeTrail, col * glm::vec4(1.1f, 1.1f, 1.1f, 0.7f * fadeTrail));
-			}
-			const float pulse = 0.85f + 0.15f * std::sin(m_time * 40.f);
-			const glm::vec3 head = bezier(a, c, z, smooth(t / fly));
-			sprite(head, 0.5f * pulse, col * glm::vec4(1.3f, 1.3f, 1.3f, 1.f));
-			sprite(head, 0.16f, white);
-			// three sparks circling the orb, and a flash as it leaves
-			for (int k = 0; k < 3; ++k) {
-				const float ang = m_time * 16.f + float(k) * 2.f * kPi / 3.f;
-				sprite(head + glm::vec3(std::cos(ang) * 0.16f, 0.08f * std::sin(ang * 0.5f), std::sin(ang) * 0.16f), 0.07f, white);
-			}
-			if (t < 0.1f) {
-				const float m = 1.f - t / 0.1f;
-				sprite(a, 0.7f * m, col * glm::vec4(1.3f, 1.3f, 1.3f, 0.9f));
-				sprite(a, 0.25f * m, white);
-			}
+			const float q = std::min(1.f, t / fly);
+			flyShot(i * 16, "logic_bomb", "bomb", glm::translate(glm::mat4(1.f), bezier(a, c, z, smooth(q))), t >= fly);
 			break;
 		}
 		case Weapon::PurgeLance: {
-			// a long red spear thrown from far off: a glint as it charges, a white-hot core in a
-			// red sheath, a tapering streak behind it; it lands in a flash, a shock ring and sparks
-			constexpr float kAfter = 0.3f;
-			if (t > fly + kAfter) break;
+			// a spear thrown fast from far off, an fxforge effect (purge_lance,
+			// tools/effects/projectiles.py) driven along its line: a white pixel at the tip,
+			// a hard band of square pixels round a white core stepping down to red, a ring on landing
 			const float q = std::min(1.f, t / fly);
-			const float fade = 1.f - smooth((t - fly) / kAfter);
-			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
-			const glm::vec3 side{ -d.z, 0.f, d.x };
-			if (q < 0.35f) {	// the charge: a star at the muzzle, flaring then gone
-				const float c = 1.f - q / 0.35f;
-				const float flick = 0.8f + 0.2f * std::sin(m_time * 80.f + float(i));
-				sprite(a, 0.5f * c * flick, col * glm::vec4(1.4f, 1.3f, 1.2f, c));
-				sprite(a, 0.18f * c, white * glm::vec4(1, 1, 1, c));
-				segment(lines, a - side * 0.35f * c, a + side * 0.35f * c, white * glm::vec4(1, 1, 1, 0.f), white * glm::vec4(1, 1, 1, c));
-			}
-			const glm::vec3 head = glm::mix(a, z, smooth(q));
-			const glm::vec3 tail = glm::mix(a, z, std::max(0.f, smooth(q) - 0.6f));
-			for (int j = 0; j <= 24; ++j) {
-				const float k = float(j) / 24.f;
-				const glm::vec3 p = glm::mix(tail, head, k);
-				sprite(p, 0.08f + 0.26f * k, col * glm::vec4(1.2f, 1.1f, 1.f, 0.6f * k * fade));
-				if (j % 2 == 0) sprite(p, 0.03f + 0.07f * k, white * glm::vec4(1, 1, 1, 0.8f * k * fade));
-			}
-			segment(lines, tail, head, col * glm::vec4(0.6f, 0.6f, 0.6f, 0.f), white * glm::vec4(1, 1, 1, fade));
-			if (q < 1.f) {
-				sprite(head, 0.5f, col * glm::vec4(1.4f, 1.3f, 1.2f, 1.f));
-				sprite(head, 0.24f, white);
-			} else {
-				const float e = (t - fly) / kAfter;
-				sprite(z, 0.7f + 0.6f * smooth(e), col * glm::vec4(1.5f, 1.3f, 1.2f, fade));
-				if (e < 0.4f) sprite(z, 0.45f, white * glm::vec4(1, 1, 1, 1.f - e / 0.4f));
-				circle(lines, z + up * 0.04f, 0.15f + 0.9f * smooth(e), col * glm::vec4(1.4f, 1.3f, 1.2f, fade), 24);
-				for (int k = 0; k < 8; ++k) {	// sparks thrown on along the spear's line
-					const uint32_t h = uint32_t(i) * 613u + uint32_t(k) * 7919u;
-					const float ang = (hash01(h) - 0.5f) * 2.2f;
-					const glm::vec3 dir = d * std::cos(ang) + side * std::sin(ang) + up * (0.3f + 0.6f * hash01(h + 1u));
-					sprite(z + dir * (0.2f + 0.9f * hash01(h + 2u)) * smooth(e), 0.06f, col * glm::vec4(1.6f, 1.4f, 1.2f, fade));
-				}
-			}
+			flyShot(i * 16, "purge_lance", "lance", glm::translate(glm::mat4(1.f), glm::mix(a, z, smooth(q))), t >= fly);
 			break;
 		}
 		case Weapon::PurgeMissile: {
-			// a barrage of twelve from two launch banks: each pops out of the hull, climbs
-			// wide, weaves and dives in on a smoke trail; the hits ripple over the target
+			// a barrage of twelve from two launch banks: each pops out of the hull, climbs wide,
+			// weaves and dives in, an fxforge effect (purge_missile, tools/effects/projectiles.py:
+			// a thin hexagon shedding 0s and 1s) driven along its path; the launch banks flare as they fire
 			constexpr int kMissiles = 12;
 			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
 			const glm::vec3 side{ -d.z, 0.f, d.x };
 			const float len = glm::length(z - a);
-			if (t < 0.32f) {	// the launch banks flare while they fire
-				const float flare = 1.f - t / 0.32f;
-				const float flick = 0.7f + 0.3f * std::sin(m_time * 70.f + float(i));
-				for (float bank : { -1.f, 1.f })
-					sprite(a + side * bank * 0.32f + up * 0.15f, 0.32f * flare * flick, col * glm::vec4(1.4f, 1.3f, 1.2f, flare));
+			if (t < 0.32f) {	// the launch banks: square pixels that step down while they fire
+				const float flare = bands(1.f - t / 0.32f);
+				for (float bank : { -1.f, 1.f }) {
+					sprite(a + side * bank * 0.32f + up * 0.15f, 0.2f, col * glm::vec4(1.f, 1.f, 1.f, flare), Square);
+					sprite(a + side * bank * 0.32f + up * 0.15f, 0.07f, white * glm::vec4(1.f, 1.f, 1.f, flare), Square);
+				}
 			}
 			for (int k = 0; k < kMissiles; ++k) {
 				const float lag = 0.02f * float(k);
-				const float life = fly + 0.22f;
-				if (t < lag || t > lag + life) continue;
+				if (t < lag) continue;
 				const float bank = k % 2 ? 1.f : -1.f;
 				const uint32_t h = uint32_t(i) * 7919u + uint32_t(k) * 104729u;
 				const float spread = bank * (0.25f + 0.75f * hash01(h));		// how wide it swings
@@ -434,109 +400,70 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 				const glm::vec3 c1 = out + side * bank * (0.5f + spread * len * 0.25f) + d * len * 0.2f + up * (0.7f + 0.5f * hash01(h + 3u));
 				const glm::vec3 c2 = land - d * len * 0.3f + side * spread * len * 0.1f + up * 0.5f;
 				const float phase = hash01(h + 4u) * 6.2832f;
-				auto at = [&](float q) {
-					const float u = 1.f - q;
-					const glm::vec3 p = u * u * u * out + 3.f * u * u * q * c1 + 3.f * u * q * q * c2 + q * q * q * land;
-					return p + side * std::sin(q * 18.f + phase) * 0.12f * q * (1.f - q) * 4.f;	// the weave
-				};
 				const float q = std::min(1.f, (t - lag) / fly);
-				const float fade = 1.f - smooth((t - lag - fly) / 0.22f);
-				for (int j = 1; j < 18; ++j) {	// the smoke, greying and spreading as it thins
-					const float qj = q - 0.02f * float(j);
-					if (qj <= 0.f) break;
-					const float thin = 1.f - float(j) / 18.f;
-					const glm::vec4 smoke = j < 3 ? col * glm::vec4(1.3f, 1.1f, 0.9f, 0.7f * fade) : glm::vec4(0.75f, 0.62f, 0.5f, 0.42f * thin * fade);
-					sprite(at(qj), 0.04f + 0.09f * (1.f - thin), smoke);
-				}
-				if (q < 1.f) {
-					sprite(at(q), 0.16f, col * glm::vec4(1.5f, 1.4f, 1.3f, 1.f));
-					sprite(at(q), 0.06f, white);
-				} else {
-					// it bursts where it lands: a flash that swells and fades, a ring on a hit
-					const float e = (t - lag - fly) / 0.22f;
-					const float size = (s.hit ? 0.35f : 0.18f) + (s.hit ? 0.45f : 0.2f) * smooth(e);
-					sprite(land, size, col * glm::vec4(1.5f, 1.3f, 1.1f, fade));
-					if (e < 0.35f) sprite(land, size * 0.45f, white * glm::vec4(1, 1, 1, 1.f - e / 0.35f));
-					if (s.hit && k % 3 == 0) circle(lines, land + up * 0.05f, 0.2f + 0.55f * smooth(e), col * glm::vec4(1.3f, 1.2f, 1.1f, fade), 12);
-				}
+				const float u = 1.f - q;
+				const glm::vec3 p = u * u * u * out + 3.f * u * u * q * c1 + 3.f * u * q * q * c2 + q * q * q * land
+					+ side * std::sin(q * 18.f + phase) * 0.12f * q * (1.f - q) * 4.f;	// the weave
+				flyShot(i * 16 + size_t(k), "purge_missile", "missile", glm::translate(glm::mat4(1.f), p), q >= 1.f);
 			}
 			break;
 		}
 		case Weapon::PurgeShell: {
-			// a shell dropping out of the sky onto its mark, a bright streak above it
-			if (t > fly + 0.1f) break;
+			// a shell dropping out of the sky onto its mark, an fxforge effect (purge_shell,
+			// tools/effects/projectiles.py: a turned square frame) driven down its fall; game_app sets off the blast
 			const float q = std::min(1.f, t / fly);
 			const glm::vec3 top = z + up * 5.f + glm::normalize(a - z + glm::vec3(1e-4f)) * 1.2f;
-			const glm::vec3 head = glm::mix(top, z, q * q);
-			const glm::vec3 tail = glm::mix(top, z, std::max(0.f, q * q - 0.25f));
-			for (int j = 0; j <= 10; ++j) {
-				const float k = float(j) / 10.f;
-				sprite(glm::mix(tail, head, k), 0.06f + 0.18f * k, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.7f * k));
-			}
-			sprite(head, 0.3f, white);
-			if (q >= 1.f) sprite(z, 1.4f, col * glm::vec4(1.4f, 1.4f, 1.4f, 1.f - (t - fly) / 0.1f));
+			flyShot(i * 16, "purge_shell", "shell", glm::translate(glm::mat4(1.f), glm::mix(top, z, q * q)), q >= 1.f);
 			break;
 		}
 		case Weapon::HexSpike:
 		case Weapon::PurgeSpike: {
-			// a crackling arc that jumps to the target and redraws itself: it charges at the
-			// muzzle, forks as it crawls across, and bursts in sparks where it bites; a hex
-			// spike leaves a turning hexagon of green glyph-light
+			// an arc that jumps to the target along a circuit trace, right-angle steps across
+			// the line that redraw as it holds: hard lines with a square pixel on each corner,
+			// a thin hexagon at the muzzle, and where it bites a hexagon stepping out and square
+			// sparks; a hex spike also leaves a turning hexagon of green glyph-light
 			const float life = 0.42f;
 			if (t > life) break;
 			const bool hex = s.weapon == Weapon::HexSpike;
 			const float reach = std::min(1.f, t / fly);
-			const float fade = 1.f - smooth((t - fly) / (life - fly));
+			const float fade = bands(1.f - smooth((t - fly) / (life - fly)));
 			const glm::vec3 end = glm::mix(a, z, reach);
 			const glm::vec3 d = glm::normalize(end - a + glm::vec3(1e-4f));
 			const glm::vec3 side{ -d.z, 0.f, d.x };
+			const float len = glm::length(end - a);
 			const uint32_t frame = uint32_t(m_time * 30.f);
-			const glm::vec4 hot = col * glm::vec4(1.6f, 1.6f, 1.6f, fade);
-			const float flick = 0.75f + 0.25f * std::sin(m_time * 95.f + float(i) * 2.3f);
-			sprite(a, 0.32f * flick * (0.4f + 0.6f * fade), col * glm::vec4(1.3f, 1.3f, 1.3f, fade));	// the muzzle
-			const int n = 12;
-			glm::vec3 pts[n + 1];
-			pts[0] = a;
-			for (int k = 1; k <= n; ++k) {
-				const float q = float(k) / float(n);
-				glm::vec3 p = glm::mix(a, end, q);
-				if (k < n) {
-					const uint32_t h = uint32_t(i) * 977u + uint32_t(k) * 131u + frame * 7919u;
-					p += side * (hash01(h) - 0.5f) * 0.4f + up * (hash01(h + 1u) - 0.5f) * 0.24f;
-				}
-				pts[k] = p;
+			const glm::vec4 hot = col * glm::vec4(1.f, 1.f, 1.f, fade), wh = white * glm::vec4(1.f, 1.f, 1.f, 0.9f * fade);
+			sprite(a, t < 0.1f ? 0.3f : 0.22f, hot, Hex);
+			sprite(a, 0.07f, wh, Square);
+			constexpr int kSteps = 5;
+			glm::vec3 pts[2 * kSteps + 2];
+			int n = 0;
+			pts[n++] = a;
+			float off = 0.f;
+			for (int k = 1; k <= kSteps; ++k) {
+				const glm::vec3 base = glm::mix(a, end, float(k) / float(kSteps)) - d * (len / float(kSteps)) * 0.5f;
+				pts[n++] = base + side * off;
+				const uint32_t h = uint32_t(i) * 977u + uint32_t(k) * 131u + frame * 7919u;
+				off = k < kSteps ? (hash01(h) - 0.5f) * 0.44f : 0.f;
+				pts[n++] = base + side * off;
 			}
-			for (int k = 1; k <= n; ++k) {
+			pts[n++] = end;
+			for (int k = 1; k < n; ++k) {
 				segment(lines, pts[k - 1], pts[k], hot, hot);
-				segment(lines, pts[k - 1] + up * 0.02f, pts[k] + up * 0.02f, white * glm::vec4(1, 1, 1, 0.7f * fade), white * glm::vec4(1, 1, 1, 0.7f * fade));
-				for (int m = 0; m < 3; ++m) {	// the glow along each link
-					const glm::vec3 p = glm::mix(pts[k - 1], pts[k], (float(m) + 0.5f) / 3.f);
-					sprite(p, 0.17f * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.55f * fade));
-					sprite(p, 0.05f, white * glm::vec4(1, 1, 1, 0.75f * fade));
-				}
-			}
-			for (int f = 0; f < 2; ++f) {	// two forks that branch off and die
-				const uint32_t h = uint32_t(i) * 389u + uint32_t(f) * 104729u + frame * 31u;
-				const int from = 2 + int(hash01(h) * float(n - 4));
-				glm::vec3 p = pts[from];
-				const float sgn = hash01(h + 1u) < 0.5f ? -1.f : 1.f;
-				for (int k = 0; k < 3; ++k) {
-					const glm::vec3 q = p + d * 0.14f + side * sgn * (0.1f + 0.12f * hash01(h + 2u + uint32_t(k))) + up * (hash01(h + 5u + uint32_t(k)) - 0.5f) * 0.1f;
-					const float a2 = 0.8f * fade * (1.f - float(k) / 3.f);
-					segment(lines, p, q, col * glm::vec4(1.4f, 1.4f, 1.4f, a2), col * glm::vec4(1.4f, 1.4f, 1.4f, a2 * 0.5f));
-					sprite(q, 0.08f, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.4f * a2));
-					p = q;
-				}
+				segment(lines, pts[k - 1] + up * 0.02f, pts[k] + up * 0.02f, wh, wh);
+				sprite(pts[k], 0.08f, col * glm::vec4(1.f, 1.f, 1.f, 0.9f * fade), Square);
+				sprite(pts[k], 0.03f, wh, Square);
 			}
 			if (reach >= 1.f) {
 				const float e = (t - fly) / (life - fly);
-				sprite(end, (0.45f + 0.35f * smooth(e)) * flick, col * glm::vec4(1.4f, 1.4f, 1.4f, fade));
-				if (e < 0.3f) sprite(end, 0.3f, white * glm::vec4(1, 1, 1, 1.f - e / 0.3f));
-				for (int k = 0; k < 7; ++k) {	// sparks scatter off the bite
-					const uint32_t h = uint32_t(i) * 2731u + uint32_t(k) * 6151u;
+				sprite(end, e < 0.3f ? 0.36f : e < 0.6f ? 0.5f : 0.62f, hot, Hex);
+				sprite(end, 0.12f, wh, Square);
+				for (int k = 0; k < 6; ++k) {	// square sparks off the bite
+					const uint32_t h = uint32_t(i) * 613u + uint32_t(k) * 7919u;
 					const float ang = hash01(h) * 6.2832f;
-					const glm::vec3 dir = glm::vec3(std::cos(ang), 0.4f + 0.8f * hash01(h + 1u), std::sin(ang));
-					sprite(end + dir * (0.15f + 0.45f * hash01(h + 2u)) * smooth(e) - up * 0.3f * e * e, 0.05f, col * glm::vec4(1.6f, 1.6f, 1.6f, fade));
+					const glm::vec3 sp = end + glm::vec3(std::cos(ang), 0.f, std::sin(ang)) * (0.12f + 0.4f * hash01(h + 1u)) * smooth(e)
+						+ up * 0.2f * std::sin(kPi * e);
+					sprite(sp, 0.05f, col * glm::vec4(1.f, 1.f, 1.f, bands(1.f - e)), Square);
 				}
 				// hex code: a hexagon of green glyph-light where it lands, turning as it grows
 				if (hex && s.hit) {
@@ -546,24 +473,27 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 							segment(lines, c + glm::vec3(std::cos(a0), 0.f, std::sin(a0)) * r, c + glm::vec3(std::cos(a1), 0.f, std::sin(a1)) * r, hc, hc);
 						}
 					};
-					hexagon(end + up * 0.05f, 0.35f + 0.35f * smooth(e), 1.2f * e, col * glm::vec4(1.4f, 1.4f, 1.4f, fade));
-					hexagon(end + up * 0.08f, 0.2f + 0.2f * smooth(e), -1.8f * e, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.6f * fade));
+					hexagon(end + up * 0.05f, 0.35f + 0.35f * smooth(e), 1.2f * e, hot);
+					hexagon(end + up * 0.08f, 0.2f + 0.2f * smooth(e), -1.8f * e, col * glm::vec4(1.f, 1.f, 1.f, 0.6f * fade));
 				}
 			}
 			break;
 		}
 		}
 	}
-	if (glow.empty()) return;
-	fx::ParticleBatch batch;
-	batch.trackId = kShotsId;
-	batch.texture = "glow";
-	batch.blend = fx::BlendMode::Additive;
-	batch.orient = fx::ParticleOrient::Camera;
-	batch.first = list.particles.size();
-	batch.count = glow.size();
-	list.particles.insert(list.particles.end(), glow.begin(), glow.end());
-	list.batches.push_back(std::move(batch));
+	for (int k = 0; k < kTexCount; ++k) {
+		if (glow[k].empty()) continue;
+		fx::ParticleBatch batch;
+		batch.trackId = kShotsId + uint32_t(k);
+		batch.texture = kTexName[k];
+		batch.blend = fx::BlendMode::Additive;
+		batch.orient = fx::ParticleOrient::Camera;
+		if (k != Glow) batch.softEdge = 0.f;
+		batch.first = list.particles.size();
+		batch.count = glow[k].size();
+		list.particles.insert(list.particles.end(), glow[k].begin(), glow[k].end());
+		list.batches.push_back(std::move(batch));
+	}
 }
 
 void BattleView::put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,

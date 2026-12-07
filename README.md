@@ -406,6 +406,11 @@ script never touches your own:
   `data/effects/shield_ripple_0.glb` to `_4.glb` come from `assets/models.blend` like the
   other models, with `fx_glow.png` packed in (re-export them after changing the ramp);
   change those scripts and rerun them rather than the files they write.
+  `tools/effects/flat_textures.py` draws the hard-edged shapes of the flat look (square,
+  hexagons, diamond, rings, frame, line spark) and `tools/effects/flat_style.py` gives the
+  battle effects that look; run it after `battle_effects.py`. `tools/effects/projectiles.py`
+  writes the shots in flight (frag packet, logic bomb, purge lance, missile and shell), which
+  the game drives along their paths.
 - **Models** come from Blender: `assets/models.blend` is the source, `data/models/<name>.glb` the
   body and `<name>_trim.glb` the neon parts, which the game tints per faction. All thirty-one
   shapes have one: `rig` (the Pathfinder, and the stand-in for any rig), the other chassis
