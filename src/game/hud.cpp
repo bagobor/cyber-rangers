@@ -337,22 +337,46 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 
 void Hud::labels(fx::Painter& p, const fx::Box& area)
 {
-	// a block of lines under each subnet: its name, then what is going on there
+	// A block of lines under each subnet: its name, then what is going on there.
+	// Zoomed out, a block keeps only its most pressing line, then only its name
+	// (in that line's colour), and gives way altogether where it would collide.
+	// The pointed-at and selected subnets always show everything.
 	struct Label {
-		fx::Box box;
+		int subnet = 0;
 		std::vector<std::pair<std::string, glm::vec4>> lines;
-		bool selected = false;
+		int key = -1;		///< the line that stays longest, or -1
+		int rank = 0;		///< lower is placed first
+		bool selected = false, forced = false, deep = false;
+		glm::vec2 below{ 0.f }, above{ 0.f };
 	};
 	std::vector<Label> all;
 	const float lineH = 14.f;
+	// window units per metre of floor: how far out the camera is
+	float scale = 100.f;
+	{
+		glm::vec2 a, b;
+		const glm::vec3 t = m_map.camera.target;
+		if (m_map.project(t, area, a) && m_map.project(t + glm::vec3(1.f, 0.f, 0.f), area, b)) scale = glm::distance(a, b);
+	}
+	const int detail = scale >= 55.f ? 3 : scale >= 30.f ? 2 : 1;	// a game starts at 31 to 45
+	std::vector<std::pair<int, fx::Box>> nodes;	// the platforms on screen, which labels keep off
 	for (int i = 0; i < int(m_w.subnets.size()); ++i) {
 		const Subnet& s = m_w.subnets[size_t(i)];
 		if (!m_w.charted(i)) continue;
-		glm::vec2 at;
-		// the Deep Subnet's ring is wide and has neighbours below: its label sits above it
-		if (!m_map.project(m_map.subnetPos(m_w, i) + glm::vec3(0.f, 0.f, s.deep ? -1.3f : 0.8f), area, at)) continue;
 		Label l;
+		const glm::vec3 pos = m_map.subnetPos(m_w, i);
+		if (!m_map.project(pos + glm::vec3(0.f, 0.f, 0.8f), area, l.below) ||
+			!m_map.project(pos + glm::vec3(0.f, 0.f, s.deep ? -1.3f : -0.9f), area, l.above))
+			continue;
+		glm::vec2 c0, c1;
+		if (m_map.project(pos, area, c0) && m_map.project(pos + glm::vec3(0.55f, 0.f, 0.f), area, c1)) {
+			const float r = glm::distance(c0, c1);
+			nodes.push_back({ i, { c0.x - r, c0.y - r * 0.8f, c0.x + r, c0.y + r * 0.8f } });
+		}
+		l.subnet = i;
+		l.deep = s.deep;
 		l.selected = i == selected;
+		l.forced = l.selected || i == hovered;
 		const bool visited = m_w.chart(i) == Chart::Visited || s.deep;
 		const glm::vec4 nameColor = s.deep || s.quarantined ? ui::bad
 			: l.selected ? glm::vec4(1.f, 0.95f, 0.65f, 1.f) : visited ? ui::text : ui::withAlpha(ui::dim, 0.9f);
@@ -395,27 +419,74 @@ void Hud::labels(fx::Painter& p, const fx::Box& area)
 		}
 		if (const PacketField* f = fieldIn(m_w, i); f && f->total() > 0)
 			l.lines.push_back({ "packets " + std::to_string(f->total()), glm::vec4(0.45f, 0.88f, 0.92f, 1.f) });
-		float w = 0.f;
-		for (const auto& [t, c] : l.lines) w = std::max(w, p.textWidth(t, true));
-		w += 10.f;
-		const float h = lineH * float(l.lines.size()) + 4.f;
-		l.box = s.deep ? fx::Box{ at.x - w * 0.5f, at.y - h, at.x + w * 0.5f, at.y } : fx::Box{ at.x - w * 0.5f, at.y, at.x + w * 0.5f, at.y + h };
+		// the most pressing thing here, and how early the label gets its place
+		auto find = [&](const char* word) {
+			for (size_t k = 1; k < l.lines.size(); ++k)
+				if (l.lines[k].first.find(word) != std::string::npos) return int(k);
+			return -1;
+		};
+		int urgency = 9;
+		const char* const words[] = { "offensive", "strike", "swarm", "quarantined", "Warden", "Vex", "infected", "rift", "patched" };
+		for (int k = 0; k < 9 && l.key < 0; ++k)
+			if ((l.key = find(words[k])) >= 0) urgency = k;
+		l.rank = i == hovered ? -3 : l.selected ? -2 : i == m_w.me().subnet ? -1 : s.deep ? 0 : 1 + urgency + (visited ? 0 : 1);
 		all.push_back(std::move(l));
 	}
-	// nudge overlapping blocks down, top to bottom
-	std::sort(all.begin(), all.end(), [](const Label& a, const Label& b) { return a.box.y0 < b.box.y0; });
-	for (size_t i = 0; i < all.size(); ++i)
-		for (size_t j = 0; j < i; ++j) {
-			const fx::Box& o = all[j].box;
-			fx::Box& me = all[i].box;
-			if (me.x0 < o.x1 && o.x0 < me.x1 && me.y0 < o.y1 && o.y0 < me.y1) {
-				const float dy = o.y1 + 1.f - me.y0;
-				me.y0 += dy;
-				me.y1 += dy;
-			}
+	std::stable_sort(all.begin(), all.end(), [](const Label& a, const Label& b) { return a.rank < b.rank; });
+
+	std::vector<fx::Box> taken;
+	{
+		// the "You" plate over the rig
+		glm::vec2 at;
+		if (m_w.me().alive && m_map.project(m_map.agentPos(m_w, m_w.me().id) + glm::vec3(0.f, 0.55f, 0.f), area, at)) {
+			const float w = p.textWidth(m_w.options.handle.empty() ? "You" : m_w.options.handle, true) + 16.f;
+			taken.push_back({ at.x - w * 0.5f, at.y - 26.f, at.x + w * 0.5f, at.y - 4.f });
 		}
+	}
+	const auto hits = [](const fx::Box& a, const fx::Box& b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1; };
+	struct Placed {
+		fx::Box box;
+		std::vector<std::pair<std::string, glm::vec4>> lines;
+		bool selected, forced;
+	};
+	std::vector<Placed> placed;
 	for (const Label& l : all) {
-		p.roundRect(l.box, glm::vec4(0.005f, 0.012f, 0.022f, l.selected ? 0.8f : 0.6f), 2.f);
+		const bool must = l.forced;
+		for (int level = must ? 3 : detail; level >= 1; --level) {
+			std::vector<std::pair<std::string, glm::vec4>> lines;
+			if (level == 3) lines = l.lines;
+			else {
+				lines.push_back(l.lines[0]);
+				if (l.key >= 0 && level == 2) lines.push_back(l.lines[size_t(l.key)]);
+				else if (l.key >= 0) lines[0].second = l.lines[size_t(l.key)].second;
+			}
+			float w = 0.f;
+			for (const auto& [t, c] : lines) w = std::max(w, p.textWidth(t, true));
+			w += 10.f;
+			const float h = lineH * float(lines.size()) + 4.f;
+			const fx::Box under{ l.below.x - w * 0.5f, l.below.y, l.below.x + w * 0.5f, l.below.y + h };
+			const fx::Box over{ l.above.x - w * 0.5f, l.above.y - h, l.above.x + w * 0.5f, l.above.y };
+			const fx::Box* spot = nullptr;
+			if (must) spot = l.deep ? &over : &under;
+			else
+				for (const fx::Box* b : { l.deep ? &over : &under, l.deep ? &under : &over }) {
+					const bool clear = std::none_of(taken.begin(), taken.end(), [&](const fx::Box& t) { return hits(*b, t); }) &&
+						std::none_of(nodes.begin(), nodes.end(), [&](const auto& n) { return n.first != l.subnet && hits(*b, n.second); });
+					if (clear) {
+						spot = b;
+						break;
+					}
+				}
+			if (!spot) continue;
+			taken.push_back(*spot);
+			placed.push_back({ *spot, std::move(lines), l.selected, l.forced });
+			break;
+		}
+	}
+	// the forced ones were placed first and are drawn last, on top
+	for (auto it = placed.rbegin(); it != placed.rend(); ++it) {
+		const Placed& l = *it;
+		p.roundRect(l.box, glm::vec4(0.005f, 0.012f, 0.022f, l.forced ? 0.85f : 0.6f), 2.f);
 		if (l.selected) p.rect({ l.box.x0, l.box.y0, l.box.x1, l.box.y0 + 1.f }, glm::vec4(1.f, 0.95f, 0.65f, 0.8f));
 		float y = l.box.y0 + 2.f;
 		for (const auto& [t, c] : l.lines) {

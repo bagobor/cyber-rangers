@@ -1970,6 +1970,15 @@ shape across the gaps between lines. The first try ran at 5 Hz; red flashing fas
 
 `infect SUBNET PCT` (debug) shows it headless.
 
+## After milestone 8: map labels that thin out with zoom
+
+Play feedback: zoomed out, the subnet labels collided. `Hud::labels()` now picks each
+label's detail from the camera's scale (window units per metre of floor): every line from 55,
+the name and its most pressing line from 30 (a game starts at 31 to 45), the name alone below that, drawn in that line's
+colour. Labels are placed in order of urgency; one that would hit another label, another
+subnet's platform or the "You" plate tries the other side of its node, then less detail, then
+stays off. The pointed-at and selected subnets always show everything.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships
