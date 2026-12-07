@@ -195,7 +195,7 @@ was about to start when you saved starts again after loading.
 | Right-click a linked subnet | Plot a jump (or the JUMP HERE button) |
 | Right-click a far subnet | Plot a route (or the PLOT ROUTE button); CANCEL ROUTE stops it |
 | Space | End the turn |
-| WASD, arrows, middle drag | Pan |
+| Drag (left or middle button), or hold WASD or the arrows | Pan |
 | Wheel | Zoom |
 | F | Frame the charted network (the view follows new charts on its own) |
 | K | Open the Ranger panel: level, experience and skills |
@@ -214,6 +214,9 @@ next turn starts a battle:
 | Space | Pause or resume the fight; when it is over, back to the network |
 | Click the arena | Fly there: a standing order, one round's speed at a time (HOLD drops it) |
 | Click a hostile, or its row | Lock it as the target |
+| Drag (left or middle button), or hold the arrows | Pan |
+| Wheel | Zoom |
+| F | Frame the arena |
 | Enter | Step: play one round while paused |
 | X | Speed 1x or 2x |
 | A | Autopilot on or off: the AI flies your rig every round |

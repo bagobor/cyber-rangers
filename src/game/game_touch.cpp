@@ -143,6 +143,7 @@ void GameApp::touchMove(int id, glm::vec2 p)
 		const glm::vec2 mid = (a + b) * 0.5f;
 		if (t.spread > 1.f && spread > 1.f) camera.zoom(std::log(spread / t.spread) / -std::log(0.88f));
 		camera.pan(mid.x - t.mid.x, mid.y - t.mid.y, float(m_height));
+		clampPan();
 		t.spread = spread;
 		t.mid = mid;
 		return;
@@ -152,11 +153,13 @@ void GameApp::touchMove(int id, glm::vec2 p)
 		if (glm::length(p - it->start) * m_uiScale < kDragSlop) return;
 		t.mode = TouchState::Mode::Pan;
 		camera.pan(p.x - it->start.x, p.y - it->start.y, float(m_height));
+		clampPan();
 		onCursor(p.x, p.y);
 		return;
 	case TouchState::Mode::Pan:
 		if (it->role != Finger::Role::Main) return;
 		camera.pan(p.x - last.x, p.y - last.y, float(m_height));
+		clampPan();
 		onCursor(p.x, p.y);
 		return;
 	case TouchState::Mode::Panel:

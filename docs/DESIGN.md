@@ -1623,6 +1623,24 @@ Cruiser fights sit on a knife edge: 35% more damage a round flips most of them. 
 a salvo (6.75 a round, against 6.5 before) brings them back: 56% and 66.5% in the first and
 third fights. The war without the player (`network_size`) does not move.
 
+## After milestone 8: camera panning
+
+The map and the battle arena pan the same way (`GameApp::m_pan`, game_app.cpp):
+
+- **Drag.** A middle drag pans at once. A left press turns into a pan once the mouse moves 6
+  window units (`kPanSlop`), so a trackpad without a middle button can pan too. The drag
+  holds the ground point it grabbed under the cursor (`groundPoint()`), so the map moves with
+  the hand. A left click acts when the button comes up and only when it did not drag: it picks
+  a subnet on the map and locks a hostile or orders a move in battle (it used to act on the
+  press). Right clicks still act on the press.
+- **Keys.** Held arrows glide the camera at 0.6 camera distances a second (`kPanSpeed`,
+  `panTick()`), along the ground: up moves away from you. WASD pans too on the map; in battle
+  A is the autopilot, so only the arrows pan there. The map's keys used to step once a press.
+- **Bounds.** `clampPan()` keeps the camera over the arena (its radius) or over the network
+  (every subnet, with two units of room), for touch pans as well. F frames the view again.
+
+A rift run keeps its fixed camera: its arrows and WASD fly the rig.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

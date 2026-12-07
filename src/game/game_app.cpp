@@ -41,6 +41,13 @@ namespace cr {
 
 namespace {
 
+constexpr float kPanSlop = 6.f;		///< window units the mouse moves before a press turns into a drag
+constexpr float kPanSpeed = 0.6f;	///< held keys: camera distances a second
+
+} // namespace
+
+namespace {
+
 #ifdef __EMSCRIPTEN__
 GameApp* g_webApp = nullptr;	///< the page's keyboard and touches reach the game through it
 
@@ -722,13 +729,81 @@ void GameApp::windowSize(int& w, int& h) const
 void GameApp::onCursor(double x, double y)
 {
 	const glm::vec2 p{ float(x), float(y) };
-	if (m_panning) {
-		m_map.stopGlide();
-		m_map.camera.pan(p.x - m_panFrom.x, p.y - m_panFrom.y, float(m_height));
-		m_panFrom = p;
+	if (m_pan.drag == PanState::Drag::Pending && glm::length(p - m_pan.from) >= kPanSlop) m_pan.drag = PanState::Drag::Active;
+	fx::OrbitCamera* camera = m_pan.drag == PanState::Drag::Active ? panCamera() : nullptr;
+	glm::vec3 g;
+	if (camera && groundPoint(*camera, p, view(), 0.f, g)) {
+		if (!m_battle) m_map.stopGlide();
+		camera->target.x += m_pan.grab.x - g.x;
+		camera->target.z += m_pan.grab.z - g.z;
+		clampPan();
 	}
 	m_ui.mouse = p;
 	m_gui.mouseMove(p.x, p.y);
+}
+
+fx::OrbitCamera* GameApp::panCamera()
+{
+	if (m_rift || m_quest || m_hud.menu != Hud::Menu::None) return nullptr;
+	if (m_battle) return &m_bview.camera;
+	return campaignHeld() ? nullptr : &m_map.camera;
+}
+
+void GameApp::beginPan(int button, bool pending)
+{
+	fx::OrbitCamera* camera = panCamera();
+	if (!camera || !groundPoint(*camera, m_ui.mouse, view(), 0.f, m_pan.grab)) return;
+	m_pan.drag = pending ? PanState::Drag::Pending : PanState::Drag::Active;
+	m_pan.button = button;
+	m_pan.from = m_ui.mouse;
+}
+
+bool GameApp::endPan(int button)
+{
+	if (m_pan.drag == PanState::Drag::None || button != m_pan.button) return false;
+	const bool moved = m_pan.drag == PanState::Drag::Active;
+	m_pan.drag = PanState::Drag::None;
+	m_pan.button = -1;
+	if (moved) m_ui.pressAt = glm::vec2(-1e4f);	// a drag, not a click
+	return moved;
+}
+
+void GameApp::panTick(float dt)
+{
+	const glm::vec2 dir{ float(m_pan.right) - float(m_pan.left), float(m_pan.down) - float(m_pan.up) };
+	fx::OrbitCamera* camera = dir == glm::vec2(0.f) || m_hud.rangerOpen ? nullptr : panCamera();
+	if (!camera) return;
+	if (!m_battle) m_map.stopGlide();
+	// along the ground: up moves away from you, whichever way the camera faces
+	glm::vec3 ahead = camera->target - camera->position();
+	ahead.y = 0.f;
+	ahead = glm::length(ahead) > 1e-4f ? glm::normalize(ahead) : glm::vec3(0.f, 0.f, -1.f);
+	const glm::vec3 side{ -ahead.z, 0.f, ahead.x };
+	const glm::vec2 d = glm::length(dir) > 1.f ? glm::normalize(dir) : dir;
+	camera->target += (side * d.x - ahead * d.y) * camera->distance * kPanSpeed * dt;
+	clampPan();
+}
+
+void GameApp::clampPan()
+{
+	fx::OrbitCamera* camera = panCamera();
+	if (!camera) return;
+	glm::vec3 mn(1e9f), mx(-1e9f);
+	if (m_battle) {
+		const float r = m_battle->radius * BattleView::kScale;
+		mn = glm::vec3(-r, 0.f, -r);
+		mx = glm::vec3(r, 0.f, r);
+	} else {
+		for (int i = 0; i < int(m_world.subnets.size()); ++i) {
+			mn = glm::min(mn, m_map.subnetPos(m_world, i));
+			mx = glm::max(mx, m_map.subnetPos(m_world, i));
+		}
+		if (mn.x > mx.x) return;
+		mn -= glm::vec3(2.f, 0.f, 2.f);
+		mx += glm::vec3(2.f, 0.f, 2.f);
+	}
+	camera->target.x = std::clamp(camera->target.x, mn.x, mx.x);
+	camera->target.z = std::clamp(camera->target.z, mn.z, mx.z);
 }
 
 void GameApp::onButton(int button, bool down)
@@ -760,8 +835,16 @@ void GameApp::onButton(int button, bool down)
 			}
 		}
 		// left click: lock a hostile, else order a move; right click: order a move.
-		// Orders hold while the clock runs: they start with the next round.
-		if ((button == 0 || button == 1) && down && !m_hud.overPanel(m_ui.mouse) && !m_battle->over()) {
+		// Orders hold while the clock runs: they start with the next round. A left drag
+		// or a middle drag pans the camera; the left click acts when the button comes up.
+		const bool arena = !m_hud.overPanel(m_ui.mouse);
+		bool click = false;
+		if (button == 0 && down && arena) beginPan(0, true);
+		else if (button == 0 && !down) click = !endPan(0) && arena && glm::length(m_ui.mouse - m_ui.pressAt) < kPanSlop;
+		else if (button == 2 && down && arena) beginPan(2, false);
+		else if (button == 2) endPan(2);
+		else if (button == 1 && down) click = arena;
+		if (click && !m_battle->over()) {
 			const int u = button == 0 ? m_bview.pick(*m_battle, m_ui.mouse, view()) : -1;
 			glm::vec2 g;
 			if (u >= 0 && m_battle->hostile(m_battle->player, u)) plotTarget(*m_battle, m_battle->player, u);
@@ -778,14 +861,17 @@ void GameApp::onButton(int button, bool down)
 	}
 	if (button == 0) {
 		m_ui.down = down;
+		// a click picks a subnet when the button comes up; a drag pans the map
 		if (down) {
 			m_ui.pressed = true;
 			m_ui.pressAt = m_ui.mouse;
-			if (!m_hud.overPanel(m_ui.mouse) && !campaignHeld()) {
+			if (!m_hud.overPanel(m_ui.mouse) && !campaignHeld()) beginPan(0, true);
+		} else {
+			const bool dragged = endPan(0);
+			if (!dragged && glm::length(m_ui.mouse - m_ui.pressAt) < kPanSlop && !m_hud.overPanel(m_ui.mouse) && !campaignHeld()) {
 				const int s = m_map.pick(m_world, m_ui.mouse, { 0.f, 0.f, float(m_width), float(m_height) });
 				if (s >= 0) m_hud.selected = s;
 			}
-		} else {
 			m_ui.released = true;
 		}
 	} else if (button == 1 && down && !m_hud.overPanel(m_ui.mouse) && !campaignHeld()) {
@@ -796,8 +882,8 @@ void GameApp::onButton(int button, bool down)
 			if (!m_map.animating()) jump(s);
 		}
 	} else if (button == 2) {
-		m_panning = down;
-		m_panFrom = m_ui.mouse;
+		if (down && !m_hud.overPanel(m_ui.mouse)) beginPan(2, false);
+		else if (!down) endPan(2);
 	}
 	m_gui.mouseButton(button, down);
 }
@@ -847,6 +933,21 @@ void GameApp::closeQuestConsole()
 
 void GameApp::onKey(int key, bool down)
 {
+	// arrows pan the camera while held (WASD too on the map; in battle A is the autopilot)
+	if (!m_rift) {
+		const bool wasd = !m_battle;
+		switch (key) {
+		case GLFW_KEY_LEFT: m_pan.left = down; break;
+		case GLFW_KEY_RIGHT: m_pan.right = down; break;
+		case GLFW_KEY_UP: m_pan.up = down; break;
+		case GLFW_KEY_DOWN: m_pan.down = down; break;
+		case GLFW_KEY_A: m_pan.left = down && wasd; break;
+		case GLFW_KEY_D: m_pan.right = down && wasd; break;
+		case GLFW_KEY_W: m_pan.up = down && wasd; break;
+		case GLFW_KEY_S: m_pan.down = down && wasd; break;
+		default: break;
+		}
+	}
 	if (down && (key == GLFW_KEY_F5 || key == GLFW_KEY_F9) && !canSave()) {
 		m_hud.toast(std::string(key == GLFW_KEY_F5 ? "Saving" : "Loading") + " waits until the " +
 			(m_battle ? "battle" : m_rift ? "rift run" : "console job") + " is over", true);
@@ -953,21 +1054,14 @@ void GameApp::onKey(int key, bool down)
 		m_hud.rangerOpen = true;
 		return;
 	}
-	const float step = m_map.camera.distance * 0.04f;
-	m_map.stopGlide();
-	switch (key) {
+	switch (key) {	// the arrows and WASD pan in panTick()
 	case GLFW_KEY_SPACE:
 	case GLFW_KEY_ENTER: endTurnAnimated(); break;
 	case GLFW_KEY_ESCAPE: m_hud.openMenu(Hud::Menu::Pause); break;
-	case GLFW_KEY_F: frameMap(); break;
-	case GLFW_KEY_A:
-	case GLFW_KEY_LEFT: m_map.camera.target.x -= step; break;
-	case GLFW_KEY_D:
-	case GLFW_KEY_RIGHT: m_map.camera.target.x += step; break;
-	case GLFW_KEY_W:
-	case GLFW_KEY_UP: m_map.camera.target.z -= step; break;
-	case GLFW_KEY_S:
-	case GLFW_KEY_DOWN: m_map.camera.target.z += step; break;
+	case GLFW_KEY_F:
+		m_map.stopGlide();
+		frameMap();
+		break;
 	default: break;
 	}
 }
@@ -1434,6 +1528,7 @@ bool GameApp::step()
 	m_last = now;
 	if (o.frames > 0) dt = 1.f / 60.f;
 	touchTick(dt);
+	panTick(dt);
 
 	std::string stepShot;
 	if (m_inputWait > 0) {

@@ -128,6 +128,15 @@ private:
 	bool inputStep(const std::string& step, int& wait, std::string& shot);
 
 	void onCursor(double x, double y);
+	/// The camera the player pans now (battle or map), or none (a rift, a console job,
+	/// a menu).
+	fx::OrbitCamera* panCamera();
+	void beginPan(int button, bool pending);
+	/// Ends a drag with `button`; true when it moved the camera (the press was no click).
+	bool endPan(int button);
+	void panTick(float dt);
+	/// Keeps the camera over the arena or the network.
+	void clampPan();
 	void onButton(int button, bool down);
 	void onScroll(double dy);
 	void onKey(int key, bool down);
@@ -232,8 +241,15 @@ private:
 		glm::vec2 lastMouse{ -1.f };	///< the aim follows the mouse only when it moves
 	} m_keys;
 	UiInput m_ui;
-	bool m_panning = false;
-	glm::vec2 m_panFrom{ 0.f };
+	/// Camera panning on the map and in battle (touch pans in game_touch.cpp): a drag holds
+	/// the ground point it grabbed under the cursor, held keys glide the camera.
+	struct PanState {
+		bool left = false, right = false, up = false, down = false;	///< keys, held
+		enum class Drag : uint8_t { None, Pending, Active } drag = Drag::None;
+		int button = -1;			///< the mouse button that holds the drag
+		glm::vec2 from{ 0.f };		///< window units, where the press began
+		glm::vec3 grab{ 0.f };		///< the ground point kept under the cursor
+	} m_pan;
 	fx::RenderList m_list;
 	std::vector<fx::LineVertex> m_lines;
 };
