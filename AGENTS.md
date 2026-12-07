@@ -165,6 +165,11 @@
   renderers in step: `scene_plan.cpp` holds what both draw, and `scene_shaders_gl.h` and the
   GLSL in `gui_device_gl.cpp` port the WGSL line for line, so a shader change goes into both.
   Compare the page with `?renderer=webgl` against the WebGPU one in Playwright.
+- Every right-button action needs another way in for touchpads and touch screens (a button, a
+  left click, a key or a long press). The GLFW button callback in `game_app.cpp` turns a
+  Control-click into the right button, and a click in a rift holds its trigger for 0.1 s
+  (`RiftKeys::fireTap`, `bombTap`) so a tap-to-click that presses and releases in one frame
+  still fires.
 - Touch lives in `src/game/game_touch.cpp`: taps, drags, pinches and long presses become the
   game's own mouse calls. In a rift a thumb on the left half is the move stick and one on the
   right half the aim stick (`Hud::moveStick`, `aimStick`; their base sits where the thumb

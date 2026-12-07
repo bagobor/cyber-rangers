@@ -198,6 +198,7 @@ private:
 	int m_width = 0, m_height = 0;
 	float m_pixelScale = 1.f;
 	bool m_liveInput = true;
+	bool m_ctrlClick = false;	///< the left button went down with Control: a Mac's right click
 	bool m_antialias = true;	///< GameOptions::antialias
 
 	// the frame loop
@@ -240,7 +241,8 @@ private:
 		glm::vec2 aimStick{ 0.f };		///< touch: the aim stick in screen space, length up to 1; 0 when lifted
 		glm::vec2 aimDir{ 0.f };		///< touch: the arena direction the aim stick last pointed; 0 = mouse aims
 		bool stickFire = false;			///< touch: the aim stick is pushed past Hud::kFireDeflect
-		float bombTap = 0.f;			///< touch: seconds the Bomb button still holds the trigger
+		float bombTap = 0.f;			///< seconds the trigger stays held after the Bomb button or a right click
+		float fireTap = 0.f;			///< seconds the guns stay firing after a left click
 		glm::vec2 aim{ 1.f, 0.f };		///< arena point
 		glm::vec2 lastMouse{ -1.f };	///< the aim follows the mouse only when it moves
 	} m_keys;

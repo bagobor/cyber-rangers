@@ -248,6 +248,7 @@ void GameApp::touchTick(float dt)
 	if (t.release > 0 && --t.release == 0) onButton(0, false);
 	if (t.park > 0 && --t.park == 0 && t.fingers.empty()) onCursor(-1e4, -1e4);
 	m_keys.bombTap = std::max(0.f, m_keys.bombTap - dt);
+	m_keys.fireTap = std::max(0.f, m_keys.fireTap - dt);
 	if (m_rift || t.mode != TouchState::Mode::Pending || t.fingers.size() != 1) return;
 	t.held += dt;
 	if (t.held < kLongPress) return;

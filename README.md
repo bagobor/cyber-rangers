@@ -254,6 +254,13 @@ RIFT in the subnet panel:
 | Esc | Jack out (keep the shards, lose a tenth of the hull); after the win, leave with everything |
 | Enter | Back to the network at once when the run is over |
 
+On a Mac touchpad the right button is a two-finger click, or Control-click when secondary click
+is off. Every right-button action has another way in: the JUMP HERE and PLOT ROUTE buttons on
+the map, a click on the arena in a battle, and Space in a rift. On a touch screen a long press
+is the right button on the map and in battles, and a rift has a Bomb button. A quick tap counts
+in a rift: the game holds a click's trigger for a tenth of a second, so a touchpad's
+tap-to-click still fires.
+
 Cross the red ring to break off, then jump out before the next turn. `--seed N` (or `--turns
 N`) skips the title screen and starts a Standard campaign on that seed. The game smooths edges
 with FXAA; `--no-aa` turns it off.

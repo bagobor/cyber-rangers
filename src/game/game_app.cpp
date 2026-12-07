@@ -159,8 +159,17 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 		GameApp& app = *appOf(w);
 		if (app.m_liveInput && !app.mouseFromTouch()) app.onCursor(x / app.m_uiScale, y / app.m_uiScale);
 	});
-	glfwSetMouseButtonCallback(m_window, [](GLFWwindow* w, int b, int a, int) {
-		if (appOf(w)->m_liveInput && !appOf(w)->mouseFromTouch()) appOf(w)->onButton(b, a == GLFW_PRESS);
+	glfwSetMouseButtonCallback(m_window, [](GLFWwindow* w, int b, int a, int mods) {
+		GameApp& app = *appOf(w);
+		if (!app.m_liveInput || app.mouseFromTouch()) return;
+		// Control-click is a Mac's right click, for a touchpad with secondary click turned off;
+		// the release goes to the button the press went to
+		if (b == GLFW_MOUSE_BUTTON_LEFT) {
+			if (a == GLFW_PRESS) app.m_ctrlClick = (mods & GLFW_MOD_CONTROL) != 0;
+			if (app.m_ctrlClick) b = GLFW_MOUSE_BUTTON_RIGHT;
+			if (a == GLFW_RELEASE) app.m_ctrlClick = false;
+		}
+		app.onButton(b, a == GLFW_PRESS);
 	});
 	glfwSetScrollCallback(m_window, [](GLFWwindow* w, double, double dy) {
 		if (appOf(w)->m_liveInput && !appOf(w)->mouseFromTouch()) appOf(w)->onScroll(dy);
@@ -721,7 +730,7 @@ RiftInput GameApp::riftInput()
 	// a stick holds its direction as the rig moves; a logic-bomb homes on the daemon nearest the
 	// point kStickAimReach ahead
 	in.aim = m_keys.aimDir != glm::vec2(0.f) ? r.pos + m_keys.aimDir * kStickAimReach : m_keys.aim;
-	in.fire = m_keys.fire || m_keys.stickFire;
+	in.fire = m_keys.fire || m_keys.stickFire || m_keys.fireTap > 0.f;
 	in.bomb = m_keys.bomb || m_keys.bombMouse || m_keys.bombTap > 0.f;
 	return in;
 }
@@ -832,8 +841,12 @@ void GameApp::onButton(int button, bool down)
 			}
 		}
 		const bool arena = !m_hud.overPanel(m_ui.mouse);
+		// a touchpad's tap-to-click can press and release within one frame: a click holds the
+		// trigger for a moment so the rift still sees it
 		if (button == 0) m_keys.fire = down && arena;
+		if (button == 0 && down && arena) m_keys.fireTap = 0.1f;
 		if (button == 1) m_keys.bombMouse = down && arena;
+		if (button == 1 && down && arena) m_keys.bombTap = std::max(m_keys.bombTap, 0.1f);
 		m_gui.mouseButton(button, down);
 		return;
 	}
@@ -976,7 +989,10 @@ void GameApp::onKey(int key, bool down)
 		case GLFW_KEY_LEFT: m_keys.left = down; break;
 		case GLFW_KEY_D:
 		case GLFW_KEY_RIGHT: m_keys.right = down; break;
-		case GLFW_KEY_SPACE: m_keys.bomb = down; break;
+		case GLFW_KEY_SPACE:
+			m_keys.bomb = down;
+			if (down) m_keys.bombTap = std::max(m_keys.bombTap, 0.1f);
+			break;
 		default: break;
 		}
 		if (!down) return;

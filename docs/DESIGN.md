@@ -1926,6 +1926,23 @@ a tint on the ground mesh. A frame stays under about 2,000 line vertices.
 
 `riftclear` and `riftclock SECONDS` (debug) reach these states headless.
 
+## After milestone 8: right-button actions on touchpads and touch screens
+
+Play check: the right button fires logic-bombs in a rift, plots jumps and routes on the map
+and orders moves in a battle. Each of these needed a way in from a Mac touchpad and a touch
+screen.
+
+All three already had one (the JUMP HERE and PLOT ROUTE buttons, a left click on the arena,
+Space and the touch Bomb button, and a long press as the right button on touch screens). Two
+gaps were left. A Control-click, the Mac's right click when secondary click is off, came in as
+a left click; the GLFW button callback now sends it to the right button, press and release
+both. And a touchpad's tap-to-click can press and release inside one frame, so the rift never
+saw the trigger held; a click in a rift (left or right) and Space now hold the trigger for
+0.1 s (`RiftKeys::fireTap`, `bombTap`). Checked in web Chrome with press and release back to
+back: a right click and a Control-click each fire a logic-bomb and plot a jump on the map, a
+left click fires a volley, a long press plots a jump and the touch Bomb button fires. Not tried
+on a real touchpad or phone.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships
