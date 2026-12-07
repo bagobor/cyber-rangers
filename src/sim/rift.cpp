@@ -1167,7 +1167,8 @@ void detail::updateRifts(World& w)
 			// its kind comes from a stream of its own, so World::rng plays as before Carrier rifts
 			Rng pick(w.seed * 0xD1B54A32D192ED03ull ^ (uint64_t(w.cycle) * 0x9E3779B97F4A7C15ull) ^ (uint64_t(s) + 77) * 0xBF58476D1CE4E5B9ull);
 			const RiftKind kind = pick.chance(kCarrierOdds) ? RiftKind::Carrier : RiftKind::Standard;
-			openRift(w, s, grade, 6 + w.rng.below(5), kind);
+			// it stays open 12 to 20 cycles: time for the rig to cross the net to it
+			openRift(w, s, grade, kRiftMapLife * (6 + w.rng.below(5)), kind);
 			if (kind == RiftKind::Carrier)
 				w.say(NewsKind::Info, std::string("A grade ") + gradeName(grade) + " Carrier rift tears open in " + w.subnets[size_t(s)].name +
 						". A Carrier daemon inside, shielded, its bay full of drones and carrier cores.");

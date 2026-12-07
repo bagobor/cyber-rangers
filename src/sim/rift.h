@@ -55,6 +55,8 @@ constexpr float kRiftBossShare = 0.8f;
 /// How much longer a rift's collapse clock runs than its base (70 + 10 a grade seconds,
 /// a Carrier rift's 95 + 12 a grade, plus the long runs' bonus).
 constexpr float kRiftClock = 2.f;
+/// How many times longer a new rift stays open on the map than its base 6 to 10 cycles.
+constexpr int kRiftMapLife = 2;
 /// A Carrier rift's shards against a standard rift's of the same grade.
 constexpr float kCarrierPay = 0.5f;
 /// The share of new rifts that open as Carrier rifts (never the first one near home).

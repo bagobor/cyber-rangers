@@ -193,7 +193,7 @@ Esc jacks out (a loss), Enter closes it when the run is over.
 
 ## Milestone 5: Zero-Day Rifts
 
-A rift (`src/sim/rift.h`) tears open in a subnet for 6 to 10 cycles (graded F to SSS since; see "rift grades" below): Mk I (55%), Mk II (30%) or
+A rift (`src/sim/rift.h`) tears open in a subnet for 6 to 10 cycles (12 to 20 since; see "rifts stay open twice as long" below; graded F to SSS since; see "rift grades" below): Mk I (55%), Mk II (30%) or
 Mk III (15%), at most two at a time, never in the Deep Subnet or a quarantined one. Each new
 network opens one Mk I rift a jump from home so the player meets one early. On the map a rift
 is a stack of spinning violet rings over the platform, one ring per mark, with "rift Mk II"
@@ -1768,6 +1768,31 @@ a Carrier rift 2 × (95 + 12 × grade), 20 more with three waves. The rift ladde
 (30 seeds a grade, every count the same): the autopilot's failed runs all end in a crash,
 none in a collapse, the slowest at 120 s inside the old clock. The longer clock gives a
 player who fights slower than the autopilot time to finish the boss.
+
+## After milestone 8: rifts stay open twice as long
+
+Players had a hard time reaching rifts before they closed. A new rift now stays open on the
+map 12 to 20 cycles (`kRiftMapLife` = 2 times the old 6 to 10). The roll draws the same
+random number as before, so the rest of the world plays out the same until the first rift
+outlives its old clock.
+
+Rift map probe (`tools/balance/rift_map.cpp`: the player sits at home, 20 seeds of a Standard
+campaign, 200 cycles each; before → after):
+
+| | Before | After |
+|---|---|---|
+| Rifts opened a 100 cycles | 13.4 | 12.4 |
+| Open at a time | 0.69 | 1.03 |
+| Cycles open on average | 5.2 | 8.4 |
+| Ended by the clock | 47% | 32% |
+| Ended by an AI Ranger diving in | 50% | 64% |
+| Ended by the war taking the subnet | 2% | 4% |
+| Turns of jumping from the player | 8.9 | 9.4 |
+| Reachable before the clock runs out | 45% | 83% |
+
+New rifts open a little less often, since at most two are open at once and each stays
+longer. AI Rangers one jump away or on the spot take more of them for the same reason; the
+"reachable" row counts only the clock, not a Ranger getting there first.
 
 ## Later milestones
 
