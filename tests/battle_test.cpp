@@ -289,7 +289,8 @@ TEST_CASE("a mount rests its reload rounds between shots")
 	World w = arena(1);
 	Battle b = startBattle(w, w.me().subnet);
 	b.units[1].hull = b.units[1].maxHull = 100000;
-	b.units[1].pos = b.units[0].pos + glm::vec2(4.f, 0.f);
+	b.units[1].pos = b.units[1].from = b.units[0].pos + glm::vec2(4.f, 0.f);
+	b.units[1].speed = 0.f;	// held in front of the guns (it would flank them)
 	int laser = 0, bomb = 0;
 	for (int r = 0; r < 6; ++r) {
 		CHECK(b.units[0].cooldown[0] == 0);	// the laser never rests

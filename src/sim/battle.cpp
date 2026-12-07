@@ -330,6 +330,143 @@ void toggleMount(Battle& b, int unit, int mount)
 	c.mounts[size_t(mount)].armed = !c.mounts[size_t(mount)].armed;
 }
 
+namespace {
+
+/// What a mount deals in an average round: damage times accuracy, spread over its reload
+/// (splash counts a little extra). A mount resting this round counts a third.
+float gunValue(const Combatant& c, int mount)
+{
+	const Mount& m = c.mounts[size_t(mount)];
+	if (!m.armed || m.broken()) return 0.f;
+	const WeaponSpec& s = weaponSpec(m.weapon);
+	float v = float(weaponDamage(m)) * c.damage * weaponAccuracy(m) / float(s.reload + 1);
+	if (s.splash > 0.f) v *= 1.3f;
+	if (size_t(mount) < c.cooldown.size() && c.cooldown[size_t(mount)] > 0) v *= 0.33f;
+	return v;
+}
+
+/// How a strain fights (aiPlot()). `reach`: the share of its longest gun's range it closes
+/// to. `caution`: how much the guns that can bear on a spot weigh against what it can deal
+/// from there.
+struct Tactic {
+	float reach = 0.75f;
+	float caution = 0.8f;
+};
+
+Tactic tactic(const Combatant& c)
+{
+	Tactic t;
+	if (c.side == BattleSide::Pirate) return { 0.75f, 0.8f };
+	if (c.side != BattleSide::Purger) return t;
+	if (c.mite()) return { 0.5f, 0.3f };
+	switch (c.strain) {
+	case Strain::Swarm: return { 0.5f, 0.5f };		// a pack: flanks the guns, then swarms in
+	case Strain::Leech: return { 0.4f, 1.f };		// frail: in from behind
+	case Strain::Husk: return { 0.35f, 0.15f };		// armour: shrugs off the guns and presses in
+	case Strain::Lancer: return { 0.9f, 0.9f };		// stands off with its lance on the target
+	case Strain::Hex: return { 0.5f, 0.5f };
+	case Strain::Brood: return { 0.7f, 1.1f };		// hangs back and compiles mites
+	case Strain::Cruiser: return { 0.7f, 1.1f };		// out of the rig's reach, salvos in
+	case Strain::Bombarder: return { 0.6f, 1.3f };	// artillery: far off, never close
+	default: return t;
+	}
+}
+
+/// Where an enemy unit moves: of its plan, holding (turned toward its target), backing
+/// off and half or full moves in 16 ways, the one that scores best a round ahead. It
+/// gains what its guns can deal from there (in range, in arc, its target counting more).
+/// It loses a share of what the enemy guns that can bear on the spot deal, by its
+/// strain's caution (more once it is hurt), counting only enemies it could keep away
+/// from. It loses the distance from where its plan ends, which keeps it closing in.
+glm::vec2 tacticalMove(const Battle& b, int u, int target, glm::vec2 plan)
+{
+	const Combatant& c = b.units[size_t(u)];
+	const Tactic tc = tactic(c);
+	const float hurt = c.maxHull > 0 ? 1.f - float(std::max(0, c.hull)) / float(c.maxHull) : 0.f;
+	const float caution = tc.caution * (1.f + 1.5f * hurt);
+	const glm::vec2 wanted = steer(b, u, plan);
+	// a close-in strain (a spike's reach) must close in; its pull toward the plan is a
+	// little looser, so it can swing round onto the flank
+	const bool melee = maxReach(c) <= 6.f;
+	const float pull = melee ? 1.5f : 2.f;
+	auto ahead = [&](const Combatant& o) { return o.pos + (o.pos - o.from); };
+	// how many of its pack mates each enemy gun can bear on now
+	constexpr size_t kMaxMounts = 8;
+	std::vector<int> exposed(b.units.size() * kMaxMounts, 0);
+	for (int j = 0; j < int(b.units.size()); ++j) {
+		const Combatant& o = b.units[size_t(j)];
+		if (!o.active() || !b.hostile(u, j)) continue;
+		for (int m = 0; m < int(std::min(o.mounts.size(), kMaxMounts)); ++m) {
+			const WeaponSpec& s = weaponSpec(o.mounts[size_t(m)].weapon);
+			for (int k = 0; k < int(b.units.size()); ++k) {
+				const Combatant& a = b.units[size_t(k)];
+				if (k == u || !a.active() || b.hostile(u, k)) continue;
+				const float d = glm::distance(a.pos, o.pos);
+				if (d <= s.range && d >= s.minRange && (s.arc >= kAllRound || offNose(o.heading, a.pos - o.pos) <= s.arc + o.turn))
+					++exposed[size_t(j) * kMaxMounts + size_t(m)];
+			}
+		}
+	}
+	glm::vec2 best = plan;
+	float bestScore = -1e9f;
+	for (int k = 0; k <= 17; ++k)
+		for (float f : { kReverse, 0.5f, 1.f }) {
+			if (k >= 16 && f < 1.f) continue;
+			const float a = float(k) * 6.2832f / 16.f;
+			const glm::vec2 go = k == 17 ? plan : k == 16 ? c.pos : c.pos + glm::vec2(std::cos(a), std::sin(a)) * c.speed * f;
+			glm::vec2 nose = c.heading;
+			if (target >= 0) nose = turnToward(c.heading, ahead(b.units[size_t(target)]) - c.pos, std::min(kAllRound, c.turn * kPivot));
+			const glm::vec2 end = k == 16 ? c.pos : steer(b, u, go, &nose);
+			if (k != 17 && glm::length(end) > b.radius * 0.92f && glm::length(end) > glm::length(c.pos)) continue;	// its plan may hug the ring; no detour out to it
+			// what it deals from there: each gun at the best it can bear on
+			float deal = 0.f;
+			for (int m = 0; m < int(c.mounts.size()); ++m) {
+				const WeaponSpec& s = weaponSpec(c.mounts[size_t(m)].weapon);
+				const float v = gunValue(c, m);
+				if (v <= 0.f) continue;
+				float bestHit = 0.f;
+				for (int j = 0; j < int(b.units.size()); ++j) {
+					const Combatant& o = b.units[size_t(j)];
+					if (!o.active() || !b.hostile(u, j)) continue;
+					const glm::vec2 at = ahead(o);
+					const float d = glm::distance(end, at);
+					if (d > s.range || d < s.minRange) continue;
+					if (s.arc < kAllRound && offNose(nose, at - end) > s.arc) continue;
+					bestHit = std::max(bestHit, v * (j == target ? 1.25f : 1.f) * (1.f - o.evasion));
+				}
+				deal += bestHit;
+			}
+			// what bears on it there: every enemy gun in reach whose arc covers the spot,
+			// or will once its owner turns as far as it can this round. A gun fires at one
+			// target a round, so the unit shares the risk with every pack mate that gun can
+			// bear on too, unless the gun is locked on it
+			float taken = 0.f;
+			for (int j = 0; j < int(b.units.size()); ++j) {
+				const Combatant& o = b.units[size_t(j)];
+				if (!o.active() || !b.hostile(u, j)) continue;
+				const float d = glm::distance(end, ahead(o));
+				// no use keeping away from what flies faster, nor (with a gun) from what
+				// reaches further: the unit could not fire. Close-in strains still weigh
+				// what they outrun, to come in on the flank
+				const float outrun = o.speed < c.speed && (melee || maxReach(o) < maxReach(c)) ? 1.f : 0.f;
+				for (int m = 0; m < int(std::min(o.mounts.size(), kMaxMounts)); ++m) {
+					const WeaponSpec& s = weaponSpec(o.mounts[size_t(m)].weapon);
+					if (d > s.range + 1.f || d < s.minRange) continue;
+					if (s.arc < kAllRound && offNose(o.heading, end - o.pos) > s.arc + o.turn) continue;
+					taken += outrun * gunValue(o, m) / (o.target == u ? 1.f : float(1 + exposed[size_t(j) * kMaxMounts + size_t(m)]));
+				}
+			}
+			float score = deal - 0.3f * caution * taken * (1.f - c.evasion) - pull * glm::distance(end, wanted);
+			if (score > bestScore) {
+				bestScore = score;
+				best = go;
+			}
+		}
+	return best;
+}
+
+} // namespace
+
 int aiTarget(const Battle& b, int u)
 {
 	const Combatant& c = b.units[size_t(u)];
@@ -339,8 +476,16 @@ int aiTarget(const Battle& b, int u)
 		const Combatant& o = b.units[size_t(j)];
 		if (!o.active() || !b.hostile(u, j)) continue;
 		const float d = glm::distance(c.pos, o.pos);
-		// black-hats go for the weakest, the rest for the nearest
-		const float score = c.side == BattleSide::Pirate ? float(o.hull + o.firewall) + d * 3.f : d;
+		// black-hats go for the weakest; Purgers for the nearest, the hurt and the one already
+		// locked first (a pack finishes what it starts), hex code for a firewall to strip;
+		// the rest for the nearest
+		float score = d;
+		if (c.side == BattleSide::Pirate) score = float(o.hull + o.firewall) + d * 3.f;
+		else if (c.side == BattleSide::Purger) {
+			score = d + 3.f * float(std::max(0, o.hull) + o.firewall) / float(std::max(1, o.maxHull + o.maxFirewall));
+			if (j == c.target) score -= 1.5f;
+			if (c.strain == Strain::Hex && !c.mite() && o.firewall > 0) score -= 2.f;
+		}
 		if (score < bestScore) { bestScore = score; best = j; }
 	}
 	if (c.kind == AgentKind::Wingman || c.botnet) {
@@ -356,16 +501,7 @@ void aiPlot(Battle& b, int u)
 	int best = aiTarget(b, u);
 	// a wingman fires at its leader's target and keeps the range its temper likes
 	// strains keep their own range: lancers stand off, husks and leeches close in
-	float reach = 0.75f;
-	if (c.side == BattleSide::Purger)
-		switch (c.strain) {
-		case Strain::Lancer: reach = 0.9f; break;
-		case Strain::Husk: reach = 0.35f; break;
-		case Strain::Leech: reach = 0.4f; break;
-		case Strain::Cruiser: reach = 0.7f; break;		// stands off, about as far as an icebreaker reaches
-		case Strain::Bombarder: reach = 0.6f; break;	// well outside its shells' minimum range
-		default: reach = 0.5f; break;
-		}
+	float reach = tactic(c).reach;
 	if (c.kind == AgentKind::Wingman) {
 		if (c.temper == Temper::Cautious && c.hull * 4 < c.maxHull) {
 			// hurt: out through the ring, away from the fight
@@ -401,7 +537,10 @@ void aiPlot(Battle& b, int u)
 	// outranges (unless the target is too close for its guns, when it backs off as it
 	// planned)
 	const float arc = narrowestArc(c), gap = glm::distance(c.pos, t.pos);
-	if (arc < kAllRound && gap <= maxReach(c) * 1.2f && gap >= minReach(c)) {
+	if (c.side == BattleSide::Purger || c.side == BattleSide::Pirate) {
+		// Purgers and black-hats play their strain (tacticalMove())
+		c.plot = tacticalMove(b, u, best, c.plot);
+	} else if (arc < kAllRound && gap <= maxReach(c) * 1.2f && gap >= minReach(c)) {
 		const glm::vec2 wanted = steer(b, u, c.plot);
 		glm::vec2 best = c.plot;
 		float bestCost = 1e9f;
@@ -417,9 +556,8 @@ void aiPlot(Battle& b, int u)
 				float threat = 0.f;
 				for (int j = 0; j < int(b.units.size()); ++j) {
 					const Combatant& o = b.units[size_t(j)];
-					// rigs and daemons only (Purgers press in), and only from an enemy it outranges:
-					// one that reaches as far it cannot keep away from
-					if (c.side == BattleSide::Purger || !o.active() || !b.hostile(u, j) || maxReach(o) >= maxReach(c)) continue;
+					// only from an enemy it outranges: one that reaches as far it cannot keep away from
+					if (!o.active() || !b.hostile(u, j) || maxReach(o) >= maxReach(c)) continue;
 					threat += std::max(0.f, maxReach(o) + 1.f - glm::distance(end, o.pos + (o.pos - o.from)));
 				}
 				const float cost = glm::distance(end, wanted) + (off > arc ? 6.f + 3.f * (off - arc) : 0.f) + threat;

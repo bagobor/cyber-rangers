@@ -62,6 +62,9 @@ Saves stay in the browser.
   courses; ships steer in curves. Each hull type turns at its own rate, the engines add to it,
   and a turn costs way. Icebreakers and frag packets fire only within an arc off the nose, so
   you turn to bring them to bear or back off on thrusters with the guns kept on the enemy.
+  Each Purger strain fights its own way: swarms flank out of your arcs and press in as a pack,
+  Lancers, Cruisers and Bombarders stand off where they outrange you, Hex code goes for your
+  firewall, and a pack finishes whoever is hurt.
   Swarms left alone in a subnet dig in: a mark stronger every 10 cycles, to Mk IV, and more
   of them.
 - Rig fitting: six chassis, an energy core whose mark the chassis caps (it powers the firewall

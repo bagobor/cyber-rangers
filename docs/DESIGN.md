@@ -1476,7 +1476,8 @@ its thrusters with the nose kept on the enemy (`steerFrom()`).
 **The AI** (`aiPlot()`), when its narrowest gun fires only ahead and its target is near, weighs
 its planned move, a turn on the spot, a back-off and half and full moves in 16 ways. It takes
 the one that ends nearest the plan with the target in that gun's arc. Rigs, wingmen and
-daemons also keep out of the reach of enemies they outrange; Purgers press in.
+daemons also keep out of the reach of enemies they outrange; Purgers press in (since
+"enemy tactics" below, each strain plays its own way).
 
 **What you see.** Each gun's reach draws as a wedge the way the rig faces (the logic-bomb as a
 ring), at the rig and at the end of a plotted move. A hostile gets a tick ring for a gun only
@@ -1513,6 +1514,83 @@ The war without the player (`network_size`) does not move: every network stays w
 of its fallen shares, and the default network's Mesh falls in 16 of 20 (15).
 
 Battles are not saved, so arcs and turn rates need no save version.
+
+## After milestone 8: enemy tactics
+
+Purgers and black-hats now fight the way their strain is built (`tacticalMove()` in battle.cpp,
+called from `aiPlot()`). Each round a unit weighs its plan, holding (turned toward its target),
+a back-off on its thrusters and half and full moves in 16 ways, and takes the one that scores
+best a round ahead:
+
+- **Gain:** what its guns can deal from the end of the move, gun by gun, to the best enemy in
+  range and in arc (its target counts 25% more, the enemy's evasion counts against it). A gun's
+  worth is `gunValue()`: damage times hit chance over its reload, splash 30% more, a gun on
+  cooldown a third.
+- **Danger:** what the enemy guns that can bear on that spot deal (in range, with a turn's
+  worth of arc), times the strain's caution, which climbs to 2.5 times as the unit's hull runs
+  out.
+  Danger counts only enemies the unit can keep away from: slower than it and, for a ranged
+  strain, outranged by it. Against a faster enemy, keeping away only costs damage.
+- **Shared exposure:** one gun fires at one target a round. A gun that bears on three pack
+  mates counts a third against each, unless the unit is that gun's target. Packs press in
+  together instead of each one hanging back alone.
+- **Pull:** the distance from where its plan ends (1.5 a step for close-in strains, 2 for the
+  rest), which keeps it closing to its strain's range.
+
+| Strain | Closes to (share of its reach) | Caution | How it plays |
+|---|---|---|---|
+| Swarm | 0.5 | 0.5 | flanks out of the guns' arcs, then swarms in |
+| Leech | 0.4 | 1.0 | frail: comes in from behind |
+| Husk | 0.35 | 0.15 | armour: shrugs off the guns and presses in |
+| Lancer | 0.9 | 0.9 | stands off with its lance on the target |
+| Hex | 0.5 | 0.5 | goes for a firewall to strip |
+| Brood | 0.7 | 1.1 | hangs back and compiles mites |
+| Cruiser | 0.7 | 1.1 | salvos from out of the rig's reach |
+| Bombarder | 0.6 | 1.3 | artillery: far off, never close |
+| mites | 0.5 | 0.3 | throwaway |
+| black-hats | 0.75 | 0.8 | as before |
+
+**Targets.** A Purger scores each enemy by distance plus three times its share of hull and
+firewall left, so a pack finishes the hurt one. It keeps its target unless another scores 1.5
+better. Hex code (not its mites) takes 2 off a target with its firewall up. Black-hats keep
+going for the weakest.
+
+The shell dodge stays as it was. Rigs, wingmen and daemons keep the older facing rule.
+
+Fight probe (`tools/balance/strain_fight.cpp`, 200 seeds; firing arcs (e6ce4fb) → tactics):
+
+| Fight | Rig won |
+|---|---|
+| starting rig vs 3, cycle 20 | 87.5% → 88% |
+| Bulwark Mk II vs 6, cycle 100 | 49% → 43.5% |
+| Bulwark Mk II vs 6, cycle 150 | 51.5% → 49.5% |
+| Bulwark Mk II vs 6 plain swarms, cycle 100 | 34% → 14% |
+| Bulwark Mk II vs 6, 2 Leeches, cycle 150 | 67% → 64.5% |
+| Bulwark Mk II vs 6, 2 Husks, cycle 150 | 22.5% → 19% |
+| Bulwark Mk II vs 6, 2 Lancers, cycle 150 | 49.5% → 53.5% |
+| Bulwark Mk II vs 6, 6 Lancers, cycle 150 | 29% → 25% |
+| Bulwark Mk II vs 6, 2 Hex, cycle 150 | 42% → 37.5% |
+| Bulwark Mk II vs 6, 2 Broods, cycle 150 | 0% → 0% |
+| Bulwark Mk II vs 6, 2 Cruisers, cycle 150 | 60.5% → 61.5% |
+| Bulwark Mk II vs 6, 2 Bombarders, cycle 150 | 80.5% → 75.5% |
+| the same, no dodge | 19.5% → 9% |
+| Arbiter Mk III vs 6 Cruisers, cycle 200 | 48% → 50.5% |
+| Arbiter Mk III vs 8, cycle 200 | 93.5% → 95.5% |
+| Leviathan Mk IV vs 8, cycle 250 | 100% → 100% |
+
+Packs gain the most: six plain swarms now flank the slow Bulwark and win 86% of the time. Two
+Broods beat the Bulwark at cycle 150 before and after. Lancer and Cruiser pairs moved within the
+noise of 200 seeds (about 3.5 points). The war without the player (`network_size`) does not
+move: 72% of the default network fallen by cycle 200, the Mesh in 16 of 20.
+
+First tries: a unit that counted every enemy gun against itself hung back and the rig won
+nearly every fight; sharing exposure fixed it. A filter that dropped moves ending near the ring
+dropped the Cruisers' own plan, and kiting from faster rigs cost them their damage; the Arbiter
+then beat six Cruisers 98% of the time. A spacing term (keep apart from pack mates) weakened
+swarms. A Husk screen (a post between the enemy and its back line) cost mixed packs their
+damage: posted a third of the way out, it let the Bulwark win 55% at cycle 100, up from 44%,
+and posted further forward it changed nothing, because nothing in a battle blocks a shot or a
+path. The screen was dropped.
 
 ## Later milestones
 

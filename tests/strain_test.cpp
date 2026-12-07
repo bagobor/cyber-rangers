@@ -440,3 +440,34 @@ TEST_CASE("a Bombarder cannot shell what is close, and the AI steers out of a sh
 	CHECK_FALSE(underStrike(b, b.player, steer(b, b.player, me.plot)));
 	CHECK_FALSE(underStrike(b, u, b.units[size_t(u)].pos));	// its own shell does not threaten it
 }
+
+TEST_CASE("Purgers go for the hurt; hex code goes for a firewall to strip")
+{
+	World w = arena(Strain::Swarm, 100);
+	Battle b = startBattle(w, w.me().subnet);
+	const int u = purgerUnit(b);
+	REQUIRE(u >= 0);
+	// a second hostile for the swarm: a daemon as strong as the rig, as far off the other way
+	Combatant d = b.units[size_t(b.player)];
+	d.agent = -1;
+	d.kind = AgentKind::Ranger;
+	b.units.push_back(d);
+	const int daemon = int(b.units.size()) - 1;
+	Combatant& me = b.units[size_t(b.player)];
+	Combatant& other = b.units[size_t(daemon)];
+	b.units[size_t(u)].pos = b.units[size_t(u)].from = glm::vec2(0.f);
+	me.pos = me.from = glm::vec2(5.f, 0.f);
+	other.pos = other.from = glm::vec2(-5.2f, 0.f);	// a little further
+	CHECK(aiTarget(b, u) == b.player);
+	// hurt, the further one draws the pack
+	other.hull = other.maxHull / 5;
+	CHECK(aiTarget(b, u) == daemon);
+	// hex code wants a firewall to strip: the rig's, over a daemon with none, though it is hurt less
+	other.hull = other.maxHull;
+	other.firewall = other.maxFirewall = 0;
+	me.maxFirewall = std::max(me.maxFirewall, 20);
+	me.firewall = me.maxFirewall;
+	me.pos = me.from = glm::vec2(5.4f, 0.f);
+	b.units[size_t(u)].strain = Strain::Hex;
+	CHECK(aiTarget(b, u) == b.player);
+}
