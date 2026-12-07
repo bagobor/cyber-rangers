@@ -291,16 +291,20 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 	for (const RiftBullet& b : r.bullets) {
 		const glm::vec3 p = toWorld(b.pos);
 		if (b.hostile && b.homing) {
-			// a Carrier's rocket: an arrowhead and a long smoke trail of pixels
-			const glm::vec2 f = glm::length(b.vel) > 0.f ? glm::normalize(b.vel) : glm::vec2(1.f, 0.f);
-			const glm::vec2 side{ -f.y, f.x };
+			// a Carrier's rocket: a small arrowhead and a long exhaust trail
+			constexpr float kSize = 0.75f, kTrail = 1.3f;	// the drawing only: the hit radius stays b.radius
+			const float speed = glm::length(b.vel);
+			const glm::vec2 f = speed > 0.f ? b.vel / speed : glm::vec2(1.f, 0.f);
+			const glm::vec2 side{ -f.y, f.x }, back = b.pos - f * (0.4f * kSize);
 			const glm::vec4 c = ui::shock * glm::vec4(1.4f, 1.4f, 1.4f, 1.f);
-			const glm::vec3 nose = toWorld(b.pos + f * 0.7f), l = toWorld(b.pos - f * 0.4f + side * 0.42f), rr = toWorld(b.pos - f * 0.4f - side * 0.42f);
+			const glm::vec3 nose = toWorld(b.pos + f * (0.7f * kSize)), l = toWorld(back + side * (0.42f * kSize)),
+							rr = toWorld(back - side * (0.42f * kSize));
 			segment(lines, nose, l, c, c);
 			segment(lines, l, rr, c, c);
 			segment(lines, rr, nose, c, c);
-			segment(lines, toWorld(b.pos - f * 0.4f), toWorld(b.pos - b.vel * 0.25f), c * glm::vec4(1, 1, 1, 0.8f), c * glm::vec4(1, 1, 1, 0.f));
-			circle(lines, p, 0.38f, c * glm::vec4(1, 1, 1, 0.45f + 0.35f * std::sin(m_time * 20.f)), 10);
+			const float trail = kTrail * std::max(0.f, 0.25f * speed - 0.4f);	// a quarter second of flight
+			segment(lines, toWorld(back), toWorld(back - f * trail), c * glm::vec4(1, 1, 1, 0.8f), c * glm::vec4(1, 1, 1, 0.f));
+			circle(lines, p, 0.38f * kSize, c * glm::vec4(1, 1, 1, 0.45f + 0.35f * std::sin(m_time * 20.f)), 10);
 		} else if (b.hostile) {
 			const glm::vec3 tail = toWorld(b.pos - b.vel * 0.035f);
 			segment(lines, tail, p, kHostileShot * glm::vec4(1, 1, 1, 0.2f), kHostileShot);

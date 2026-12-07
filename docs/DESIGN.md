@@ -1725,6 +1725,10 @@ Carrier meets twice the rockets coming in behind the rig.
 (`kRocketDamage`, 12 before), and flies 10% faster again: 10.78 units a second (9.8),
 7.6 out of the launch tubes (6.9).
 
+**Smaller rockets, longer trails.** The view draws each rocket's arrowhead and halo 25% smaller
+and its exhaust trail 30% longer: a quarter second of flight, less the arrowhead, times 1.3
+(`kSize`, `kTrail` in `rift_view.cpp`). The hit radius stays 0.35.
+
 The autopilot still shoots 96–98% of the rockets down, so its clears hardly move (F60 E58
 D55 C18 B4 A0, against F60 E58 D57 C17 B5 A0). The probe's `FOCUS=1` mode keeps the
 autopilot's guns on the Carrier, as a player chasing the kill does, and counts the hull the
