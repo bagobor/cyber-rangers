@@ -1785,6 +1785,25 @@ New rifts open a little less often, since at most two are open at once and each 
 longer. AI Rangers one jump away or on the spot take more of them for the same reason; the
 "reachable" row counts only the clock, not a Ranger getting there first.
 
+## After milestone 8: enemy attack effects
+
+An audit of every enemy attack in headless captures found the Cruiser's barrage and the
+Bombarder's shells already strong. The common attacks looked thin, so they now carry additive
+glow sprites over their line work. The sim did not change; only the drawing did.
+
+| Attack | Who fires it | Before | After |
+|---|---|---|---|
+| Purge spike | Swarm, Leech, Husk, Brood | a thin arc for 0.26 s | a muzzle glow, a jagged arc with a white core and two forks for 0.42 s, a flash and 7 sparks on the hit |
+| Hex spike | Hex | the same arc in violet | the spike above, plus two turning hexagons where it lands |
+| Purge lance | Lancer | a faint streak | a charge star with a glint at the muzzle, a glowing spear with a white core, a flash, a widening ring and 8 sparks on impact |
+| Rift bullets | Turret, Sentinel, Warden | a hollow red circle | a red orb with a white core and a glowing wake |
+| Carrier rockets | Carrier | an arrowhead and a line | a burning motor, a white-hot nozzle and 14 exhaust puffs that cool from amber to grey |
+| Carrier shockwave | Carrier | a line ring | glowing beads along the ring between its gaps |
+
+A rift hit that lands on bare hull (firewall at 0) also plays a small `hull_hit` behind the
+spark, at most two a frame. The rift glow sprites go out in one particle batch
+(`RiftView::kGlowId`), drawn after the line work.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

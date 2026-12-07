@@ -278,10 +278,33 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 				true);
 	}
 
+	// the hostile fire glows: additive sprites over the line work (orbs, exhaust, the shockwave's rim)
+	std::vector<fx::ParticleVisual> glow;
+	auto sprite = [&](glm::vec3 p, float size, glm::vec4 c) {
+		fx::ParticleVisual v;
+		v.pos = p;
+		v.size = size;
+		v.color = c;
+		v.id = uint32_t(glow.size()) + 1u;
+		glow.push_back(v);
+	};
+
 	// shockwaves on their way out, fading as they near their reach
 	for (const RiftShock& s : r.shocks) {
 		const float fade = 1.f - std::clamp(s.radius / kShockReach, 0.f, 1.f);
 		const glm::vec3 c = toWorld(s.pos, 0.08f);
+		// a burning rim: glow beads round each arc between the gaps, brightest while young
+		const float step = 2.f * kPi / float(kShockGaps), rad = s.radius * kScale;
+		const int beads = std::clamp(int(rad * 6.f), 6, 48);
+		for (int k = 0; k < kShockGaps; ++k) {
+			const float g0 = s.gapAt + step * float(k) + 0.5f * kShockGapWidth, g1 = s.gapAt + step * float(k + 1) - 0.5f * kShockGapWidth;
+			for (int j = 0; j <= beads; ++j) {
+				const float a = g0 + (g1 - g0) * float(j) / float(beads);
+				const glm::vec3 p = c + glm::vec3(std::cos(a), 0.f, std::sin(a)) * rad;
+				sprite(p, 0.6f, ui::shock * glm::vec4(1.3f, 1.2f, 1.1f, 0.5f * fade));
+				if (j % 2 == 0) sprite(p, 0.18f, glm::vec4(1.f, 0.95f, 0.85f, 0.75f * fade));
+			}
+		}
 		gappedRing(lines, c, s.radius * kScale, s.gapAt, ui::shock * glm::vec4(1.4f, 1.4f, 1.4f, 0.3f + 0.7f * fade));
 		gappedRing(lines, c, std::max(0.f, s.radius - 0.5f) * kScale, s.gapAt, ui::shock * glm::vec4(1, 1, 1, 0.35f * fade));
 		gappedRing(lines, c + glm::vec3(0.f, 0.15f, 0.f), s.radius * kScale, s.gapAt, ui::shock * glm::vec4(1, 1, 1, 0.25f * fade));
@@ -305,16 +328,44 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 			const float trail = kTrail * std::max(0.f, 0.25f * speed - 0.4f);	// a quarter second of flight
 			segment(lines, toWorld(back), toWorld(back - f * trail), c * glm::vec4(1, 1, 1, 0.8f), c * glm::vec4(1, 1, 1, 0.f));
 			circle(lines, p, 0.38f * kSize, c * glm::vec4(1, 1, 1, 0.45f + 0.35f * std::sin(m_time * 20.f)), 10);
+			// the motor's glow and its exhaust: hot at the nozzle, cooling and spreading behind
+			const float flick = 0.8f + 0.2f * std::sin(m_time * 60.f + b.pos.x * 7.f);
+			sprite(toWorld(b.pos), 0.8f * kSize * flick, ui::shock * glm::vec4(1.4f, 1.3f, 1.1f, 0.85f));
+			sprite(toWorld(back), 0.4f * flick, glm::vec4(1.f, 0.95f, 0.8f, 1.f));
+			for (int j = 1; j <= 14; ++j) {
+				const float k = float(j) / 14.f;
+				const glm::vec4 smoke = j < 6 ? ui::shock * glm::vec4(1.4f, 1.15f, 0.9f, 0.85f * (1.f - k)) : glm::vec4(0.75f, 0.6f, 0.65f, 0.4f * (1.f - k));
+				sprite(toWorld(back - f * trail * k), 0.18f + 0.36f * k, smoke);
+			}
 		} else if (b.hostile) {
 			const glm::vec3 tail = toWorld(b.pos - b.vel * 0.035f);
 			segment(lines, tail, p, kHostileShot * glm::vec4(1, 1, 1, 0.2f), kHostileShot);
 			circle(lines, p, b.radius * kScale, kHostileShot, 8, m_time * 5.f);
+			// a hot orb: a white core in a red halo, a short glowing wake
+			const float flick = 0.85f + 0.15f * std::sin(m_time * 40.f + b.pos.y * 5.f);
+			sprite(p, b.radius * kScale * 5.f * flick, kHostileShot * glm::vec4(1.4f, 1.2f, 1.1f, 0.85f));
+			sprite(p, b.radius * kScale * 1.4f, glm::vec4(1.f, 0.92f, 0.85f, 1.f));
+			for (int j = 1; j <= 5; ++j) {
+				const float k = float(j) / 5.f;
+				sprite(toWorld(b.pos - b.vel * 0.03f * k), b.radius * kScale * (2.6f - 1.4f * k), kHostileShot * glm::vec4(1.2f, 1.1f, 1.f, 0.45f * (1.f - k)));
+			}
 		} else {
 			const glm::vec4 col = weaponColor(b.weapon);
 			const glm::vec3 tail = toWorld(b.pos - b.vel * (b.homing ? 0.08f : 0.025f));
 			segment(lines, tail, p, col * glm::vec4(1, 1, 1, 0.1f), col);
 			if (b.homing) circle(lines, p, 0.12f, col, 6, m_time * 8.f);
 		}
+	}
+	if (!glow.empty()) {
+		fx::ParticleBatch batch;
+		batch.trackId = kGlowId;
+		batch.texture = "glow";
+		batch.blend = fx::BlendMode::Additive;
+		batch.orient = fx::ParticleOrient::Camera;
+		batch.first = list.particles.size();
+		batch.count = glow.size();
+		list.particles.insert(list.particles.end(), glow.begin(), glow.end());
+		list.batches.push_back(std::move(batch));
 	}
 
 	// the rig and its aim

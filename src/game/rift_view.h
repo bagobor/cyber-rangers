@@ -46,6 +46,7 @@ private:
 	static constexpr uint32_t kShipId = 600001u;
 	static constexpr uint32_t kGhostId = 600900u;	///< the corrupted rig's glitch ghost
 	static constexpr uint32_t kExitId = 600002u;
+	static constexpr uint32_t kGlowId = 600003u;	///< the hostile fire's glow sprites
 	static uint32_t enemyId(int id) { return 610000u + uint32_t(id); }
 
 	const Meshes& m_meshes;

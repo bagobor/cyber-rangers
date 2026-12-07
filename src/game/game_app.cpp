@@ -1606,7 +1606,7 @@ void GameApp::frame(float dt, bool capture)
 		const RiftInput in = riftInput();
 		riftAim = in.aim;
 		riftAdvance(r, in, dt);
-		int sparks = 0, flares = 0;
+		int sparks = 0, flares = 0, hullHits = 0;
 		// a Carrier's shield layers ripple like a battle firewall: the honeycomb shows
 		// where the shot met the layer and runs out from there (the effect's shell is
 		// kFlareShell across at scale 1); the inner layer in its own colour
@@ -1635,7 +1635,10 @@ void GameApp::frame(float dt, bool capture)
 				if (sparks++ < 4) m_effects.spawn("hit_spark", RiftView::toWorld(e.pos));
 				break;
 			case RiftEvent::Type::Kill: m_effects.spawn("purge_burst", RiftView::toWorld(e.pos)); break;
-			case RiftEvent::Type::PlayerHit: m_effects.spawn("hit_spark", RiftView::toWorld(e.pos)); break;
+			case RiftEvent::Type::PlayerHit:	// a spark, and a hull hit behind it once the firewall is down
+				m_effects.spawn("hit_spark", RiftView::toWorld(e.pos));
+				if (r.firewall <= 0.f && hullHits++ < 2) m_effects.spawn("hull_hit", RiftView::toWorld(e.pos), 0.f, glm::vec4(1.f), 0.8f);
+				break;
 			case RiftEvent::Type::ExitOpen: m_effects.spawn("liberation", RiftView::toWorld(e.pos, 0.f)); break;
 			case RiftEvent::Type::ShieldBreak: {
 				const auto [scale, yaw, tint] = shell(e);

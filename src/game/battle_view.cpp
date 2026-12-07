@@ -327,19 +327,45 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 			break;
 		}
 		case Weapon::PurgeLance: {
-			// a long red spear thrown from far off: a bright head and a tapering streak
-			if (t > fly + 0.12f) break;
+			// a long red spear thrown from far off: a glint as it charges, a white-hot core in a
+			// red sheath, a tapering streak behind it; it lands in a flash, a shock ring and sparks
+			constexpr float kAfter = 0.3f;
+			if (t > fly + kAfter) break;
 			const float q = std::min(1.f, t / fly);
-			const float fade = 1.f - smooth((t - fly) / 0.12f);
+			const float fade = 1.f - smooth((t - fly) / kAfter);
+			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
+			const glm::vec3 side{ -d.z, 0.f, d.x };
+			if (q < 0.35f) {	// the charge: a star at the muzzle, flaring then gone
+				const float c = 1.f - q / 0.35f;
+				const float flick = 0.8f + 0.2f * std::sin(m_time * 80.f + float(i));
+				sprite(a, 0.5f * c * flick, col * glm::vec4(1.4f, 1.3f, 1.2f, c));
+				sprite(a, 0.18f * c, white * glm::vec4(1, 1, 1, c));
+				segment(lines, a - side * 0.35f * c, a + side * 0.35f * c, white * glm::vec4(1, 1, 1, 0.f), white * glm::vec4(1, 1, 1, c));
+			}
 			const glm::vec3 head = glm::mix(a, z, smooth(q));
-			const glm::vec3 tail = glm::mix(a, z, std::max(0.f, smooth(q) - 0.45f));
-			for (int j = 0; j <= 12; ++j) {
-				const float k = float(j) / 12.f;
-				sprite(glm::mix(tail, head, k), 0.05f + 0.16f * k, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.75f * k * fade));
+			const glm::vec3 tail = glm::mix(a, z, std::max(0.f, smooth(q) - 0.6f));
+			for (int j = 0; j <= 24; ++j) {
+				const float k = float(j) / 24.f;
+				const glm::vec3 p = glm::mix(tail, head, k);
+				sprite(p, 0.08f + 0.26f * k, col * glm::vec4(1.2f, 1.1f, 1.f, 0.6f * k * fade));
+				if (j % 2 == 0) sprite(p, 0.03f + 0.07f * k, white * glm::vec4(1, 1, 1, 0.8f * k * fade));
 			}
 			segment(lines, tail, head, col * glm::vec4(0.6f, 0.6f, 0.6f, 0.f), white * glm::vec4(1, 1, 1, fade));
-			sprite(head, 0.22f, white * glm::vec4(1, 1, 1, fade));
-			if (q >= 1.f) sprite(z, 0.55f, col * glm::vec4(1.3f, 1.3f, 1.3f, fade));
+			if (q < 1.f) {
+				sprite(head, 0.5f, col * glm::vec4(1.4f, 1.3f, 1.2f, 1.f));
+				sprite(head, 0.24f, white);
+			} else {
+				const float e = (t - fly) / kAfter;
+				sprite(z, 0.7f + 0.6f * smooth(e), col * glm::vec4(1.5f, 1.3f, 1.2f, fade));
+				if (e < 0.4f) sprite(z, 0.45f, white * glm::vec4(1, 1, 1, 1.f - e / 0.4f));
+				circle(lines, z + up * 0.04f, 0.15f + 0.9f * smooth(e), col * glm::vec4(1.4f, 1.3f, 1.2f, fade), 24);
+				for (int k = 0; k < 8; ++k) {	// sparks thrown on along the spear's line
+					const uint32_t h = uint32_t(i) * 613u + uint32_t(k) * 7919u;
+					const float ang = (hash01(h) - 0.5f) * 2.2f;
+					const glm::vec3 dir = d * std::cos(ang) + side * std::sin(ang) + up * (0.3f + 0.6f * hash01(h + 1u));
+					sprite(z + dir * (0.2f + 0.9f * hash01(h + 2u)) * smooth(e), 0.06f, col * glm::vec4(1.6f, 1.4f, 1.2f, fade));
+				}
+			}
 			break;
 		}
 		case Weapon::PurgeMissile: {
@@ -412,32 +438,77 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 		}
 		case Weapon::HexSpike:
 		case Weapon::PurgeSpike: {
-			// a crackling arc that jumps to the target and redraws itself
-			const float life = 0.26f;
+			// a crackling arc that jumps to the target and redraws itself: it charges at the
+			// muzzle, forks as it crawls across, and bursts in sparks where it bites; a hex
+			// spike leaves a turning hexagon of green glyph-light
+			const float life = 0.42f;
 			if (t > life) break;
+			const bool hex = s.weapon == Weapon::HexSpike;
 			const float reach = std::min(1.f, t / fly);
 			const float fade = 1.f - smooth((t - fly) / (life - fly));
 			const glm::vec3 end = glm::mix(a, z, reach);
 			const glm::vec3 d = glm::normalize(end - a + glm::vec3(1e-4f));
 			const glm::vec3 side{ -d.z, 0.f, d.x };
 			const uint32_t frame = uint32_t(m_time * 30.f);
-			const int n = 9;
-			glm::vec3 prev = a;
+			const glm::vec4 hot = col * glm::vec4(1.6f, 1.6f, 1.6f, fade);
+			const float flick = 0.75f + 0.25f * std::sin(m_time * 95.f + float(i) * 2.3f);
+			sprite(a, 0.32f * flick * (0.4f + 0.6f * fade), col * glm::vec4(1.3f, 1.3f, 1.3f, fade));	// the muzzle
+			const int n = 12;
+			glm::vec3 pts[n + 1];
+			pts[0] = a;
 			for (int k = 1; k <= n; ++k) {
 				const float q = float(k) / float(n);
 				glm::vec3 p = glm::mix(a, end, q);
 				if (k < n) {
 					const uint32_t h = uint32_t(i) * 977u + uint32_t(k) * 131u + frame * 7919u;
-					p += side * (hash01(h) - 0.5f) * 0.32f + up * (hash01(h + 1u) - 0.5f) * 0.2f;
+					p += side * (hash01(h) - 0.5f) * 0.4f + up * (hash01(h + 1u) - 0.5f) * 0.24f;
 				}
-				segment(lines, prev, p, col * glm::vec4(1.4f, 1.4f, 1.4f, fade), col * glm::vec4(1.4f, 1.4f, 1.4f, fade));
-				sprite(p, 0.14f, col * glm::vec4(1.1f, 1.1f, 1.1f, 0.6f * fade));
-				prev = p;
+				pts[k] = p;
 			}
-			if (reach >= 1.f) sprite(end, 0.4f, col * glm::vec4(1.2f, 1.2f, 1.2f, fade));
-			// hex code: a hexagon of green glyph-light where it lands
-			if (s.weapon == Weapon::HexSpike && reach >= 1.f && s.hit)
-				circle(lines, end + up * 0.05f, 0.35f + 0.25f * (1.f - fade), col * glm::vec4(1.3f, 1.3f, 1.3f, fade), 6);
+			for (int k = 1; k <= n; ++k) {
+				segment(lines, pts[k - 1], pts[k], hot, hot);
+				segment(lines, pts[k - 1] + up * 0.02f, pts[k] + up * 0.02f, white * glm::vec4(1, 1, 1, 0.7f * fade), white * glm::vec4(1, 1, 1, 0.7f * fade));
+				for (int m = 0; m < 3; ++m) {	// the glow along each link
+					const glm::vec3 p = glm::mix(pts[k - 1], pts[k], (float(m) + 0.5f) / 3.f);
+					sprite(p, 0.17f * flick, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.55f * fade));
+					sprite(p, 0.05f, white * glm::vec4(1, 1, 1, 0.75f * fade));
+				}
+			}
+			for (int f = 0; f < 2; ++f) {	// two forks that branch off and die
+				const uint32_t h = uint32_t(i) * 389u + uint32_t(f) * 104729u + frame * 31u;
+				const int from = 2 + int(hash01(h) * float(n - 4));
+				glm::vec3 p = pts[from];
+				const float sgn = hash01(h + 1u) < 0.5f ? -1.f : 1.f;
+				for (int k = 0; k < 3; ++k) {
+					const glm::vec3 q = p + d * 0.14f + side * sgn * (0.1f + 0.12f * hash01(h + 2u + uint32_t(k))) + up * (hash01(h + 5u + uint32_t(k)) - 0.5f) * 0.1f;
+					const float a2 = 0.8f * fade * (1.f - float(k) / 3.f);
+					segment(lines, p, q, col * glm::vec4(1.4f, 1.4f, 1.4f, a2), col * glm::vec4(1.4f, 1.4f, 1.4f, a2 * 0.5f));
+					sprite(q, 0.08f, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.4f * a2));
+					p = q;
+				}
+			}
+			if (reach >= 1.f) {
+				const float e = (t - fly) / (life - fly);
+				sprite(end, (0.45f + 0.35f * smooth(e)) * flick, col * glm::vec4(1.4f, 1.4f, 1.4f, fade));
+				if (e < 0.3f) sprite(end, 0.3f, white * glm::vec4(1, 1, 1, 1.f - e / 0.3f));
+				for (int k = 0; k < 7; ++k) {	// sparks scatter off the bite
+					const uint32_t h = uint32_t(i) * 2731u + uint32_t(k) * 6151u;
+					const float ang = hash01(h) * 6.2832f;
+					const glm::vec3 dir = glm::vec3(std::cos(ang), 0.4f + 0.8f * hash01(h + 1u), std::sin(ang));
+					sprite(end + dir * (0.15f + 0.45f * hash01(h + 2u)) * smooth(e) - up * 0.3f * e * e, 0.05f, col * glm::vec4(1.6f, 1.6f, 1.6f, fade));
+				}
+				// hex code: a hexagon of green glyph-light where it lands, turning as it grows
+				if (hex && s.hit) {
+					auto hexagon = [&](glm::vec3 c, float r, float turn, glm::vec4 hc) {
+						for (int k = 0; k < 6; ++k) {
+							const float a0 = turn + 1.0472f * float(k), a1 = a0 + 1.0472f;
+							segment(lines, c + glm::vec3(std::cos(a0), 0.f, std::sin(a0)) * r, c + glm::vec3(std::cos(a1), 0.f, std::sin(a1)) * r, hc, hc);
+						}
+					};
+					hexagon(end + up * 0.05f, 0.35f + 0.35f * smooth(e), 1.2f * e, col * glm::vec4(1.4f, 1.4f, 1.4f, fade));
+					hexagon(end + up * 0.08f, 0.2f + 0.2f * smooth(e), -1.8f * e, col * glm::vec4(1.2f, 1.2f, 1.2f, 0.6f * fade));
+				}
+			}
 			break;
 		}
 		}
