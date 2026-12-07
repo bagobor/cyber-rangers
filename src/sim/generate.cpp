@@ -31,6 +31,13 @@ const char* kRangerHandles[] = { "Kestrel", "Nullbyte", "Mara Vey", "Ostrander",
 
 const char* kPirateHandles[] = { "Grin", "Lockjaw", "Mirrorshade", "Static Pete", "The Lien", "Smokescreen" };
 
+// the player's random handles (randomHandle()): a word from each list, now and then a tag
+const char* kHandleFirst[] = { "Cipher", "Ghost", "Vector", "Echo", "Shard", "Lumen", "Flux", "Nova", "Raster", "Sigil",
+	"Tracer", "Kernel", "Proxy", "Cobalt", "Neon", "Quartz", "Relay", "Socket", "Vesper", "Mercury", "Jinx", "Ember",
+	"Onyx", "Pixel" };
+const char* kHandleLast[] = { "Wren", "Fox", "Runner", "Kite", "Lark", "Drake", "Vale", "Jackal", "Heron", "Moth",
+	"Viper", "Hollow", "Spark", "Reed", "Marlow", "Quill", "Rider", "Shrike", "Talon", "Cross", "Locke", "Wolfe" };
+
 std::string capitalised(std::string s)
 {
 	if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = char(s[0] - 'a' + 'A');
@@ -121,6 +128,23 @@ const char* pressureName(Pressure p)
 	case Pressure::High: return "High";
 	}
 	return "?";
+}
+
+std::string randomHandle(Rng& rng)
+{
+	for (;;) {
+		std::string h = kHandleFirst[size_t(rng.below(int(std::size(kHandleFirst))))];
+		const int style = rng.below(4);
+		if (style == 3)	// a one-word handle with a number tag, like "Proxy-42"
+			h += "-" + std::to_string(2 + rng.below(98));
+		else
+			h += std::string(" ") + kHandleLast[size_t(rng.below(int(std::size(kHandleLast))))];
+		// never an AI Ranger's or a crew's handle
+		bool taken = false;
+		for (const char* n : kRangerHandles) taken = taken || h == n;
+		for (const char* n : kPirateHandles) taken = taken || h == n;
+		if (!taken) return h;
+	}
 }
 
 GenOptions campaignOptions(NetworkSize n, Pressure p, const std::string& handle)

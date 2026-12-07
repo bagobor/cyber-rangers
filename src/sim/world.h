@@ -478,6 +478,9 @@ struct GenOptions {
 /// A campaign's numbers from the new-game screen's choices. Every network
 /// size is bigger than the defaults above, which tests and debug runs use.
 GenOptions campaignOptions(NetworkSize n, Pressure p, const std::string& handle = {});
+/// A random handle for the player, at most 20 characters (the new-game form's
+/// limit) and never one of the AI Rangers' or black-hat crews' handles.
+std::string randomHandle(Rng& rng);
 
 struct World {
 	uint64_t seed = 0;

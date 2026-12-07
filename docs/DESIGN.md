@@ -416,7 +416,8 @@ pips, the effect now and at the next point, and a + button. The NetFeed reports 
   the player's rig on the leaderboard and in AI Rangers' news; battles still call it "You".
 - **Screens** (`src/game/hud_menu.cpp`): the title screen (CONTINUE with the newest save, NEW
   CAMPAIGN, LOAD CAMPAIGN, QUIT) over the network of the `--seed`; the new-campaign screen
-  (handle, seed with REROLL, network size, Purger pressure); the menu Esc opens on the map
+  (handle with RANDOM, seed with REROLL, network size, Purger pressure; the notes under the
+  choices read their numbers from `campaignOptions()`); the menu Esc opens on the map
   (resume, save, load, new campaign, quit to the title); the save and load screens with a row a
   slot. A plain run starts on the title; `--seed` or `--turns` start a Standard campaign at
   once, as before.
@@ -1861,6 +1862,20 @@ Rift shots stay in code too, since rift bullets carry no stable id to drive an e
 | Turret, Sentinel, Warden bullets | a turning red diamond round a white pixel, a dotted wake |
 | Carrier rockets | a thin hexagon on the motor, a white pixel at the nozzle, a dotted trail that greys |
 | Carrier shockwave | small squares on every other bead of the rim, stepping down as it spreads |
+
+## After milestone 8: random handles, honest form notes
+
+The new-campaign screen gains a RANDOM button beside the handle. `randomHandle()` (sim) joins a
+word from each of two lists ("Echo Reed"), or tags one word with a number ("Jinx-50"), and
+skips any AI Ranger's or crew's handle. The longest it makes is 14 characters; the form takes 20.
+
+A check of the difficulty choices found the wiring sound: the form's size and pressure go
+through `campaignOptions()` into `World::options`, the save keeps them, and pressure scales the
+start swarms, spawn chance, swarm cap and raid chance, and adds an offensive slot on High. The
+notes under the choices were stale, though: they still described the 14/18/26-subnet test
+networks. They now read the numbers from `campaignOptions()`, and the pressure note says what
+changes over the campaign. A test checks that each pressure reaches the generated world and
+survives a save.
 
 ## Later milestones
 

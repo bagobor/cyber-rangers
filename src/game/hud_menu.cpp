@@ -11,16 +11,28 @@ namespace cr {
 
 namespace {
 
-const char* const kSizeNotes[] = {
-	"Up to 14 subnets, 7 AI Rangers, 2 black-hat crews. A short war.",
-	"Up to 18 subnets, 10 AI Rangers, 3 black-hat crews.",
-	"Up to 26 subnets, 14 AI Rangers, 4 black-hat crews. A long war.",
-};
-const char* const kPressureNotes[] = {
-	"2 swarms at the start, and new ones spawn 30% slower.",
-	"3 swarms at the start.",
-	"5 swarms at the start, and new ones spawn 35% faster.",
-};
+// the notes under the new-game choices, read from the numbers campaignOptions() uses
+std::string sizeNote(NetworkSize n)
+{
+	const GenOptions o = campaignOptions(n, Pressure::Standard);
+	std::string s = "Up to " + std::to_string(o.subnets) + " subnets, " + std::to_string(o.rangers) + " AI Rangers, " +
+		std::to_string(o.pirates) + " black-hat crews.";
+	if (n == NetworkSize::Small) s += " A short war.";
+	if (n == NetworkSize::Large) s += " A long war.";
+	return s;
+}
+
+/// Two lines: the start, then what changes over the campaign (empty on Standard).
+std::pair<std::string, std::string> pressureNote(Pressure p)
+{
+	const GenOptions o = campaignOptions(NetworkSize::Standard, p);
+	const std::string start = std::to_string(o.startSwarms) + " swarms at the start.";
+	const int pct = int(std::lround(std::abs(o.pressure - 1.f) * 100.f));
+	if (pct == 0) return { start, "" };
+	const std::string n = std::to_string(pct);
+	if (o.pressure < 1.f) return { start, "Swarms spawn " + n + "% slower and the swarm cap drops " + n + "%." };
+	return { start, "Swarms spawn " + n + "% faster, the swarm cap rises " + n + "%, one more offensive at a time." };
+}
 
 std::string when(int64_t t)
 {
@@ -223,7 +235,13 @@ void Hud::newGameScreen(fx::Painter& p, const fx::Box& area)
 	};
 
 	label("Ranger handle");
-	field(p, { in.x0, y, in.x1, y + 32.f }, form.handle, "You (type a handle)", form.focus == 0, 0);
+	field(p, { in.x0, y, in.x1 - 130.f, y + 32.f }, form.handle, "You (type a handle)", form.focus == 0, 0);
+	if (button(p, { in.x1 - 120.f, y, in.x1, y + 32.f }, "RANDOM")) {
+		std::random_device rd;
+		Rng rng(uint64_t(rd()) << 32 ^ rd());
+		form.handle = randomHandle(rng);
+		form.focus = 0;
+	}
 	y += 46.f;
 
 	label("Network seed");
@@ -241,14 +259,16 @@ void Hud::newGameScreen(fx::Painter& p, const fx::Box& area)
 	const int n = choice(p, { in.x0, y, in.x1, y + 32.f }, { "SMALL", "STANDARD", "LARGE" }, int(form.network));
 	if (n >= 0) form.network = NetworkSize(n);
 	y += 38.f;
-	p.text(row(in, y, 16.f), kSizeNotes[int(form.network)], ui::dim, fx::Align::Left, true);
+	p.text(row(in, y, 16.f), sizeNote(form.network), ui::dim, fx::Align::Left, true);
 	y += 30.f;
 
 	label("Purger pressure");
 	const int pr = choice(p, { in.x0, y, in.x1, y + 32.f }, { "LOW", "STANDARD", "HIGH" }, int(form.pressure));
 	if (pr >= 0) form.pressure = Pressure(pr);
 	y += 38.f;
-	p.text(row(in, y, 16.f), kPressureNotes[int(form.pressure)], ui::dim, fx::Align::Left, true);
+	const auto [start, campaign] = pressureNote(form.pressure);
+	p.text(row(in, y, 16.f), start, ui::dim, fx::Align::Left, true);
+	if (!campaign.empty()) p.text(row(in, y + 17.f, 16.f), campaign, ui::dim, fx::Align::Left, true);
 
 	if (button(p, { in.x0, in.y1 - 36.f, in.x0 + 160.f, in.y1 }, "BACK  [Esc]")) menuBack();
 	if (button(p, { in.x1 - 260.f, in.y1 - 36.f, in.x1, in.y1 }, "START CAMPAIGN  [Enter]", true, true) && onStart)

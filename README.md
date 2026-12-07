@@ -180,7 +180,7 @@ layout smaller, down to 1240 by 572 window units, and turns touches into the gam
 ```
 
 The game opens on the title screen: CONTINUE loads the newest save, NEW CAMPAIGN asks for a
-handle, a seed, the network size and the Purger pressure.
+handle (RANDOM picks one), a seed, the network size and the Purger pressure.
 
 ![The new-campaign screen](docs/newgame.png)
 

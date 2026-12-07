@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <queue>
+#include <set>
 #include <sstream>
 
 using namespace cr;
@@ -178,6 +179,53 @@ TEST_CASE("saves go to files and back")
 	CHECK(back.cycle == w.cycle);
 	CHECK_FALSE(loadFromFile((dir / "missing.crsave").string(), back, &why));
 	fs::remove_all(dir);
+}
+
+TEST_CASE("the Purger pressure choice reaches the generated network")
+{
+	const Pressure pressures[] = { Pressure::Low, Pressure::Standard, Pressure::High };
+	const int swarms[] = { 2, 3, 5 };
+	const float scale[] = { 0.7f, 1.f, 1.35f };
+	for (int k = 0; k < 3; ++k) {
+		World w = generate(7, campaignOptions(NetworkSize::Standard, pressures[k]));
+		CAPTURE(std::string(pressureName(pressures[k])));
+		CHECK(w.options.difficulty == pressures[k]);
+		CHECK(w.options.pressure == doctest::Approx(scale[k]));
+		int start = 0;
+		for (const Agent& a : w.agents) start += a.kind == AgentKind::Purger && a.name.rfind("Swarm #", 0) == 0;
+		CHECK(start == swarms[k]);
+	}
+	// and it survives a save
+	World w = generate(7, campaignOptions(NetworkSize::Small, Pressure::Low));
+	std::stringstream ss;
+	writeSave(w, ss);
+	std::string why;
+	World back;
+	REQUIRE(readSave(ss, back, &why));
+	CHECK(back.options.difficulty == Pressure::Low);
+	CHECK(back.options.pressure == doctest::Approx(0.7f));
+	CHECK(back.options.startSwarms == 2);
+}
+
+TEST_CASE("random handles fit the form and never take an AI Ranger's or a crew's name")
+{
+	World w = generate(1, campaignOptions(NetworkSize::Large, Pressure::Standard));
+	std::set<std::string> ai;
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Ranger || a.kind == AgentKind::Pirate) ai.insert(a.name);
+	Rng rng(99);
+	std::set<std::string> seen;
+	for (int i = 0; i < 2000; ++i) {
+		const std::string h = randomHandle(rng);
+		CAPTURE(h);
+		CHECK(!h.empty());
+		CHECK(h.size() <= 20);
+		CHECK(ai.count(h) == 0);
+		seen.insert(h);
+	}
+	CHECK(seen.size() > 300);	// plenty of variety
+	// a random handle becomes the player's name
+	CHECK(generate(1, campaignOptions(NetworkSize::Small, Pressure::Standard, "Proxy-42")).me().name == "Proxy-42");
 }
 
 TEST_CASE("every network size and Purger pressure makes a whole, playable network")
