@@ -102,6 +102,73 @@ void addLine(std::vector<fx::LineVertex>& lines, glm::vec3 a, glm::vec3 b, glm::
 	lines.push_back({ b, c });
 }
 
+/// Infection soaking into the floor round a subnet: its reach grows with the
+/// infection and its edge crawls unevenly.
+struct Blot {
+	glm::vec2 c;
+	float reach;
+	float strength;	///< 0..1, how far the floor under it has turned
+	uint32_t seed;
+};
+
+const glm::vec3 kSick{ 1.f, 0.12f, 0.16f };
+
+/// The infection beats: a wave runs out of each infected node every 1 / kWaveRate seconds.
+constexpr float kNodeRadius = 0.66f;	///< a subnet platform's rim
+constexpr float kWaveRate = 0.2f;
+constexpr float kWaveLength = 6.f;		///< from one crest to the next: a patch holds one wave
+/// A crest is a bell about a node radius wide (down to a tenth of its height),
+/// three times steeper ahead of the peak than behind it.
+constexpr float kWaveFront = kNodeRadius / 8.6f;
+constexpr float kWaveBack = 3.f * kWaveFront;
+
+/// The wave's height, 0..1, `dist` from a node.
+float waveAt(float dist, uint32_t seed, float time)
+{
+	float x = std::fmod(dist - kWaveRate * kWaveLength * time + 0.31f * float(seed % 29u), kWaveLength);
+	if (x < 0.f) x += kWaveLength;
+	// x past the crest just gone by, which is behind the next one
+	const float ahead = x / kWaveFront, behind = (kWaveLength - x) / kWaveBack;
+	return std::max(std::exp(-0.5f * ahead * ahead), std::exp(-0.5f * behind * behind));
+}
+
+struct Taint {
+	float t = 0.f;		///< how infected, 0..1
+	float wave = 0.f;	///< the wave passing, 0..1
+};
+
+/// How far one node's infection has the floor, `dist` away at angle `a`, 0..1.
+float soaked(const Blot& b, float dist, float a, float time)
+{
+	const float s = float(b.seed);
+	const float edge = b.reach * (1.f + 0.18f * std::sin(a * 3.f + s + time * 0.3f) + 0.12f * std::sin(a * 7.f - s * 2.f - time * 0.5f));
+	const float f = std::clamp((edge - dist) / (b.reach * 0.55f), 0.f, 1.f);
+	return b.strength * f * f * (3.f - 2.f * f);
+}
+
+/// How infected the floor is at `p`.
+Taint taint(const std::vector<Blot>& blots, glm::vec3 p, float time)
+{
+	Taint out;
+	for (const Blot& b : blots) {
+		const glm::vec2 d{ p.x - b.c.x, p.z - b.c.y };
+		const float dist = glm::length(d);
+		if (dist > b.reach * 1.35f) continue;
+		const float t = soaked(b, dist, std::atan2(d.y, d.x), time);
+		if (t > out.t) out = { t, waveAt(dist, b.seed, time) };
+	}
+	return out;
+}
+
+/// A floor colour where the infection has reached it.
+glm::vec4 sicken(glm::vec4 c, Taint k)
+{
+	if (k.t <= 0.f) return c;
+	const float swell = k.t * k.wave;
+	return { glm::mix(glm::vec3(c), kSick, std::min(1.f, k.t * 1.15f)) * (1.f + 0.45f * swell),
+		std::min(1.f, c.a * (1.f + 0.35f * k.t + 2.6f * swell)) };
+}
+
 } // namespace
 
 glm::vec4 factionColor(Faction f)
@@ -353,27 +420,62 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 	// colour (kFloorClear) is the plate, which keeps it still on screen. A lit
 	// slab would move with the map and take vsd's light, and fxforge draws an
 	// unlit one over the lines.
+	// Infected subnets turn the floor round them red, with veins creeping out.
+	std::vector<Blot> blots;
+	for (int i = 0; i < int(w.subnets.size()); ++i) {
+		const Subnet& s = w.subnets[size_t(i)];
+		const float k = s.quarantined ? 1.f : s.infection;
+		if (!w.charted(i) || k <= 0.02f) continue;
+		const glm::vec3 at = subnetPos(w, i);
+		blots.push_back({ { at.x, at.z }, 1.6f + 3.4f * k, std::min(1.f, 0.45f + 0.6f * k), uint32_t(i) * 131u + 7u });
+	}
+	// a floor line, coloured end by end by what has reached it
+	// Where a wave can pass, lines are cut finer than its steep front.
+	auto floorLine = [&](glm::vec3 a, glm::vec3 b, glm::vec4 c) {
+		const glm::vec2 a2{ a.x, a.z }, ab{ b.x - a.x, b.z - a.z };
+		int pieces = 1;
+		for (const Blot& k : blots) {
+			const float u = std::clamp(glm::dot(k.c - a2, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.f, 1.f);
+			if (glm::distance(a2 + ab * u, k.c) < k.reach * 1.3f) {
+				pieces = std::max(1, int(std::ceil(glm::length(ab) / (1.3f * kWaveFront))));
+				break;
+			}
+		}
+		glm::vec3 p = a;
+		glm::vec4 cp = sicken(c, taint(blots, a, m_time));
+		for (int i = 1; i <= pieces; ++i) {
+			const glm::vec3 q = glm::mix(a, b, float(i) / float(pieces));
+			const glm::vec4 cq = sicken(c, taint(blots, q, m_time));
+			lines.push_back({ p, cp });
+			lines.push_back({ q, cq });
+			p = q;
+			cp = cq;
+		}
+	};
 	for (int k = -30; k <= 30; ++k) {
 		const float a = float(k);
 		const glm::vec4 c = k % 5 == 0 ? glm::vec4(0.05f, 0.25f, 0.32f, 0.35f) : glm::vec4(0.04f, 0.16f, 0.22f, 0.2f);
-		addLine(lines, { a, -0.11f, -30.f }, { a, -0.11f, 30.f }, c);
-		addLine(lines, { -30.f, -0.11f, a }, { 30.f, -0.11f, a }, c);
+		// in unit pieces, so a colour change stays where it is
+		for (int j = -30; j < 30; ++j) {
+			floorLine({ a, -0.11f, float(j) }, { a, -0.11f, float(j + 1) }, c);
+			floorLine({ float(j), -0.11f, a }, { float(j + 1), -0.11f, a }, c);
+		}
 	}
 	for (const Trace& t : floorTraces()) {
 		const glm::vec4 c{ 0.08f, 0.42f, 0.52f, 0.5f };
-		for (size_t k = 1; k < t.points.size(); ++k) addLine(lines, t.points[k - 1], t.points[k], c);
+		for (size_t k = 1; k < t.points.size(); ++k) floorLine(t.points[k - 1], t.points[k], c);
 		// a pad at the end
 		const glm::vec3 e = t.points.back();
 		const float r = 0.09f;
-		addLine(lines, e + glm::vec3(-r, 0, -r), e + glm::vec3(r, 0, -r), c);
-		addLine(lines, e + glm::vec3(r, 0, -r), e + glm::vec3(r, 0, r), c);
-		addLine(lines, e + glm::vec3(r, 0, r), e + glm::vec3(-r, 0, r), c);
-		addLine(lines, e + glm::vec3(-r, 0, r), e + glm::vec3(-r, 0, -r), c);
+		floorLine(e + glm::vec3(-r, 0, -r), e + glm::vec3(r, 0, -r), c);
+		floorLine(e + glm::vec3(r, 0, -r), e + glm::vec3(r, 0, r), c);
+		floorLine(e + glm::vec3(r, 0, r), e + glm::vec3(-r, 0, r), c);
+		floorLine(e + glm::vec3(-r, 0, r), e + glm::vec3(-r, 0, -r), c);
 		// the pulse runs the trace, then rests before the next
 		const float u = std::fmod(m_time * t.speed + t.phase, 1.f) * 1.6f;
 		if (u < 1.f) {
 			const float d = u * t.length;
-			addLine(lines, alongTrace(t, std::max(0.f, d - 0.35f)), alongTrace(t, d), glm::vec4(0.3f, 0.95f, 1.f, 0.85f));
+			floorLine(alongTrace(t, std::max(0.f, d - 0.35f)), alongTrace(t, d), glm::vec4(0.3f, 0.95f, 1.f, 0.85f));
 		}
 	}
 	// chips: outlined blocks with pins down their long sides
@@ -381,26 +483,81 @@ void MapView::build(const World& w, int selected, int preview, fx::RenderList& l
 		const glm::vec3 c{ std::floor((hash01(i, 80) - 0.5f) * 64.f) + 0.25f, -0.104f, std::floor((hash01(i, 81) - 0.5f) * 44.f) + 0.25f };
 		const float hw = 0.3f + 0.5f * hash01(i, 82), hd = 0.2f + 0.3f * hash01(i, 83);
 		const glm::vec4 col{ 0.1f, 0.4f, 0.5f, 0.45f };
-		addLine(lines, c + glm::vec3(-hw, 0, -hd), c + glm::vec3(hw, 0, -hd), col);
-		addLine(lines, c + glm::vec3(hw, 0, -hd), c + glm::vec3(hw, 0, hd), col);
-		addLine(lines, c + glm::vec3(hw, 0, hd), c + glm::vec3(-hw, 0, hd), col);
-		addLine(lines, c + glm::vec3(-hw, 0, hd), c + glm::vec3(-hw, 0, -hd), col);
+		floorLine(c + glm::vec3(-hw, 0, -hd), c + glm::vec3(hw, 0, -hd), col);
+		floorLine(c + glm::vec3(hw, 0, -hd), c + glm::vec3(hw, 0, hd), col);
+		floorLine(c + glm::vec3(hw, 0, hd), c + glm::vec3(-hw, 0, hd), col);
+		floorLine(c + glm::vec3(-hw, 0, hd), c + glm::vec3(-hw, 0, -hd), col);
 		const int pins = int(hw / 0.12f);
 		for (int k = 0; k <= pins; ++k) {
 			const float x = -hw + 2.f * hw * float(k) / float(std::max(pins, 1));
-			addLine(lines, c + glm::vec3(x, 0, -hd), c + glm::vec3(x, 0, -hd - 0.1f), col);
-			addLine(lines, c + glm::vec3(x, 0, hd), c + glm::vec3(x, 0, hd + 0.1f), col);
+			floorLine(c + glm::vec3(x, 0, -hd), c + glm::vec3(x, 0, -hd - 0.1f), col);
+			floorLine(c + glm::vec3(x, 0, hd), c + glm::vec3(x, 0, hd + 0.1f), col);
 		}
 		// a status light that blinks now and then
 		if (std::fmod(m_time * (0.3f + 0.5f * hash01(i, 84)) + hash01(i, 85), 1.f) < 0.15f)
-			addLine(lines, c + glm::vec3(-hw * 0.5f, 0, 0), c + glm::vec3(hw * 0.5f, 0, 0), glm::vec4(0.4f, 1.f, 1.f, 0.8f));
+			floorLine(c + glm::vec3(-hw * 0.5f, 0, 0), c + glm::vec3(hw * 0.5f, 0, 0), glm::vec4(0.4f, 1.f, 1.f, 0.8f));
 	}
 	for (int i = 0; i < 320; ++i) {
 		const float x = (hash01(i, 60) - 0.5f) * 64.f, z = (hash01(i, 61) - 0.5f) * 44.f;
 		const float life = std::fmod(m_time * (0.05f + 0.06f * hash01(i, 62)) + hash01(i, 63), 1.f);
 		const float h = -0.1f + life * 2.2f;
 		const float a = std::sin(life * kPi) * 0.55f;
-		addLine(lines, { x, h, z }, { x, h + 0.12f, z }, glm::vec4(0.25f, 0.8f, 1.f, a));
+		floorLine({ x, h, z }, { x, h + 0.12f, z }, glm::vec4(0.25f, 0.8f, 1.f, a));
+	}
+
+	// the wave itself, a faint glow across the gaps between the floor's lines:
+	// close circles, each as bright as the bell is there
+	constexpr int kArcs = 48;
+	constexpr float kRingStep = 0.04f;
+	for (const Blot& b : blots)
+		for (float r = kNodeRadius; r < b.reach * 1.2f; r += kRingStep) {
+			const float w = waveAt(r, b.seed, m_time);
+			if (w < 0.08f) continue;
+			glm::vec3 p{};
+			float pa = 0.f;
+			for (int i = 0; i <= kArcs; ++i) {
+				const float a = 2.f * kPi * float(i) / float(kArcs);
+				const float dir = std::atan2(std::sin(a), std::cos(a));	// as taint() measures it
+				const glm::vec3 q{ b.c.x + std::cos(a) * r, -0.108f, b.c.y + std::sin(a) * r };
+				const float qa = 0.2f * w * soaked(b, r, dir, m_time);
+				if (i > 0 && (pa > 0.004f || qa > 0.004f)) {
+					lines.push_back({ p, glm::vec4(kSick, pa) });
+					lines.push_back({ q, glm::vec4(kSick, qa) });
+				}
+				p = q;
+				pa = qa;
+			}
+		}
+	// veins: crooked branches out of each infected subnet, a beat running along them
+	for (const Blot& b : blots) {
+		const int branches = 5 + int(b.strength * 5.f);
+		for (int i = 0; i < branches; ++i) {
+			const uint32_t key = b.seed * 64u + uint32_t(i);
+			float heading = 2.f * kPi * (float(i) + 0.7f * hash01(key, 1)) / float(branches);
+			glm::vec3 p{ b.c.x + std::cos(heading) * 0.55f, -0.102f, b.c.y + std::sin(heading) * 0.55f };
+			const float length = b.reach * (0.55f + 0.45f * hash01(key, 2));
+			for (float d = 0.f; d < length; d += 0.3f) {
+				const uint32_t step = key * 97u + uint32_t(d / 0.3f);
+				heading += (hash01(step, 3) - 0.5f) * 1.3f;
+				const glm::vec3 q = p + glm::vec3(std::cos(heading), 0.f, std::sin(heading)) * 0.3f;
+				const float a = b.strength * (1.f - 0.75f * d / length);
+				auto beat = [&](glm::vec3 v) {
+					const float w = waveAt(glm::distance(glm::vec2(v.x, v.z), b.c), b.seed, m_time);
+					return glm::vec4(kSick * (1.f + 0.45f * w), a * (0.35f + 0.65f * w));
+				};
+				for (int j = 0; j < 3; ++j) {
+					const glm::vec3 u = glm::mix(p, q, float(j) / 3.f), v = glm::mix(p, q, float(j + 1) / 3.f);
+					lines.push_back({ u, beat(u) });
+					lines.push_back({ v, beat(v) });
+				}
+				// a side shoot now and then
+				if (hash01(step, 4) < 0.22f) {
+					const float side = heading + (hash01(step, 5) < 0.5f ? 1.f : -1.f);
+					addLine(lines, q, q + glm::vec3(std::cos(side), 0.f, std::sin(side)) * 0.35f, beat(q) * glm::vec4(1.f, 1.f, 1.f, 0.7f));
+				}
+				p = q;
+			}
+		}
 	}
 
 	// links: both ends charted; a charted subnet's links into the unknown fade out

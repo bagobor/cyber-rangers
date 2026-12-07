@@ -1952,6 +1952,24 @@ network, so the rig could sit off to a side. A new campaign, a loaded save and a
 metres each way, so a late save opens close around the rig; F frames the whole network. The
 view that widens after new charts is unchanged.
 
+## After milestone 8: infection on the network floor
+
+Play feedback: the floor next to infected zones should change colour, like an infection
+spreading, and pulse in waves from the infected nodes.
+
+`MapView::build()` turns the floor red round every charted subnet with infection: the grid,
+traces, chips, pulses and motes. Reach grows from 1.6 units with the infection and is widest
+for a quarantine; the edge crawls unevenly. Crooked veins branch out from each node. Only
+charted subnets stain the floor, so it gives nothing away.
+
+One wave leaves each infected node every 5 seconds. Its crest is a bell about a node radius
+wide, three times steeper ahead than behind (`kWaveFront`, `kWaveBack`). Floor lines are cut
+finer than the front where a wave can pass, and a faint glow of close circles carries the
+shape across the gaps between lines. The first try ran at 5 Hz; red flashing faster than
+3 Hz is a seizure risk (WCAG 2.3.1), and the player chose 1/5 Hz.
+
+`infect SUBNET PCT` (debug) shows it headless.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships
