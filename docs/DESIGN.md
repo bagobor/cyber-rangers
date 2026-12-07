@@ -1592,6 +1592,37 @@ damage: posted a third of the way out, it let the Bulwark win 55% at cycle 100, 
 and posted further forward it changed nothing, because nothing in a battle blocks a shot or a
 path. The screen was dropped.
 
+## After milestone 8: the Cruiser's barrage
+
+**Fire rate.** The missile salvo fires 35% faster. `WeaponSpec::pace` (1.35 for the salvo, 1
+for every other weapon) divides a weapon's `reload + 1` rounds: `shotInterval()` gives 1.48
+rounds for the salvo. Rounds are whole, so after each shot `restAfterShot()` (battle.cpp)
+rests the mount one round or two and carries the fraction (`Combatant::reloadCarry`) to the
+next shot: 20 rounds hold 13 or 14 salvos, where a one-round rest held 10. `gunValue()` and
+`energyDemand()` count the interval, so the AI weighs the salvo at its new worth. Each salvo
+still deals 13 once, as one shot.
+
+**The look.** A salvo draws as twelve missiles from two launch banks (it was four). The banks
+flare as they fire; each missile pops out of the hull, climbs wide, weaves, and dives in on a
+smoke trail that greys as it thins. They land scattered over the target in a ripple of bursts,
+with rings on a hit and small fizzles on a miss. The flight takes 0.5 s (was 0.55), so the
+last missile lands within the round's fire time.
+
+Fight probe (`tools/balance/strain_fight.cpp`, 200 seeds; enemy tactics → the faster salvo):
+
+| Fight | Rig won |
+|---|---|
+| Bulwark Mk II vs 6, 2 Cruisers, cycle 150 | 61.5% → 18% |
+| Bulwark Mk II vs 6 Cruisers, cycle 150 | 0% |
+| Arbiter Mk III vs 6 Cruisers, cycle 200 | 50.5% → 1.5% |
+| Bulwark Mk II vs 6, cycle 150 | 49.5% → 43% |
+| Arbiter Mk III vs 8, cycle 200 | 95.5% → 94% |
+| Leviathan Mk IV vs 8, cycle 250 | 100% → 100% |
+
+Cruiser fights sit on a knife edge: 35% more damage a round flips most of them. At damage 10
+a salvo (6.75 a round, against 6.5 before) brings them back: 56% and 66.5% in the first and
+third fights. The war without the player (`network_size`) does not move.
+
 ## Later milestones
 
 Nothing is scheduled. Candidates: community championships

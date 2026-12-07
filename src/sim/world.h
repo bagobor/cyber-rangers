@@ -83,10 +83,13 @@ struct WeaponSpec {
 	int energy;			///< drawn from the rig's energy store for each shot (fitting.h, energy cores)
 	float minRange;		///< it cannot fire at anything closer (a lobbed purge shell)
 	float arc;			///< how far off the nose it can fire, either way, radians (3.1416: all round)
+	float pace = 1.f;	///< shots per `reload + 1` rounds, times this (the missile salvo: 1.35)
 };
 /// A WeaponSpec::arc that fires in every direction.
 constexpr float kAllRound = 3.1416f;
 const WeaponSpec& weaponSpec(Weapon w);
+/// Rounds from one shot to the next, on average (a fraction when `pace` is not 1).
+inline float shotInterval(const WeaponSpec& s) { return float(s.reload + 1) / s.pace; }
 
 /// A weapon on a rig. Wear lowers accuracy and damage; at 1 the mount is broken.
 struct Mount {

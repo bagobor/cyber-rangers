@@ -86,6 +86,8 @@ const WeaponSpec& weaponSpec(Weapon w)
 	// frag packet a broadside launcher, the logic-bomb and the missiles go up and home
 	// in from any side; the purge lance is a spine weapon the Lancer has to aim with its
 	// whole body, the Bombarder's barrel swings a quarter turn either way.
+	// Pace: the Cruiser reloads its salvo 35% faster than a one-round rest, so it fires
+	// after one round or two, 1.48 rounds apart on average.
 	//                          name               range dmg  acc  homing splash reload wear energy min range arc
 	static const WeaponSpec specs[kWeapons] = {
 		{ "Laser-icebreaker", 9.f, 10, 0.85f, false, 0.f, 0, 0.015f, 2, 0.f, 1.6f },
@@ -94,7 +96,7 @@ const WeaponSpec& weaponSpec(Weapon w)
 		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
 		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f, 0, 0.f, 0.45f },
 		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
-		{ "Missile salvo", 14.f, 13, 0.7f, true, 0.f, 1, 0.f, 0, 0.f, kAllRound },
+		{ "Missile salvo", 14.f, 13, 0.7f, true, 0.f, 1, 0.f, 0, 0.f, kAllRound, 1.35f },
 		{ "Purge shell", 16.f, 22, 1.f, false, 0.f, 2, 0.f, 0, 4.f, 1.6f },
 	};
 	return specs[int(w)];

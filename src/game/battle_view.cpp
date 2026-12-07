@@ -94,7 +94,7 @@ float BattleView::flightTime(Weapon w)
 	case Weapon::PurgeSpike: return 0.1f;
 	case Weapon::PurgeLance: return 0.22f;
 	case Weapon::HexSpike: return 0.12f;
-	case Weapon::PurgeMissile: return 0.55f;	// a salvo that weaves in
+	case Weapon::PurgeMissile: return 0.5f;		// a barrage that weaves in
 	case Weapon::PurgeShell: return 0.4f;		// falling from high up
 	}
 	return 0.2f;
@@ -343,33 +343,54 @@ void BattleView::shots(const Battle& b, fx::RenderList& list, std::vector<fx::Li
 			break;
 		}
 		case Weapon::PurgeMissile: {
-			// a salvo of four: each climbs out to one side, weaves and dives in, trailing smoke
-			for (int k = 0; k < 4; ++k) {
-				const float lag = 0.05f * float(k);
-				if (t < lag || t > fly + lag + 0.15f) continue;
-				const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
-				const glm::vec3 side{ -d.z, 0.f, d.x };
-				const float len = glm::length(z - a);
-				const float spread = (float(k) - 1.5f) * 0.45f;
-				const glm::vec3 c1 = a + d * len * 0.25f + side * (spread * len * 0.3f) + up * (0.6f + 0.15f * float(k % 2));
-				const glm::vec3 c2 = z - d * len * 0.25f - side * (spread * len * 0.15f) + up * 0.4f;
+			// a barrage of twelve from two launch banks: each pops out of the hull, climbs
+			// wide, weaves and dives in on a smoke trail; the hits ripple over the target
+			constexpr int kMissiles = 12;
+			const glm::vec3 d = glm::normalize(z - a + glm::vec3(1e-4f));
+			const glm::vec3 side{ -d.z, 0.f, d.x };
+			const float len = glm::length(z - a);
+			if (t < 0.32f) {	// the launch banks flare while they fire
+				const float flare = 1.f - t / 0.32f;
+				const float flick = 0.7f + 0.3f * std::sin(m_time * 70.f + float(i));
+				for (float bank : { -1.f, 1.f })
+					sprite(a + side * bank * 0.32f + up * 0.15f, 0.32f * flare * flick, col * glm::vec4(1.4f, 1.3f, 1.2f, flare));
+			}
+			for (int k = 0; k < kMissiles; ++k) {
+				const float lag = 0.02f * float(k);
+				const float life = fly + 0.22f;
+				if (t < lag || t > lag + life) continue;
+				const float bank = k % 2 ? 1.f : -1.f;
+				const uint32_t h = uint32_t(i) * 7919u + uint32_t(k) * 104729u;
+				const float spread = bank * (0.25f + 0.75f * hash01(h));		// how wide it swings
+				const glm::vec3 land = z + side * (hash01(h + 1u) - 0.5f) * 0.9f + d * (hash01(h + 2u) - 0.5f) * 0.7f;
+				const glm::vec3 out = a + side * bank * 0.32f + up * 0.15f;
+				const glm::vec3 c1 = out + side * bank * (0.5f + spread * len * 0.25f) + d * len * 0.2f + up * (0.7f + 0.5f * hash01(h + 3u));
+				const glm::vec3 c2 = land - d * len * 0.3f + side * spread * len * 0.1f + up * 0.5f;
+				const float phase = hash01(h + 4u) * 6.2832f;
 				auto at = [&](float q) {
 					const float u = 1.f - q;
-					return u * u * u * a + 3.f * u * u * q * c1 + 3.f * u * q * q * c2 + q * q * q * z;
+					const glm::vec3 p = u * u * u * out + 3.f * u * u * q * c1 + 3.f * u * q * q * c2 + q * q * q * land;
+					return p + side * std::sin(q * 18.f + phase) * 0.12f * q * (1.f - q) * 4.f;	// the weave
 				};
 				const float q = std::min(1.f, (t - lag) / fly);
-				const float fade = 1.f - smooth((t - lag - fly) / 0.15f);
-				for (int j = 1; j < 14; ++j) {	// the smoke, greying as it thins
-					const float qj = q - 0.025f * float(j);
+				const float fade = 1.f - smooth((t - lag - fly) / 0.22f);
+				for (int j = 1; j < 18; ++j) {	// the smoke, greying and spreading as it thins
+					const float qj = q - 0.02f * float(j);
 					if (qj <= 0.f) break;
-					const float thin = 1.f - float(j) / 14.f;
-					sprite(at(qj), 0.05f + 0.07f * (1.f - thin), glm::vec4(0.75f, 0.6f, 0.45f, 0.35f * thin * fade));
+					const float thin = 1.f - float(j) / 18.f;
+					const glm::vec4 smoke = j < 3 ? col * glm::vec4(1.3f, 1.1f, 0.9f, 0.7f * fade) : glm::vec4(0.75f, 0.62f, 0.5f, 0.42f * thin * fade);
+					sprite(at(qj), 0.04f + 0.09f * (1.f - thin), smoke);
 				}
 				if (q < 1.f) {
-					sprite(at(q), 0.13f, col * glm::vec4(1.4f, 1.4f, 1.4f, 1.f));
-					sprite(at(q), 0.05f, white);
-				} else if (s.hit) {
-					sprite(z + side * spread * 0.2f, 0.4f * fade, col * glm::vec4(1.3f, 1.3f, 1.3f, fade));
+					sprite(at(q), 0.16f, col * glm::vec4(1.5f, 1.4f, 1.3f, 1.f));
+					sprite(at(q), 0.06f, white);
+				} else {
+					// it bursts where it lands: a flash that swells and fades, a ring on a hit
+					const float e = (t - lag - fly) / 0.22f;
+					const float size = (s.hit ? 0.35f : 0.18f) + (s.hit ? 0.45f : 0.2f) * smooth(e);
+					sprite(land, size, col * glm::vec4(1.5f, 1.3f, 1.1f, fade));
+					if (e < 0.35f) sprite(land, size * 0.45f, white * glm::vec4(1, 1, 1, 1.f - e / 0.35f));
+					if (s.hit && k % 3 == 0) circle(lines, land + up * 0.05f, 0.2f + 0.55f * smooth(e), col * glm::vec4(1.3f, 1.2f, 1.1f, fade), 12);
 				}
 			}
 			break;

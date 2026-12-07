@@ -170,7 +170,7 @@ float energyDemand(const Agent& a)
 	for (const Mount& m : a.mounts) {
 		if (!m.armed || m.broken()) continue;
 		const WeaponSpec& s = weaponSpec(m.weapon);
-		d += float(s.energy) / float(s.reload + 1);
+		d += float(s.energy) / shotInterval(s);
 	}
 	return d;
 }

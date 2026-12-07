@@ -339,7 +339,7 @@ float gunValue(const Combatant& c, int mount)
 	const Mount& m = c.mounts[size_t(mount)];
 	if (!m.armed || m.broken()) return 0.f;
 	const WeaponSpec& s = weaponSpec(m.weapon);
-	float v = float(weaponDamage(m)) * c.damage * weaponAccuracy(m) / float(s.reload + 1);
+	float v = float(weaponDamage(m)) * c.damage * weaponAccuracy(m) / shotInterval(s);
 	if (s.splash > 0.f) v *= 1.3f;
 	if (size_t(mount) < c.cooldown.size() && c.cooldown[size_t(mount)] > 0) v *= 0.33f;
 	return v;
@@ -609,6 +609,21 @@ bool powered(const Battle& b, int unit, int mount)
 	return c.charge <= 0 || c.energy >= weaponSpec(c.mounts[size_t(mount)].weapon).energy;
 }
 
+namespace {
+
+/// The rounds a mount rests after a shot: its shotInterval(), with the fraction
+/// carried to the next shot, so a weapon with a pace fires 1 and 2 rounds apart in turn.
+int restAfterShot(Combatant& c, int m, const WeaponSpec& s)
+{
+	if (c.reloadCarry.size() < c.cooldown.size()) c.reloadCarry.resize(c.cooldown.size(), 0.f);
+	const float due = shotInterval(s) + c.reloadCarry[size_t(m)];
+	const int rest = std::max(1, int(due));
+	c.reloadCarry[size_t(m)] = due - float(rest);
+	return rest;
+}
+
+} // namespace
+
 int fireTarget(const Battle& b, int from, int mount)
 {
 	const Combatant& c = b.units[size_t(from)];
@@ -811,7 +826,7 @@ void battleRound(Battle& b)
 					st.damage = std::max(1, int(std::lround(float(weaponDamage(mount)) * scale)));
 					b.strikes.push_back(st);
 				}
-				c.cooldown[size_t(m)] = s.reload + 1;
+				c.cooldown[size_t(m)] = restAfterShot(c, m, s);
 				continue;
 			}
 			Shot shot;
@@ -834,7 +849,7 @@ void battleRound(Battle& b)
 					}
 			}
 			mount.wear = std::min(1.f, mount.wear + s.wearPerShot * c.wearMul);
-			c.cooldown[size_t(m)] = s.reload + 1;
+			c.cooldown[size_t(m)] = restAfterShot(c, m, s);
 			b.shots.push_back(shot);
 		}
 	}

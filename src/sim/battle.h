@@ -81,6 +81,7 @@ struct Combatant {
 	bool snap = false;			///< Firewall Snapback still unused
 	float corruption = 0.f;		///< Purger hits on the hull raise it
 	std::vector<int> cooldown;	///< rounds each mount still rests (0 = ready)
+	std::vector<float> reloadCarry;	///< the fraction of a round each mount's next rest still owes (shotInterval())
 	/// The energy core (fitting.h): the store each shot draws on, its size and
 	/// what it gains a round. charge 0: no core, the unit fires freely.
 	int energy = 0, maxEnergy = 0, charge = 0;

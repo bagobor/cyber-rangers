@@ -305,6 +305,27 @@ TEST_CASE("a mount rests its reload rounds between shots")
 	CHECK(bomb == 2);	// rounds 1 and 4
 }
 
+TEST_CASE("a missile salvo fires 35% faster than a one-round rest")
+{
+	World w = arena(1);
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[0];
+	me.hull = me.maxHull = 100000;
+	me.mounts = { { Weapon::PurgeMissile } };
+	me.cooldown.assign(1, 0);
+	b.units[1].hull = b.units[1].maxHull = 100000;
+	b.units[1].pos = b.units[1].from = me.pos + glm::vec2(4.f, 0.f);
+	b.units[1].speed = 0.f;
+	CHECK(shotInterval(weaponSpec(Weapon::PurgeMissile)) == doctest::Approx(2.f / 1.35f));
+	int salvos = 0;
+	for (int r = 0; r < 20; ++r) {
+		battleRound(b);
+		for (const Shot& s : b.shots) salvos += s.from == 0;
+	}
+	CHECK(salvos >= 13);	// 20 / 1.48; a one-round rest fires 10
+	CHECK(salvos <= 14);
+}
+
 TEST_CASE("shots draw on the energy store: a hungry mount waits, then fires first")
 {
 	World w = arena(1);
