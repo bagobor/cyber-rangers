@@ -93,6 +93,7 @@
 		width: min(22rem, 70vw);
 		height: 3px;
 		margin: 0 auto;
+		overflow: hidden;
 		background: #0b2230;
 	}
 	#bar > div {
@@ -141,7 +142,9 @@
 </div>
 <div id="status" role="status">
 	<h1>CYBER RANGERS</h1>
-	<div id="bar"><div></div></div>
+	<!-- web/build.sh fills in the data file's size: the server may send it gzipped, and then
+	     the browser's total is the compressed size while the count is of unpacked bytes -->
+	<div id="bar" data-bytes="@CR_DATA_BYTES@"><div></div></div>
 	<p id="message">Loading the network…</p>
 	<pre id="log" hidden></pre>
 </div>
@@ -149,6 +152,7 @@
 	const status = document.getElementById('status');
 	const message = document.getElementById('message');
 	const fill = document.querySelector('#bar > div');
+	const dataBytes = Number(document.getElementById('bar').dataset.bytes) || 0;
 	const log = document.getElementById('log');
 	const errors = [];
 
@@ -177,7 +181,11 @@
 			setStatus: (text) => {
 				// "Downloading data... (12/34)"
 				const m = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(text);
-				if (m) fill.style.width = (100 * Number(m[1]) / Number(m[2])) + '%';
+				if (m) {
+					const done = Number(m[1]);
+					const total = Math.max(dataBytes || Number(m[2]), done, 1);
+					fill.style.width = Math.min(100, 100 * done / total) + '%';
+				}
 			},
 			gameStarted: () => {
 				status.classList.add('gone');
