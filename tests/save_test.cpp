@@ -269,6 +269,17 @@ TEST_CASE("high Purger pressure brings more swarms than low")
 	CHECK(high > low * 3 / 2);
 }
 
+TEST_CASE("a handle takes the letters of other alphabets, not control codes")
+{
+	for (unsigned c : { unsigned('a'), unsigned('7'), unsigned(' '), 0x00E9u /* é */, 0x00DFu /* ß */, 0x0142u /* ł */,
+			 0x03A9u /* Ω */, 0x0416u /* Ж */, 0x0457u /* ї */, 0x0531u /* Armenian */, 0x10D0u /* Georgian */ })
+		CHECK_MESSAGE(handleChar(c), c);
+	// controls, then what the font cannot draw or the HUD cannot lay out
+	for (unsigned c : { 9u, 10u, 127u, 0x0085u, 0x200Bu /* zero width */, 0x202Eu /* right-to-left override */,
+			 0x05D0u /* Hebrew: no right-to-left layout */, 0x4E2Du /* CJK: not in the font */, 0xD800u, 0xF700u, 0x1F600u })
+		CHECK_MESSAGE(!handleChar(c), c);
+}
+
 TEST_CASE("the new-game handle names the player's rig")
 {
 	World w = generate(1, campaignOptions(NetworkSize::Standard, Pressure::Standard, "Nyx"));

@@ -488,8 +488,8 @@ void GameApp::refreshSlots()
 
 void GameApp::onChar(unsigned codepoint)
 {
-	// the handle stays plain ASCII; the seed box takes digits only by itself
-	if (newGameShown() && codepoint >= 32 && codepoint < 127) m_gui.character(codepoint);
+	// the seed box takes digits only by itself
+	if (newGameShown() && handleChar(codepoint)) m_gui.character(codepoint);
 }
 
 void GameApp::handshake()
@@ -1456,7 +1456,14 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		std::string rest;
 		std::getline(in, rest);
 		if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
-		for (char c : rest) onChar(unsigned(uint8_t(c)));
+		// the script is UTF-8: a character may take several bytes
+		for (size_t i = 0; i < rest.size();) {
+			const uint8_t lead = uint8_t(rest[i++]);
+			const int more = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC0 ? 1 : 0;
+			unsigned c = more == 3 ? lead & 0x07 : more == 2 ? lead & 0x0F : more == 1 ? lead & 0x1F : lead;
+			for (int k = 0; k < more && i < rest.size(); ++k) c = (c << 6) | (uint8_t(rest[i++]) & 0x3F);
+			onChar(c);
+		}
 	} else if (op == "skills") {	// skills: open or close the Ranger panel
 		if (m_battle || m_rift || m_quest) return false;
 		m_hud.rangerOpen = !m_hud.rangerOpen;

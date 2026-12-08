@@ -1890,7 +1890,9 @@ Rift shots stay in code too, since rift bullets carry no stable id to drive an e
 
 The new-campaign screen gains a RANDOM button beside the handle. `randomHandle()` (sim) joins a
 word from each of two lists ("Echo Reed"), or tags one word with a number ("Jinx-50"), and
-skips any AI Ranger's or crew's handle. The longest it makes is 14 characters; the form takes 20.
+skips any AI Ranger's or crew's handle. The longest it makes is 14 characters; the form takes 20. A typed handle may use Latin, Greek,
+Cyrillic, Armenian or Georgian letters (`handleChar()`, sim): what DejaVu Sans draws left to
+right. The title screen's CONTINUE drops the cycle after a handle over 14 characters.
 
 A check of the difficulty choices found the wiring sound: the form's size and pressure go
 through `campaignOptions()` into `World::options`, the save keeps them, and pressure scales the

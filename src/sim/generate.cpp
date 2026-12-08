@@ -130,6 +130,15 @@ const char* pressureName(Pressure p)
 	return "?";
 }
 
+bool handleChar(unsigned c)
+{
+	// DejaVu Sans's left-to-right alphabets: Latin, Greek, Cyrillic, Armenian,
+	// Georgian. The HUD lays out no right-to-left text.
+	constexpr std::pair<unsigned, unsigned> kRanges[] = { { 0x20, 0x7E }, { 0xA0, 0xAC }, { 0xAE, 0x24F }, { 0x370, 0x3FF },
+		{ 0x400, 0x52F }, { 0x531, 0x58A }, { 0x10A0, 0x10FF }, { 0x1E00, 0x1FFF } };
+	return std::any_of(std::begin(kRanges), std::end(kRanges), [c](const auto& r) { return c >= r.first && c <= r.second; });
+}
+
 std::string randomHandle(Rng& rng)
 {
 	for (;;) {

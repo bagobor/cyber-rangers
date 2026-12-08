@@ -56,7 +56,7 @@
 					<Properties>
 						<Layout>column</Layout>
 						<Gap>10</Gap>
-						<Width>340</Width>
+						<Width>500</Width>
 					</Properties>
 					<Children>
 						<Button name="Continue" file="gui\cr\accent.xml" class="choice">

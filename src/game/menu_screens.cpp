@@ -7,6 +7,7 @@
 
 #include <guilib/guilib.h>
 
+#include <algorithm>
 #include <ctime>
 #include <random>
 
@@ -145,8 +146,12 @@ void GameApp::fillTitle(std::vector<std::string>& buttons)
 	for (const Hud::Slot& s : m_hud.slots) any |= s.exists;
 	const std::string b = "Title.Buttons.";
 	m_gui.find(b + "Continue")->setVisible(last != nullptr);
-	if (last)
-		m_gui.setText(b + "Continue", "CONTINUE:  " + last->info.handle + ", cycle " + std::to_string(last->info.cycle));
+	if (last) {
+		// a long handle needs the button to itself (counted in characters, not UTF-8 bytes)
+		const std::string& h = last->info.handle;
+		const bool wide = std::count_if(h.begin(), h.end(), [](char c) { return (c & 0xC0) != 0x80; }) > 14;
+		m_gui.setText(b + "Continue", "CONTINUE:  " + h + (wide ? std::string() : ", cycle " + std::to_string(last->info.cycle)));
+	}
 	m_gui.find(b + "Continue")->setStateBits(gui::State::User1, true);
 	m_gui.find(b + "New")->setStateBits(gui::State::User1, last == nullptr);
 	m_gui.find(b + "Load")->setEnabled(any);
