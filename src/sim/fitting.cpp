@@ -33,13 +33,15 @@ const ChassisSpec kChassis[kChassisCount] = {
 };
 
 // energy cores: Mk I just feeds the starting Pathfinder's three guns, so a
-// fourth gun, or a second frag, wants a bigger core
+// fourth gun, or a second frag, wants a bigger core. Higher marks of gun and
+// module draw more (weaponEnergy, moduleDraw): a core keeps up with gear of its
+// own mark, and gear above it starves the guns.
 const CoreSpec kCores[kTopMark] = {
 	// output store firewall
 	{ 7, 14, 15 },
-	{ 10, 20, 30 },
-	{ 14, 28, 45 },
-	{ 19, 38, 60 },	// Mk IV: prototype lab only
+	{ 11, 22, 30 },
+	{ 17, 34, 45 },
+	{ 24, 48, 60 },	// Mk IV: prototype lab only
 };
 constexpr int kCoreBase = 1200;
 
@@ -165,22 +167,38 @@ std::string coreEffect(int mark)
 		" firewall";
 }
 
-float energyDemand(const Agent& a)
+int weaponEnergy(const Mount& m) { return weaponSpec(m.weapon).energy + std::max(0, m.tier - 1); }
+
+int moduleDraw(const Agent& a)
+{
+	int halves = 0;
+	for (const Module& m : a.modules)
+		if (!m.broken()) halves += std::max(0, m.tier - 1);
+	return halves / 2;
+}
+
+namespace {
+
+/// Energy the armed, working weapons take a round, each firing as often as it reloads.
+float gunDemand(const Agent& a)
 {
 	float d = 0.f;
 	for (const Mount& m : a.mounts) {
 		if (!m.armed || m.broken()) continue;
-		const WeaponSpec& s = weaponSpec(m.weapon);
-		d += float(s.energy) / shotInterval(s);
+		d += float(weaponEnergy(m)) / shotInterval(weaponSpec(m.weapon));
 	}
 	return d;
 }
 
+} // namespace
+
+float energyDemand(const Agent& a) { return float(moduleDraw(a)) + gunDemand(a); }
+
 float fireRate(const Agent& a)
 {
-	const float d = energyDemand(a);
+	const float d = gunDemand(a);
 	if (a.core <= 0 || d <= 0.f) return 1.f;
-	return std::min(1.f, float(coreSpec(a.core).output) * systemsFactor(a) / d);
+	return std::clamp((float(coreSpec(a.core).output) * systemsFactor(a) - float(moduleDraw(a))) / d, 0.f, 1.f);
 }
 
 float corruptionPenalty(float corruption)

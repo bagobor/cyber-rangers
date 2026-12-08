@@ -3,12 +3,13 @@
 // them and takes the clicks on rows; this file fills them in and handles their
 // buttons.
 //
-// Two lists: what the node buys from the cargo, then what it sells. A good that
-// cannot be traded here is not listed. The selected row opens with 1, 10 and
+// Two lists: what the node buys from the cargo (goods, then salvage), then what
+// it sells. What cannot be traded here is not listed. The selected row opens with 1, 10 and
 // Max and one button that says what the trade moves.
 
 #include "game/game_app.h"
 #include "game/hud_style.h"
+#include "sim/salvage.h"
 #include "sim/standing.h"
 #include "sim/tech.h"
 
@@ -20,15 +21,29 @@ namespace cr {
 
 namespace {
 
-constexpr int kRows = 8;	///< rows a section has in market.xml
+constexpr int kRows = 12;	///< rows a section has in market.xml
 
-static_assert(kGoods <= kRows, "market.xml needs a row for every good");
+static_assert(kGoods + kSalvage <= kRows, "market.xml needs a row for every good and kind of salvage");
 
 const std::string kContent = "Market.Content.";
 
 std::string rowPath(bool selling, int i) { return kContent + (selling ? "Sell" : "Buy") + ".Row" + std::to_string(i); }
 
-/// The goods in the cargo that the server pays for.
+/// What a row holds: units in the cargo, and the quote for selling some.
+int held(const Agent& a, int id) { return Hud::isSalvage(id) ? a.salvage[size_t(id - kGoods)] : a.cargo[size_t(id)]; }
+
+Quote saleQuote(const World& w, int id, int qty)
+{
+	return Hud::isSalvage(id) ? quoteSalvage(w, w.player, Salvage(id - kGoods), qty) : quoteSell(w, w.player, Good(id), qty);
+}
+
+void sellRow(World& w, int id, int qty)
+{
+	if (Hud::isSalvage(id)) sellSalvage(w, w.player, Salvage(id - kGoods), qty);
+	else sell(w, w.player, Good(id), qty);
+}
+
+/// The goods and salvage in the cargo that the server pays for.
 std::vector<int> selling(const World& w)
 {
 	const Agent& me = w.me();
@@ -36,6 +51,8 @@ std::vector<int> selling(const World& w)
 	std::vector<int> goods;
 	for (int g = 0; g < kGoods; ++g)
 		if (me.cargo[size_t(g)] > 0 && sellPrice(s, Good(g)) > 0) goods.push_back(g);
+	for (int k = 0; k < kSalvage; ++k)
+		if (me.salvage[size_t(k)] > 0 && salvagePrice(s, Salvage(k)) > 0) goods.push_back(kGoods + k);
 	return goods;
 }
 
@@ -54,7 +71,7 @@ std::vector<int> buying(const World& w)
 int totalSale(const World& w)
 {
 	int credits = 0;
-	for (int g : selling(w)) credits += quoteSell(w, w.player, Good(g), w.me().cargo[size_t(g)]).credits;
+	for (int id : selling(w)) credits += saleQuote(w, id, held(w.me(), id)).credits;
 	return credits;
 }
 
@@ -136,18 +153,19 @@ void GameApp::syncMarket()
 			m_gui.find(row)->setVisible(used);
 			if (!used) continue;
 			const int gi = goods[size_t(i)];
-			const Good g = Good(gi);
-			const int held = me.cargo[size_t(gi)];
-			const int price = sale ? sellPriceFor(me, s, g) : buyPriceFor(me, s, g);
-			const int paid = held > 0 ? me.costBasis[size_t(gi)] / held : 0;
+			const bool salvage = Hud::isSalvage(gi);	// only ever a sale
+			const Good g = Good(salvage ? 0 : gi);
+			const int have = held(me, gi);
+			const int price = salvage ? salvagePriceFor(me, s, Salvage(gi - kGoods)) : sale ? sellPriceFor(me, s, g) : buyPriceFor(me, s, g);
+			const int paid = !salvage && have > 0 ? me.costBasis[size_t(gi)] / have : 0;
 			const bool picked = pick.good == gi && pick.selling == sale;
 			m_gui.find(row + ".Desc")->setVisible(picked);
 			m_gui.find(row + ".Open")->setVisible(picked);
 			m_gui.find(row + ".Paid")->setVisible(picked && sale && paid > 0);
-			m_gui.setText(row + ".Line.Name", goodName(g));
+			m_gui.setText(row + ".Line.Name", salvage ? salvageName(Salvage(gi - kGoods)) : goodName(g));
 			colour(m_gui.find(row + ".Line.Name"),
-				goodContraband(g) ? ui::warn : projectNeeds(s, g) ? glm::vec4(1.f, 0.7f, 0.3f, 1.f) : ui::text);
-			m_gui.setText(row + ".Line.Qty", std::to_string(sale ? held : s.stock[size_t(gi)]));
+				salvage ? ui::text : goodContraband(g) ? ui::warn : projectNeeds(s, g) ? glm::vec4(1.f, 0.7f, 0.3f, 1.f) : ui::text);
+			m_gui.setText(row + ".Line.Qty", std::to_string(sale ? have : s.stock[size_t(gi)]));
 			colour(m_gui.find(row + ".Line.Qty"), sale ? ui::cyan : ui::text);
 			m_gui.setText(row + ".Line.Price", std::to_string(price));
 			// green: a sale above what it cost, or a buy well under the usual price
@@ -162,7 +180,7 @@ void GameApp::syncMarket()
 
 	// the selected row's chips and button
 	gui::WindowBase* detail = m_gui.find("Market.Detail");
-	const int paid = pick.good >= 0 && pick.selling && me.cargo[size_t(pick.good)] > 0
+	const int paid = pick.good >= 0 && !Hud::isSalvage(pick.good) && pick.selling && me.cargo[size_t(pick.good)] > 0
 		? me.costBasis[size_t(pick.good)] / me.cargo[size_t(pick.good)] : 0;
 	detail->setVisible(pick.good >= 0);
 	std::string opened;
@@ -170,7 +188,8 @@ void GameApp::syncMarket()
 		const std::vector<int>& list = pick.selling ? sells : buys;
 		const int i = int(std::find(list.begin(), list.end(), pick.good) - list.begin());
 		opened = rowPath(pick.selling, i);
-		m_gui.setText("Market.Detail.Desc.Text", goodBlurb(Good(pick.good)));
+		m_gui.setText("Market.Detail.Desc.Text",
+			Hud::isSalvage(pick.good) ? salvageBlurb(Salvage(pick.good - kGoods)) : goodBlurb(Good(pick.good)));
 		m_gui.find("Market.Detail.Paid")->setVisible(paid > 0);
 		if (paid > 0) m_gui.setText("Market.Detail.Paid.Text", "You paid " + std::to_string(paid) + " each");
 		const int chip = pick.selling ? pick.sellChip : pick.buyChip;
@@ -180,9 +199,8 @@ void GameApp::syncMarket()
 			b->setStateBits(gui::State::User1, c == chip && !noRoom);
 			b->setEnabled(!m_hud.busy && !noRoom);
 		}
-		const Good g = Good(pick.good);
-		const Quote q = pick.selling ? quoteSell(m_world, m_world.player, g, Hud::chipUnits(chip))
-			: quoteBuy(m_world, m_world.player, g, Hud::chipUnits(chip));
+		const Quote q = pick.selling ? saleQuote(m_world, pick.good, Hud::chipUnits(chip))
+			: quoteBuy(m_world, m_world.player, Good(pick.good), Hud::chipUnits(chip));
 		std::string act = pick.selling ? "SELL" : "BUY";
 		if (full && !pick.selling) act = "CARGO FULL";
 		else if (q.qty > 0) act += " " + std::to_string(q.qty) + "   " + (pick.selling ? "+" : "") + thousands(q.credits) + " cr";
@@ -255,18 +273,17 @@ void GameApp::marketCommand(const std::string& name, int arg, int)
 		pick.good = -1;
 		m_hud.setScroll(0.f);
 	} else if (name == "market.sellall") {
-		for (int g : selling(m_world)) sell(m_world, m_world.player, Good(g), m_world.me().cargo[size_t(g)]);
+		for (int id : selling(m_world)) sellRow(m_world, id, held(m_world.me(), id));
 	} else if (pick.good < 0) {
 		return;
 	} else if (name == "market.chip") {
 		(pick.selling ? pick.sellChip : pick.buyChip) = std::clamp(arg, 0, 2);
 	} else if (name == "market.trade") {
-		const Good g = Good(pick.good);
 		if (pick.selling) {
-			sell(m_world, m_world.player, g, Hud::chipUnits(pick.sellChip));
+			sellRow(m_world, pick.good, Hud::chipUnits(pick.sellChip));
 		} else {
 			std::string why;
-			if (!buy(m_world, m_world.player, g, Hud::chipUnits(pick.buyChip), &why)) m_hud.toast(why, true);
+			if (!buy(m_world, m_world.player, Good(pick.good), Hud::chipUnits(pick.buyChip), &why)) m_hud.toast(why, true);
 		}
 	}
 }

@@ -129,6 +129,8 @@ public:
 		bool reveal = false;	///< scroll to the selected row
 	} market;
 	/// Units a chip stands for.
+	/// A market row's id: a good, or kGoods + a kind of salvage.
+	static bool isSalvage(int id) { return id >= kGoods; }
 	static int chipUnits(int chip) { return chip == 0 ? 1 : chip == 1 ? 10 : 1000000; }
 	void setScroll(float v) { m_scroll = v; }
 	/// The panel's scroll, held to `most`.

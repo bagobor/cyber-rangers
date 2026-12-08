@@ -46,6 +46,10 @@ int salvagePrice(const Server& s, Salvage k);
 int salvagePriceFor(const Agent& a, const Server& s, Salvage k);
 /// Whether the server buys any salvage at all.
 bool salvageBought(const Server& s);
+/// What selling up to `qty` units here would move; nothing when the server does not buy it.
+Quote quoteSalvage(const World& w, int agent, Salvage k, int qty);
+/// A line of lore for the market's open row.
+const char* salvageBlurb(Salvage k);
 bool sellSalvage(World& w, int agent, Salvage k, int qty, std::string* why = nullptr);
 
 /// Research points the agent's salvage would give at an R&D Sandbox.

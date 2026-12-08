@@ -1073,9 +1073,10 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 		const fx::Box& b = w.cargo;
 		int moving = 0;
 		if (market.good >= 0) {
-			const Good g = Good(market.good);
 			const int units = chipUnits(market.selling ? market.sellChip : market.buyChip);
-			moving = (market.selling ? quoteSell(m_w, m_w.player, g, units) : quoteBuy(m_w, m_w.player, g, units)).qty;
+			if (isSalvage(market.good)) moving = quoteSalvage(m_w, m_w.player, Salvage(market.good - kGoods), units).qty;
+			else moving = (market.selling ? quoteSell(m_w, m_w.player, Good(market.good), units)
+				: quoteBuy(m_w, m_w.player, Good(market.good), units)).qty;
 		}
 		const glm::vec4 col = me.cargoUsed() >= me.capacity ? ui::warn : ui::cyan;
 		const fx::Box frame{ b.x0, b.y0 - 2.f, b.x1, b.y1 + 2.f };
@@ -1091,13 +1092,15 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 	}
 
 	for (const MarketWindows::Row& r : w.rows) {
-		const Good g = Good(r.good);
+		const bool salvage = isSalvage(r.good);
+		const Good g = Good(salvage ? 0 : r.good);
 		const bool picked = market.good == r.good && market.selling == r.selling;
 		if (picked) p.roundRect(r.row, glm::vec4(0.04f, 0.1f, 0.14f, 1.f), 2.f, ui::cyan, 1.f);
 		else if (r.line.contains(m_in->mouse)) p.rect(r.line, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
 		const float mid = (r.line.y0 + r.line.y1) * 0.5f;
-		drawGood(p, g, { r.icon.x0 + 16.f, mid }, 32.f);
-		const int trend = marketTrend(s, g);
+		if (salvage) drawSalvage(p, Salvage(r.good - kGoods), { r.icon.x0 + 16.f, mid }, 32.f);
+		else drawGood(p, g, { r.icon.x0 + 16.f, mid }, 32.f);
+		const int trend = salvage ? 0 : marketTrend(s, g);
 		if (trend != 0) {
 			const glm::vec2 c{ r.icon.x1 + 8.f + p.textWidth(goodName(g), true) + 10.f, mid };
 			const glm::vec4 col = trend > 0 ? glm::vec4(0.4f, 1.f, 0.55f, 1.f) : glm::vec4(1.f, 0.7f, 0.3f, 1.f);
@@ -1106,6 +1109,9 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 		}
 		// no tip over an open row's buttons, or where a drag came to rest
 		if (picked || m_in->pressAt.x < -1e3f) {
+		} else if (salvage) {	// the two a Sandbox wants: say so before they go
+			if (Salvage(r.good - kGoods) == Salvage::FirmwareShards || Salvage(r.good - kGoods) == Salvage::GhostFrames)
+				tip(r.line, "R&D Sandboxes pay more, or turn it into research");
 		} else if (goodContraband(g)) tip(r.line, "Contraband: only darknet relays and Proxy-Guild hubs trade it");
 		else if (projectNeeds(s, g)) tip(r.line, "Its project needs this: it pays well, and your sales count toward the work");
 		else if (trend > 0) tip(r.line, "Made here: stock grows each cycle");
@@ -1166,7 +1172,7 @@ std::string weaponLine(Weapon w, int tier)
 	const Mount m{ w, tier };
 	char buf[160];
 	std::snprintf(buf, sizeof buf, "dmg %d  range %.0f  %d%% acc  %d energy%s%s", weaponDamage(m), s.range,
-		int(weaponAccuracy(m) * 100.f + 0.5f), s.energy, s.splash > 0.f ? "  splash" : "", s.homing ? "  homing  1 shot/3 rounds" : "");
+		int(weaponAccuracy(m) * 100.f + 0.5f), weaponEnergy(m), s.splash > 0.f ? "  splash" : "", s.homing ? "  homing  1 shot/3 rounds" : "");
 	return buf;
 }
 
@@ -1243,7 +1249,7 @@ std::vector<HudStat> weaponStats(Weapon w, int tier, float systems = 1.f)
 			"Firing arc: " + std::to_string(degrees(s.arc)) + " degrees either side of the nose. Turn the rig to bring it to bear" });
 	if (s.splash > 0.f) out.push_back({ Icon::Splash, "", "Splash: hits everything near the target" });
 	if (s.homing) out.push_back({ Icon::Homing, "1/3", "Homing: one shot every three rounds" });
-	out.push_back({ Icon::Energy, std::to_string(s.energy), "Energy a shot, from the rig's energy core" });
+	out.push_back({ Icon::Energy, std::to_string(weaponEnergy(m)), "Energy a shot, from the rig's energy core" });
 	return out;
 }
 
@@ -1547,7 +1553,7 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		std::snprintf(buf, sizeof buf, "guns at %d%%", pct);
 		const bool sick = rate < fireRate(clean);	// corruption starves the guns
 		p.text({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf, sick ? ui::corrupt : rate < 1.f ? ui::warn : ui::good, fx::Align::Right, true);
-		std::snprintf(buf, sizeof buf, "Your guns draw %.1f energy a round at full rate; the core makes %.1f%s", energyDemand(me),
+		std::snprintf(buf, sizeof buf, "Your rig draws %.1f energy a round at full rate; the core makes %.1f%s", energyDemand(me),
 			float(coreSpec(me.core).output) * systems, sick ? " after corruption's cut" : "");
 		tip({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf);
 		if (systems < 1.f) {
@@ -2009,7 +2015,7 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 			if (s.arc < kAllRound)
 				st.push_back({ Icon::Arc, std::to_string(5 * int(std::lround(float(degrees(2.f * s.arc)) / 5.f))),
 					"Firing arc: " + std::to_string(degrees(s.arc)) + " degrees either side of the nose" });
-			if (me.charge > 0) st.push_back({ Icon::Energy, std::to_string(s.energy), "Energy a shot" });
+			if (me.charge > 0) st.push_back({ Icon::Energy, std::to_string(weaponEnergy(mount)), "Energy a shot" });
 			st.push_back({ Icon::Wear, std::to_string(int(std::min(mount.wear, 1.f) * 100.f + 0.5f)) + "%", "Wear: costs credits to patch" });
 			stats(p, r.x0 + 26.f, r.y0 + 15.f, r.x1 - 4.f, st);
 		}
@@ -2020,7 +2026,7 @@ void Hud::rigPanel(fx::Painter& p, const fx::Box& b)
 		else if (!mount.armed) status = "switched off";
 		else if (me.cooldown[size_t(m)] > 0) status = "reloading, " + std::to_string(me.cooldown[size_t(m)]) + " round(s)";
 		else if (!powered(bt, bt.player, m)) {
-			status = "waiting for energy (" + std::to_string(s.energy) + ")";
+			status = "waiting for energy (" + std::to_string(weaponEnergy(mount)) + ")";
 			sc = ui::energy;
 		} else {
 			// as it stands: from where the plotted move ends, facing the way it leaves the

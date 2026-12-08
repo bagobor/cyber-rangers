@@ -573,3 +573,23 @@ TEST_CASE("turn rates come from the hull type and the engines")
 	p.strain = Strain::Leech;
 	CHECK(turnRate(p) > 2.f * cruiser);
 }
+
+TEST_CASE("in battle a marked-up rig pays for its shots and its modules")
+{
+	World w = arena(1);
+	w.me().mounts = { { Weapon::Icebreaker, 3 } };
+	w.me().modules = { { ModuleKind::Router, 3 }, { ModuleKind::PingRadar, 3 } };
+	refit(w.me());
+	Battle b = startBattle(w, w.me().subnet);
+	Combatant& me = b.units[0];
+	CHECK(me.charge == coreSpec(1).output - 2);
+	b.units[1].hull = b.units[1].maxHull = 100000;
+	b.units[1].pos = me.pos + glm::vec2(4.f, 0.f);
+	me.energy = 3;	// a Mk III laser wants 4
+	me.charge = 0 + 1;
+	me.maxEnergy = 100;
+	battleRound(b);
+	bool fired = false;
+	for (const Shot& s : b.shots) fired |= s.from == 0;
+	CHECK_FALSE(fired);
+}

@@ -197,6 +197,26 @@ bool salvageBought(const Server& s)
 	return false;
 }
 
+Quote quoteSalvage(const World& w, int agent, Salvage k, int qty)
+{
+	const Agent& a = w.agents[size_t(agent)];
+	if (a.docked < 0) return {};
+	const int p = salvagePriceFor(a, w.servers[size_t(a.docked)], k);
+	qty = std::min(qty, a.salvage[size_t(k)]);
+	return p > 0 && qty > 0 ? Quote{ qty, p * qty } : Quote{};
+}
+
+const char* salvageBlurb(Salvage k)
+{
+	static const char* const lines[kSalvage] = {
+		"Junk routing headers, still addressed to nowhere.",
+		"Crypto keys nobody holds. The doors may still exist.",
+		"Broken update images. A Sandbox can learn from them.",
+		"Half-erased mind frames. Someone was in there.",
+	};
+	return lines[size_t(k)];
+}
+
 bool sellSalvage(World& w, int agent, Salvage k, int qty, std::string* why)
 {
 	Agent& a = w.agents[size_t(agent)];

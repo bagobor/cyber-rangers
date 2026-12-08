@@ -329,6 +329,7 @@ TEST_CASE("a higher grade pays more shards and experience")
 		for (Mount& m : me.mounts) m.tier = 3;
 		for (int k = 0; k < 4; ++k) me.modules.push_back({ ModuleKind(k % kModuleKinds), 3 });
 		refit(me);
+		me.core = 4;	// gear this heavy needs the power for it
 		me.maxHull += 160;
 		me.hull = me.maxHull;
 		me.maxFirewall += 140;

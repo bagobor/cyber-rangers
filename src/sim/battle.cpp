@@ -51,7 +51,7 @@ Combatant fromAgent(const Agent& a, BattleSide side)
 	c.wearMul = wearFactor(a);
 	if (a.core > 0) {
 		const CoreSpec& core = coreSpec(a.core);
-		c.charge = core.output;
+		c.charge = std::max(1, core.output - moduleDraw(a));	// modules first; 0 would mean no core at all
 		c.energy = c.maxEnergy = core.store;
 	}
 	if (a.kind == AgentKind::Wingman) c.temper = temper(a);
@@ -675,7 +675,7 @@ float hitChance(const Battle& b, int from, int to, int mount)
 bool powered(const Battle& b, int unit, int mount)
 {
 	const Combatant& c = b.units[size_t(unit)];
-	return c.charge <= 0 || c.energy >= weaponSpec(c.mounts[size_t(mount)].weapon).energy;
+	return c.charge <= 0 || c.energy >= weaponEnergy(c.mounts[size_t(mount)]);
 }
 
 namespace {
@@ -869,7 +869,7 @@ void battleRound(Battle& b)
 				if (c.starved < 0) c.starved = m;
 				continue;
 			}
-			if (c.charge > 0) c.energy -= s.energy;
+			if (c.charge > 0) c.energy -= weaponEnergy(mount);
 			if (mount.weapon == Weapon::PurgeShell) {
 				// lobbed where the target is heading if it keeps its course; it lands next round
 				const Combatant& tc = b.units[size_t(t)];

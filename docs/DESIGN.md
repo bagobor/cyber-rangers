@@ -949,18 +949,22 @@ module added to it, and each weapon fired as often as its reload allowed.
   | Core | Energy a round | Store | Firewall | Price |
   |---|---|---|---|---|
   | Mk I | 7 | 14 | 15 | 1,200 |
-  | Mk II | 10 | 20 | 30 | 3,000 |
-  | Mk III | 14 | 28 | 45 | 7,500 |
+  | Mk II | 11 | 22 | 30 | 3,000 |
+  | Mk III | 17 | 34 | 45 | 7,500 |
 
 - **Fire rate.** Each shot draws energy from the rig's store: a Laser-icebreaker 2, a
-  Fragmentation packet 3, a Homing logic-bomb 4 (`WeaponSpec::energy`). The store starts a
+  Fragmentation packet 3, a Homing logic-bomb 4 (`WeaponSpec::energy`), and 1 more for each
+  mark above Mk I (`weaponEnergy()`). Core modules above Mk I take half an energy a round for
+  each mark above it, rounded down over the rig (`moduleDraw()`); that comes off the core's
+  output before the guns. A rig with gear of its core's mark fires in full on most chassis;
+  guns above the core's mark, or a big chassis with every mount full, run short. The store starts a
   battle full and the core charges it at the end of each round. A mount that finds the store
   short waits that round and fires first the next, so a hungry logic-bomb is not starved by the
   cheap guns ahead of it. Switching a mount off saves its energy for the rest. Purgers,
   security daemons, botnet drones and the bosses have no core and fire freely.
-- **Demand.** `energyDemand()` sums what the armed, working mounts draw a round at their full
-  rate (a weapon that rests R rounds counts 1/(R+1) of its cost); `fireRate()` is the core's
-  output over that, at most 1. The Mk I just feeds the starting Pathfinder (laser, frag,
+- **Demand.** `energyDemand()` sums the modules' draw and what the armed, working mounts draw a
+  round at their full rate (a weapon that rests R rounds counts 1/(R+1) of its cost);
+  `fireRate()` is what the modules leave of the core's output over the mounts' draw, at most 1. The Mk I just feeds the starting Pathfinder (laser, frag,
   logic-bomb: 6.3 a round), so a new player sees no change. A Bulwark with four guns on a
   Mk I runs at 91%, with two frags and two lasers at 70%; a Mk II feeds both sets. The
   Rig tab shows the rate ("guns at 91%"). Zero-Day Rifts slow every gun's reload by the same
@@ -1165,7 +1169,7 @@ scrubbing" below):
 | Mk IV laser-icebreaker | 2 | 3,000 | | the suite at Mk IV |
 | Mk IV fragmentation packet | 2 | 3,500 | | the suite at Mk IV |
 | Mk IV logic-bomb | 3 | 5,000 | | the suite at Mk IV |
-| Mk IV energy core | 3 | 4,000 | | output 19, store 38, powers firewall 60 |
+| Mk IV energy core | 3 | 4,000 | | output 24, store 48, powers firewall 60 |
 | Mk IV core modules | 5 | 7,000 | | every module kind at Mk IV |
 | Leviathan chassis | 6 | 10,000 | the core | the Leviathan |
 
@@ -2015,8 +2019,10 @@ panel's market tab is the first: `data/gui/market.xml` lays out its rows,
 paints the panel round them plus the art under them (tier badge, standing line,
 cargo bar, goods' icons, trend arrows) and takes the clicks on rows.
 
-- **Two lists.** Sell: what the cargo holds and the node pays for, with SELL ALL. Buy: what
-  is in stock and the rig may buy. A good that cannot be traded is not listed.
+- **Two lists.** Sell: what the cargo holds and the node pays for, goods and then lost-packet
+  salvage, with SELL ALL for the lot. Buy: what is in stock and the rig may buy. What cannot be
+  traded is not listed. A salvage row has no trend arrow or price paid; shards and ghost frames
+  carry a tip that an R&D Sandbox does more with them. The Salvage tab stays.
 - **One open row.** It tells the good's lore (`goodBlurb()`), offers 1, 10 and Max and one button with the units and the total.
   `quoteBuy()` and `quoteSell()` work those out, each unit at the price it has by then, with
   the rig's Market-Ops skill. A sale shows what you paid for the goods.

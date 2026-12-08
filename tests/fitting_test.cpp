@@ -548,3 +548,48 @@ TEST_CASE("firepower: damage a round, less the misses and a starved core")
 	CHECK(fireRate(a) < 1.f);
 	CHECK(firepower(a) == doctest::Approx((13 * 0.7f * 2 + 18 * 0.9f / 3.f) * fireRate(a)));
 }
+
+TEST_CASE("a higher mark of weapon draws more energy a shot")
+{
+	CHECK(weaponEnergy({ Weapon::Icebreaker, 1 }) == 2);
+	CHECK(weaponEnergy({ Weapon::Icebreaker, 3 }) == 4);
+	CHECK(weaponEnergy({ Weapon::FragPacket, 2 }) == 4);
+	CHECK(weaponEnergy({ Weapon::LogicBomb, 4 }) == 7);
+	World w = generate(1);
+	Agent a = w.me();
+	const float before = energyDemand(a);
+	a.mounts[0].tier = 3;	// the laser, every round: two more
+	CHECK(energyDemand(a) == doctest::Approx(before + 2.f));
+}
+
+TEST_CASE("modules above Mk I draw power, and leave the guns what is left")
+{
+	World w = generate(1);
+	Agent a = w.me();
+	a.modules = { { ModuleKind::FirewallGen, 1 }, { ModuleKind::Router, 1 } };
+	CHECK(moduleDraw(a) == 0);	// Mk I runs on the core's spare
+	a.modules = { { ModuleKind::FirewallGen, 2 } };
+	CHECK(moduleDraw(a) == 0);	// half a point, rounded down over the rig
+	a.modules = { { ModuleKind::FirewallGen, 3 }, { ModuleKind::Router, 3 }, { ModuleKind::PingRadar, 2 } };
+	CHECK(moduleDraw(a) == 2);
+	a.modules[0].wear = 1.f;	// broken: off
+	CHECK(moduleDraw(a) == 1);
+	a.modules[0].wear = 0.f;
+	const float guns = 2.f + 3.f + 4.f / 3.f;
+	CHECK(energyDemand(a) == doctest::Approx(guns + 2.f));
+	CHECK(fireRate(a) == doctest::Approx((7.f - 2.f) / guns));
+	a.mounts.clear();
+	CHECK(fireRate(a) == 1.f);
+}
+
+TEST_CASE("a core of the same mark feeds the rig that matches it")
+{
+	World w = generate(1);
+	Agent a = w.me();	// a Pathfinder with its three guns and three module slots
+	a.core = 2;
+	for (Mount& m : a.mounts) m.tier = 2;
+	a.modules = { { ModuleKind::FirewallGen, 2 }, { ModuleKind::Router, 2 }, { ModuleKind::PingRadar, 2 } };
+	CHECK(fireRate(a) == 1.f);
+	for (Mount& m : a.mounts) m.tier = 3;	// guns a mark over the core
+	CHECK(fireRate(a) < 1.f);
+}

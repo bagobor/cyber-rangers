@@ -70,10 +70,16 @@ const CoreSpec& coreSpec(int mark);
 int corePrice(int mark);
 /// What a core of this mark does, in a few words.
 std::string coreEffect(int mark);
-/// Energy a rig's armed, working weapons draw a round when each fires as
-/// often as its reload lets it.
+/// Energy one shot takes: the weapon's own, and one more a mark above Mk I.
+int weaponEnergy(const Mount& m);
+/// What the working core modules take off the core's output each round: half a
+/// point a mark above Mk I, rounded down over the rig.
+int moduleDraw(const Agent& a);
+/// Energy the rig draws a round: its modules, and its armed, working weapons
+/// when each fires as often as its reload lets it.
 float energyDemand(const Agent& a);
-/// The share of that rate the rig's core keeps up, 0..1 (1 without weapons or a core).
+/// The share of that rate of fire the core keeps up once the modules are fed,
+/// 0..1 (1 without weapons or a core).
 float fireRate(const Agent& a);
 
 /// A mount's damage and accuracy with its mark and wear.

@@ -274,3 +274,30 @@ TEST_CASE("recovery runs through a whole turn")
 	if (w.pendingBattle == s) return;	// hostiles arrived first: nothing to check
 	CHECK(w.me().salvage[0] > 0);
 }
+
+TEST_CASE("a salvage quote says what a sale will move, as the sale then does")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	REQUIRE(me.docked >= 0);	// a hub: it takes every kind
+	me.skills[size_t(Skill::MarketOps)] = 3;
+	me.salvage[size_t(Salvage(0))] = 7;
+	const Quote some = quoteSalvage(w, w.player, Salvage(0), 5);
+	CHECK(some.qty == 5);
+	CHECK(quoteSalvage(w, w.player, Salvage(0), 1000).qty == 7);
+	const int credits = me.credits;
+	REQUIRE(sellSalvage(w, w.player, Salvage(0), 5));
+	CHECK(me.credits - credits == some.credits);
+	CHECK(quoteSalvage(w, w.player, Salvage(1), 5).qty == 0);	// none held
+	me.docked = -1;
+	CHECK(quoteSalvage(w, w.player, Salvage(0), 5).qty == 0);
+}
+
+TEST_CASE("every kind of salvage has a line of lore that fits the market row")
+{
+	for (int k = 0; k < kSalvage; ++k) {
+		const std::string line = salvageBlurb(Salvage(k));
+		CHECK(line.size() > 10);
+		CHECK(line.size() <= 56);
+	}
+}

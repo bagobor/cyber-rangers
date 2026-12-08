@@ -85,18 +85,20 @@ Ship measure(const Agent& a)
 
 float coreOutput(const Agent& a) { return float(coreSpec(a.core).output) * systemsFactor(a); }
 
-/// One segment a gun, to scale; past the white line the core cannot feed them.
+/// The modules, then one segment a gun, to scale; past the white line the core cannot feed them.
 void powerBar(fx::Painter& p, const fx::Box& b, const Agent& a, int added)
 {
 	const float out = coreOutput(a);
 	const float full = std::max(energyDemand(a), out) * 1.04f;
 	auto x = [&](float v) { return b.x0 + b.w() * std::min(v / full, 1.f); };
 	p.rect(b, glm::vec4(0.045f, 0.09f, 0.12f, 1.f));
-	float at = 0.f;
+	// the modules take theirs first, then one segment a gun
+	float at = float(moduleDraw(a));
+	if (at > 0.f) p.rect({ x(0.f), b.y0, x(std::min(at, out)) - 1.f, b.y1 }, glm::vec4(0.45f, 0.5f, 0.75f, 1.f));
 	for (int i = 0; i < int(a.mounts.size()); ++i) {
 		const Mount& m = a.mounts[size_t(i)];
 		if (!m.armed || m.broken()) continue;
-		const float v = float(weaponSpec(m.weapon).energy) / float(shotInterval(weaponSpec(m.weapon)));
+		const float v = float(weaponEnergy(m)) / float(shotInterval(weaponSpec(m.weapon)));
 		const float end = at + v;
 		if (at < out) p.rect({ x(at), b.y0, x(std::min(end, out)) - 1.f, b.y1 }, i == added ? ui::energy : glm::vec4(0.19f, 0.72f, 0.78f, 1.f));
 		if (end > out) p.rect({ x(std::max(at, out)), b.y0, x(end) - 1.f, b.y1 }, ui::bad);
@@ -418,7 +420,7 @@ void Hud::shopCard(fx::Painter& p, int index, float y, const fx::Box& list)
 			old && !round ? float(arc(spec) - arc(*was)) : 0.f, 0, false, g);
 		const int every = shotInterval(spec);
 		statLine(p, stat(4), "Rate", every <= 1 ? std::string("every round") : "1 in " + std::to_string(every));
-		statLine(p, stat(5), "Energy", std::to_string(spec.energy), old ? float(spec.energy - was->energy) : 0.f, 0, true, g);
+		statLine(p, stat(5), "Energy", std::to_string(weaponEnergy(m)), old ? float(weaponEnergy(m) - weaponEnergy(*old)) : 0.f, 0, true, g);
 		if (spec.splash > 0.f && list.contains(m_in->mouse)) tip(name, "Splash: hits everything near the target");
 	} else if (kind == CoreCard) {
 		const CoreSpec &c = coreSpec(it.tier), &had = coreSpec(me.core);
@@ -432,6 +434,8 @@ void Hud::shopCard(fx::Painter& p, int index, float y, const fx::Box& list)
 			const ChassisSpec& c = chassisSpec(it.id);
 			line = std::to_string(c.mounts) + " gun mounts, " + std::to_string(c.slots) + " module slots, core up to " + tierName(c.core);
 		}
+		if (it.kind == ShopItem::Kind::Module && it.tier > 1)	// half a point a mark above Mk I
+			line += ", draws " + std::to_string((it.tier - 1) / 2) + ((it.tier - 1) % 2 ? ".5" : "") + " power";
 		p.text(moved(shape.line, o), line, ui::dim, fx::Align::Left, true);
 	}
 
