@@ -56,6 +56,25 @@ std::vector<int> selling(const World& w)
 	return goods;
 }
 
+/// What the server makes but this rig's standing does not buy yet, in one line.
+std::string lockedLine(const World& w)
+{
+	const Agent& me = w.me();
+	const Server& s = w.servers[size_t(me.docked)];
+	std::string goods;
+	int tier = 0;
+	for (int g = 0; g < kGoods; ++g) {
+		if (buyPrice(s, Good(g)) <= 0 || unlockNeed(w, me.docked, goodTech(Good(g)), true).empty()) continue;
+		goods += (goods.empty() ? "" : ", ") + std::string(goodName(Good(g)));
+		tier = std::max(tier, goodTech(Good(g)));
+	}
+	if (goods.empty()) return {};
+	for (int t = 0; t < kStandingTiers; ++t)
+		if (standingPerks(StandingTier(t)).goods >= tier)
+			return std::string(standingName(StandingTier(t))) + " standing buys " + goods;
+	return {};
+}
+
 /// The goods on the shelves that this rig may buy here.
 std::vector<int> buying(const World& w)
 {
@@ -119,7 +138,10 @@ void GameApp::syncMarket()
 	show("BuyHead", showBuy && !brief);
 	show("BuyCols", showBuy);
 	show("Buy", showBuy);
-	show("Nothing", sells.empty() && buys.empty());
+	const std::string locked = lockedLine(m_world);
+	show("Locked", !locked.empty() && (!tabs || !pick.sellTab));
+	if (!locked.empty()) m_gui.setText(kContent + "Locked", locked);
+	show("Nothing", sells.empty() && buys.empty() && locked.empty());
 	m_gui.find(kContent + "Tabs.Sell")->setStateBits(gui::State::User1, pick.sellTab);
 	m_gui.find(kContent + "Tabs.Buy")->setStateBits(gui::State::User1, !pick.sellTab);
 

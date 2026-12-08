@@ -2329,6 +2329,13 @@
 								</WindowBase>
 							</Children>
 						</WindowBase>
+						<Label name="Locked" file="gui\cr\note.xml">
+							<Properties>
+								<Text> </Text>
+								<Width>grow</Width>
+								<Height>22</Height>
+							</Properties>
+						</Label>
 						<Label name="Nothing" file="gui\cr\note.xml">
 							<Properties>
 								<Text>Nothing to trade here.</Text>

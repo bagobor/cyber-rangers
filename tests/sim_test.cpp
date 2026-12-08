@@ -89,6 +89,7 @@ TEST_CASE("buying and selling move credits, cargo and stock")
 	CHECK(s.stock[size_t(Good::Bandwidth)] == 90);
 	CHECK(me.credits < credits);
 	s.flow[size_t(Good::Bandwidth)] = 0.f;	// the same stock, at a server that buys it
+	s.flow[size_t(Good::Firmware)] = 2.f;	// (a hub with nothing else would run off bandwidth)
 	REQUIRE(sell(w, w.player, Good::Bandwidth, 10));
 	CHECK(me.cargo[size_t(Good::Bandwidth)] == 0);
 	CHECK(me.credits < credits);	// the spread costs something
@@ -336,6 +337,8 @@ TEST_CASE("a project asks nobody for what its hub makes")
 	for (Server& s : w.servers) {
 		if (s.project < 0) continue;
 		const Good need = projectSpec(s.project).needs[0];
+		s.tech = 3;	// a tier that can make any of them
+		s.flow[size_t(Good::Compute)] = s.flow[size_t(Good::Blueprints)] = 2.f;	// and goods of its own
 		s.flow[size_t(need)] = 2.f;
 		CHECK_FALSE(projectNeeds(s, need));
 		CHECK(marketTrend(s, need) == 1);
@@ -360,7 +363,7 @@ TEST_CASE("every faction hub has something for a new rig to buy")
 				made += produces(s, Good(g));
 				forSale += produces(s, Good(g)) && s.stock[size_t(g)] > 0 && goodTech(Good(g)) <= goodsCap(w, i);
 			}
-			CHECK(made >= 2);	// no tier takes a faction's product off sale
+			CHECK(made >= 1);
 			CHECK(forSale >= 1);
 		}
 	}
@@ -393,4 +396,59 @@ TEST_CASE("a glut hits a maker, a shortage a server that has to import")
 	}
 	CHECK(gluts > 20);
 	CHECK(shortages > 20);
+}
+
+TEST_CASE("a hub makes nothing above its tier")
+{
+	World w = generate(7);
+	Server& s = w.servers[size_t(w.me().docked)];
+	REQUIRE(s.kind == ServerKind::Hub);
+	const size_t c = size_t(Good::Compute);	// tier 3
+	s.flow[c] = 3.f;
+	s.flow[size_t(Good::Bandwidth)] = 3.f;
+	s.tech = 2;
+	CHECK_FALSE(produces(s, Good::Compute));
+	CHECK(buyPrice(s, Good::Compute) == 0);
+	CHECK(sellPrice(s, Good::Compute) > 0);	// it has to import it
+	CHECK(stockFlow(s, Good::Compute) <= 0.f);	// and none piles up by itself
+	s.tech = 3;
+	CHECK(produces(s, Good::Compute));
+	CHECK(stockFlow(s, Good::Compute) == 3.f);
+}
+
+TEST_CASE("a hub with nothing within its tier makes a basic good")
+{
+	World w = generate(7);
+	Server& s = w.servers[size_t(w.me().docked)];
+	for (float& f : s.flow) f = -2.f;
+	s.flow[size_t(Good::Compute)] = s.flow[size_t(Good::Blueprints)] = 3.f;	// all it had is tier 3
+	s.flow[size_t(Good::Firmware)] = -0.5f;
+	s.tech = 2;
+	CHECK(produces(s, Good::Firmware));	// the basic good it is least short of
+	CHECK_FALSE(produces(s, Good::Bandwidth));
+	CHECK(stockFlow(s, Good::Firmware) == kMakesFlow);
+	s.tech = 3;
+	CHECK_FALSE(produces(s, Good::Firmware));	// it has its own again
+}
+
+TEST_CASE("no hub makes a good above its tier, in a new network or a long war")
+{
+	for (uint64_t seed = 1; seed <= 20; ++seed) {
+		CAPTURE(seed);
+		World w = generate(seed);
+		for (int t = 0; t <= 100; ++t) {
+			if (t % 50 == 0)
+				for (const Server& s : w.servers) {
+					if (s.kind != ServerKind::Hub) continue;
+					int made = 0;
+					for (int g = 0; g < kGoods; ++g) {
+						if (!produces(s, Good(g))) continue;
+						++made;
+						CHECK(goodTech(Good(g)) <= s.tech);
+					}
+					CHECK(made >= 1);
+				}
+			endTurn(w);
+		}
+	}
 }

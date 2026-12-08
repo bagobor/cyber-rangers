@@ -13,15 +13,17 @@ namespace cr {
 namespace {
 
 // The development tree. Tier 1 outposts build toward towns, towns toward
-// cores; each tier also has projects that specialise the market instead.
+// cores; each tier also has projects that specialise the market instead. A climb
+// asks for a town's goods: only cores make tier 3 ones, so if climbing needed
+// those, a network that lost its cores could never raise another.
 const ProjectSpec kProjects[] = {
-	{ "Backbone uplink", 1, { Good::Blueprints, Good::Compute }, 160, +1, Good::Bandwidth,
+	{ "Backbone uplink", 1, { Good::MedAlgos, Good::LuxurySims }, 160, +1, Good::Bandwidth,
 		"Real fibre to the core: the outpost grows into a town." },
 	{ "Bandwidth farm", 1, { Good::Firmware, Good::MedAlgos }, 70, 0, Good::Bandwidth,
 		"Racks of cheap relays: more bandwidth packs for sale." },
 	{ "Patch depot", 1, { Good::Bandwidth, Good::Compute }, 70, 0, Good::Firmware,
 		"A depot that flashes firmware for the whole sector." },
-	{ "Fab lab", 2, { Good::Blueprints, Good::Compute }, 220, +1, Good::Compute,
+	{ "Fab lab", 2, { Good::MedAlgos, Good::LuxurySims }, 220, +1, Good::Compute,
 		"Fabrication for the advanced trades: the town becomes a core." },
 	{ "Sim parlours", 2, { Good::Bandwidth, Good::Compute }, 90, 0, Good::LuxurySims,
 		"Parlours that render luxury sims on site." },
@@ -173,6 +175,23 @@ void detail::assignTech(World& w, bool shapeMarkets)
 			s.stock[size_t(g)] = std::clamp(s.stock[size_t(g)] + int(d * 15.f), 0, cap);
 		}
 		if (s.tech != techTier(owner)) stockShop(r, s, owner);
+	}
+	if (!shapeMarkets) return;
+	// a new network has a maker for each legal good: a hub that would make it, raised to its tier
+	for (int k = 0; k < kGoods; ++k) {
+		const Good g = Good(k);
+		if (goodContraband(g)) continue;
+		if (std::any_of(w.servers.begin(), w.servers.end(), [&](const Server& s) { return produces(s, g); })) continue;
+		for (size_t i = 0; i < w.servers.size(); ++i) {
+			Server& s = w.servers[i];
+			if (s.kind != ServerKind::Hub || s.flow[size_t(g)] < kMakesFlow || s.tech >= goodTech(g)) continue;
+			Rng r = streamFor(w, i, 4);
+			setTier(s, goodTech(g));
+			s.project = pickProject(r, s.tech, -1);
+			s.progress = r.below(projectSpec(s.project).goal / 3);
+			stockShop(r, s, w.subnets[size_t(s.subnet)].owner);
+			break;
+		}
 	}
 }
 

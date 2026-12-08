@@ -40,9 +40,10 @@ the others).
 - An economy: 8 data goods, each server produces some and consumes others, prices follow stock.
   A server sells only what it produces (a flow of 1 a cycle or more; `produces` in
   `src/sim/rules.cpp`) and buys only what it does not, so nothing can be sold back where it was
-  made. This holds for the player and AI Rangers. A faction hub makes its faction's two goods
-  at every tier, one of them cheap enough for any standing from Neutral up; darknet relays make
-  the two contraband goods. A glut in the news hits a maker, a shortage a server that imports.
+  made. This holds for the player and AI Rangers. A hub makes nothing above its tier (firmware
+  and bandwidth are tier 1, medical algorithms and luxury sims tier 2, blueprints and compute
+  tier 3), so its faction's higher goods wait until it climbs; a hub left with nothing makes
+  firmware or bandwidth. Darknet relays make the two contraband goods. A glut in the news hits a maker, a shortage a server that imports.
 - Turns: the player plots a jump to a linked subnet or docks at a server; End turn advances
   one cycle for everyone.
 - A living network: AI Rangers trade and hunt Purgers, Purger swarms spread from the Deep
@@ -617,14 +618,17 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
 
   | Tier | Project | Needs | Units | Done |
   |---|---|---|---|---|
-  | 1 | Backbone uplink | blueprints, compute | 160 | tier 2 |
+  | 1 | Backbone uplink | medical algorithms, luxury sims | 160 | tier 2 |
   | 1 | Bandwidth farm | firmware, medical algorithms | 70 | +1 bandwidth a cycle |
   | 1 | Patch depot | bandwidth, compute | 70 | +1 firmware |
-  | 2 | Fab lab | blueprints, compute | 220 | tier 3 |
+  | 2 | Fab lab | medical algorithms, luxury sims | 220 | tier 3 |
   | 2 | Sim parlours | bandwidth, compute | 90 | +1 luxury sims |
   | 2 | Clinic wing | firmware, blueprints | 90 | +1 medical algorithms |
   | 3 | Research grid | firmware, luxury sims | 130 | +1 blueprints |
   | 3 | Compute spire | bandwidth, medical algorithms | 130 | +1 compute |
+
+  The two climbing projects ask for tier 2 goods, since a young network has few tier 3 makers.
+  A new campaign gives every legal good at least one hub that makes it.
 
   Each cycle the project takes up to 4 units of each needed good from stock (stock / 12 + 1,
   so a full store feeds it fastest). The market counts those goods as wanted, and their
@@ -2021,7 +2025,9 @@ cargo bar, goods' icons, trend arrows) and takes the clicks on rows.
 
 - **Two lists.** Sell: what the cargo holds and the node pays for, goods and then lost-packet
   salvage, with SELL ALL for the lot. Buy: what is in stock and the rig may buy. What cannot be
-  traded is not listed. A salvage row has no trend arrow or price paid; shards and ghost frames
+  traded is not listed, with one exception: a line under Buy names the standing that opens the
+  goods this hub makes and will not yet sell you ("Friendly standing buys Industrial
+  blueprints"). A salvage row has no trend arrow or price paid; shards and ghost frames
   carry a tip that an R&D Sandbox does more with them. The Salvage tab stays.
 - **One open row.** It tells the good's lore (`goodBlurb()`), offers 1, 10 and Max and one button with the units and the total.
   `quoteBuy()` and `quoteSell()` work those out, each unit at the price it has by then, with

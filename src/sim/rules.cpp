@@ -213,9 +213,35 @@ int marketPrice(const Server& s, Good g)
 	return std::max(1, int(std::lround(float(goodBasePrice(g)) * k)));
 }
 
+namespace {
+
+/// Whether the server's own flow makes the good: a hub's tier caps what it can make.
+bool makesOwn(const Server& s, Good g)
+{
+	return s.trades && s.equilibrium[size_t(g)] > 0 && s.flow[size_t(g)] >= kMakesFlow &&
+		(s.kind != ServerKind::Hub || goodTech(g) <= s.tech);
+}
+
+} // namespace
+
 bool produces(const Server& s, Good g)
 {
-	return s.trades && s.equilibrium[size_t(g)] > 0 && s.flow[size_t(g)] >= kMakesFlow;
+	if (makesOwn(s, g)) return true;
+	// a hub left with nothing runs off the basic good it is least short of
+	if (!s.trades || s.kind != ServerKind::Hub) return false;
+	const Good basic = s.flow[size_t(Good::Firmware)] > s.flow[size_t(Good::Bandwidth)] ? Good::Firmware : Good::Bandwidth;
+	if (g != basic) return false;
+	for (int k = 0; k < kGoods; ++k)
+		if (makesOwn(s, Good(k))) return false;
+	return true;
+}
+
+float stockFlow(const Server& s, Good g)
+{
+	const float f = s.flow[size_t(g)];
+	if (produces(s, g)) return std::max(f, kMakesFlow);
+	// what it is too low a tier to make does not pile up by itself
+	return s.kind == ServerKind::Hub && goodTech(g) > s.tech ? std::min(f, 0.f) : f;
 }
 
 int buyPrice(const Server& s, Good g)
@@ -1121,7 +1147,7 @@ void economy(World& w)
 		if (!s.trades || w.subnets[size_t(s.subnet)].quarantined) continue;
 		for (int g = 0; g < kGoods; ++g) {
 			float& c = s.carry[size_t(g)];
-			c += s.flow[size_t(g)];
+			c += stockFlow(s, Good(g));
 			const int whole = int(c);
 			c -= float(whole);
 			const int cap = std::max(1, s.equilibrium[size_t(g)]) * 3;

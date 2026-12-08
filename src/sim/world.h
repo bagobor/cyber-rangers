@@ -563,9 +563,12 @@ constexpr float kJumpSpeed = 14.f;
 /// Turns a jump takes; a rig's Overclock Router and relics shorten it.
 int jumpTurns(const World& w, int from, int to, const Agent* rig = nullptr);
 
-/// A server makes a good when its flow reaches this; less is a trickle.
+/// A server makes a good when its flow reaches this (less is a trickle) and, at a
+/// hub, its tier covers the good. A hub left with nothing makes bandwidth or firmware.
 constexpr float kMakesFlow = 1.f;
 bool produces(const Server& s, Good g);
+/// Units of a good a server's store gains (or loses) a cycle.
+float stockFlow(const Server& s, Good g);
 
 /// What a server pays for one unit (sellPrice) and what it asks (buyPrice).
 /// It sells only what it produces and buys only what it does not: the other
