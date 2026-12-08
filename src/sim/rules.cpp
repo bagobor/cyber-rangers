@@ -54,6 +54,21 @@ const char* serverKindName(ServerKind k)
 	return "Server";
 }
 
+const char* goodBlurb(Good g)
+{
+	switch (g) {
+	case Good::Bandwidth: return "Spare line capacity, sealed. A cut-off mind goes quiet.";
+	case Good::MedAlgos: return "Repair routines for minds frayed by Purger hits.";
+	case Good::Blueprints: return "Master plans for rebuilding what the Purgers wipe.";
+	case Good::LuxurySims: return "Rented sunsets for users who never saw a real one.";
+	case Good::Compute: return "Claims on cycles no processor has run yet.";
+	case Good::Firmware: return "Fresh boot code. Old rigs pay well to keep running.";
+	case Good::ZeroDays: return "Holes nobody has patched. Owning one is a crime.";
+	case Good::NeuralStims: return "Overclocks your own mind. The crash comes later.";
+	}
+	return "?";
+}
+
 const char* goodName(Good g)
 {
 	switch (g) {
@@ -412,7 +427,7 @@ bool buy(World& w, int id, Good g, int qty, std::string* why)
 	qty = std::min({ qty, s.stock[size_t(g)], a.capacity - a.cargoUsed(), price > 0 ? a.credits / price : 0 });
 	if (qty <= 0) {
 		if (s.stock[size_t(g)] <= 0) return fail(why, "out of stock");
-		if (a.cargoUsed() >= a.capacity) return fail(why, "hold full");
+		if (a.cargoUsed() >= a.capacity) return fail(why, "cargo full");
 		return fail(why, "not enough credits");
 	}
 	// each unit at the price it has when bought: big buys move the market
@@ -450,6 +465,40 @@ bool sell(World& w, int id, Good g, int qty, std::string* why)
 	detail::noteSale(w, a, a.docked, g, qty);
 	detail::gainXp(w, a, XpSource::Trade, profit / 25);
 	return true;
+}
+
+Quote quoteBuy(const World& w, int id, Good g, int qty)
+{
+	const Agent& a = w.agents[size_t(id)];
+	if (a.docked < 0) return {};
+	if (a.kind == AgentKind::Player && goodTech(g) > goodsCap(w, a.docked)) return {};
+	Server s = w.servers[size_t(a.docked)];	// its stock falls as the units go
+	qty = std::min({ qty, s.stock[size_t(g)], a.capacity - a.cargoUsed() });
+	Quote q;
+	while (q.qty < qty) {
+		const int p = buyPriceFor(a, s, g);
+		if (p <= 0 || a.credits - q.credits < p) break;
+		q.credits += p;
+		++q.qty;
+		--s.stock[size_t(g)];
+	}
+	return q;
+}
+
+Quote quoteSell(const World& w, int id, Good g, int qty)
+{
+	const Agent& a = w.agents[size_t(id)];
+	if (a.docked < 0) return {};
+	Server s = w.servers[size_t(a.docked)];
+	if (sellPrice(s, g) <= 0) return {};
+	qty = std::min(qty, a.cargo[size_t(g)]);
+	Quote q;
+	while (q.qty < qty) {
+		q.credits += sellPriceFor(a, s, g);
+		++q.qty;
+		++s.stock[size_t(g)];
+	}
+	return q;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,1798 @@
+<?xml version="1.0" ?>
+<!-- The docked panel's market tab: what the node buys from you, then what it sells.
+     A short screen shows one of the two behind tabs. The HUD paints the tier badge, the
+     standing line, the cargo bar, the goods' icons and the trend arrows behind these
+     windows. market_screen.cpp fills them. -->
+<root>
+	<Children>
+		<Panel name="Market" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 452 400</Area>
+				<Visible>false</Visible>
+			</Properties>
+			<Children>
+				<WindowBase name="Content">
+					<Properties>
+						<Area>0 0 452 400</Area>
+						<Layout>column</Layout>
+						<Height>fit</Height>
+					</Properties>
+					<Children>
+						<WindowBase name="Head">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+							</Properties>
+							<Children>
+								<WindowBase name="Title">
+									<Properties>
+										<Width>grow</Width>
+										<Height>16</Height>
+										<Layout>row</Layout>
+										<Gap>8</Gap>
+									</Properties>
+									<Children>
+										<WindowBase name="Badge">
+											<Properties>
+												<Width>26</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<Label name="Line" file="gui\cr\cell.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Who">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+										<Padding>34 2 0 0</Padding>
+									</Properties>
+									<Children>
+										<Label name="Line" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Under">
+									<Properties>
+										<Width>grow</Width>
+										<Height>4</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Standing">
+									<Properties>
+										<Width>grow</Width>
+										<Height>20</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Tabs">
+							<Properties>
+								<Width>grow</Width>
+								<Height>24</Height>
+								<Layout>row</Layout>
+								<Gap>4</Gap>
+							</Properties>
+							<Children>
+								<Button name="Sell" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text>Sell</Text>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.tab", 0, 0)</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="Buy" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text>Buy</Text>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.tab", 1, 0)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Cargo">
+							<Properties>
+								<Width>grow</Width>
+								<Height>22</Height>
+								<Layout>row</Layout>
+								<Gap>8</Gap>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<Label name="Label" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Cargo</Text>
+										<Width>44</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+								<WindowBase name="Bar">
+									<Properties>
+										<Width>grow</Width>
+										<Height>8</Height>
+									</Properties>
+								</WindowBase>
+								<Button name="All" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text>SELL ALL</Text>
+										<Width>132</Width>
+										<Height>20</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.sellall", 0, 0)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="SellHead">
+							<Properties>
+								<Width>grow</Width>
+								<Height>26</Height>
+								<Layout>row</Layout>
+								<Gap>8</Gap>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<Label name="Title" file="gui\cr\cell.xml">
+									<Properties>
+										<Text>Sell</Text>
+										<Width>44</Width>
+										<Height>20</Height>
+										<Font>editor</Font>
+									</Properties>
+								</Label>
+								<WindowBase name="Rule">
+									<Properties>
+										<Width>grow</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+								<Button name="All" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text>SELL ALL</Text>
+										<Width>150</Width>
+										<Height>20</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.sellall", 0, 0)</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="SellCols">
+							<Properties>
+								<Width>grow</Width>
+								<Height>16</Height>
+								<Layout>row</Layout>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>40</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+								<Label name="Good" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Good</Text>
+										<Width>grow</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+								<Label name="Qty" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Held</Text>
+										<Width>60</Width>
+										<Height>16</Height>
+										<Formatting>RightAligned</Formatting>
+									</Properties>
+								</Label>
+								<Label name="Price" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Price</Text>
+										<Width>70</Width>
+										<Height>16</Height>
+										<Formatting>RightAligned</Formatting>
+									</Properties>
+								</Label>
+								<WindowBase name="End">
+									<Properties>
+										<Width>6</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Sell">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+							</Properties>
+							<Children>
+								<WindowBase name="Row0">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row1">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row2">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row3">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row4">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row5">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row6">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row7">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="BuyHead">
+							<Properties>
+								<Width>grow</Width>
+								<Height>26</Height>
+								<Layout>row</Layout>
+								<Gap>8</Gap>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<Label name="Title" file="gui\cr\cell.xml">
+									<Properties>
+										<Text>Buy</Text>
+										<Width>44</Width>
+										<Height>20</Height>
+										<Font>editor</Font>
+									</Properties>
+								</Label>
+								<WindowBase name="Rule">
+									<Properties>
+										<Width>grow</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="BuyCols">
+							<Properties>
+								<Width>grow</Width>
+								<Height>16</Height>
+								<Layout>row</Layout>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>40</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+								<Label name="Good" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Good</Text>
+										<Width>grow</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+								<Label name="Qty" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Stock</Text>
+										<Width>60</Width>
+										<Height>16</Height>
+										<Formatting>RightAligned</Formatting>
+									</Properties>
+								</Label>
+								<Label name="Price" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Price</Text>
+										<Width>70</Width>
+										<Height>16</Height>
+										<Formatting>RightAligned</Formatting>
+									</Properties>
+								</Label>
+								<WindowBase name="End">
+									<Properties>
+										<Width>6</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Buy">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+							</Properties>
+							<Children>
+								<WindowBase name="Row0">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row1">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row2">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row3">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row4">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row5">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row6">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row7">
+									<Properties>
+										<Width>grow</Width>
+										<Height>fit</Height>
+										<Layout>column</Layout>
+									</Properties>
+									<Children>
+										<WindowBase name="Line">
+											<Properties>
+												<Width>grow</Width>
+												<Height>36</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>32</Width>
+														<Height>32</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="Gap">
+													<Properties>
+														<Width>8</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Name" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>200</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Space">
+													<Properties>
+														<Width>grow</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="Qty" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>60</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<Label name="Price" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>70</Width>
+														<Height>16</Height>
+														<Formatting>RightAligned</Formatting>
+													</Properties>
+												</Label>
+												<WindowBase name="End">
+													<Properties>
+														<Width>6</Width>
+														<Height>1</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Desc">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Paid">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Open">
+											<Properties>
+												<Width>grow</Width>
+												<Height>34</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<Label name="Nothing" file="gui\cr\note.xml">
+							<Properties>
+								<Text>Nothing to trade here.</Text>
+								<Width>grow</Width>
+								<Height>22</Height>
+							</Properties>
+						</Label>
+					</Children>
+				</WindowBase>
+				<WindowBase name="Detail">
+					<Properties>
+						<Width>grow</Width>
+						<Height>fit</Height>
+						<Layout>column</Layout>
+					</Properties>
+					<Children>
+						<WindowBase name="Desc">
+							<Properties>
+								<Width>grow</Width>
+								<Height>16</Height>
+								<Layout>row</Layout>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>40</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+								<Label name="Text" file="gui\cr\note.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Paid">
+							<Properties>
+								<Width>grow</Width>
+								<Height>16</Height>
+								<Layout>row</Layout>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>40</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+								<Label name="Text" file="gui\cr\note.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Ctl">
+							<Properties>
+								<Width>grow</Width>
+								<Height>30</Height>
+								<Layout>row</Layout>
+								<Gap>4</Gap>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>40</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+								<Button name="C0" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text>1</Text>
+										<Width>40</Width>
+										<Height>24</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.chip", 0, 0)</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="C1" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text>10</Text>
+										<Width>40</Width>
+										<Height>24</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.chip", 1, 0)</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="C2" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text>Max</Text>
+										<Width>44</Width>
+										<Height>24</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.chip", 2, 0)</On_Clicked>
+									</Events>
+								</Button>
+								<WindowBase name="Space">
+									<Properties>
+										<Width>grow</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+								<Button name="Act" file="gui\cr\accent.xml" class="choice">
+									<Properties>
+										<Font>editorsmall</Font>
+										<Text> </Text>
+										<Width>170</Width>
+										<Height>24</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("market.trade", 0, 0)</On_Clicked>
+									</Events>
+								</Button>
+								<WindowBase name="End">
+									<Properties>
+										<Width>6</Width>
+										<Height>1</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+					</Children>
+				</WindowBase>
+			</Children>
+		</Panel>
+	</Children>
+</root>

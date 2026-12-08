@@ -245,6 +245,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	layout();
 
 	m_meshes.load(m_assets, std::string(CR_DATA_DIR) + "/models");
+	m_hud.meshes = &m_meshes;
 	m_assets.addSearchPath(std::string(CR_DATA_DIR) + "/effects");	// particle textures: textures/fx_*.png
 	if (!m_effects.load(std::string(CR_DATA_DIR) + "/effects", m_assets, error)) return false;
 	m_bview.setEffects(&m_effects);
@@ -345,10 +346,18 @@ void GameApp::frameMap(bool glide, bool onPlayer)
 	m_map.frame(m_world, vp, m_hud.mapArea(vp), glide, onPlayer);
 }
 
-void GameApp::layout() { m_gui.setArea("Hud", { 0.f, 0.f, float(m_width), float(m_height) }); }
+void GameApp::layout()
+{
+	m_gui.setArea("Hud", { 0.f, 0.f, float(m_width), float(m_height) });
+	m_gui.setArea("Over", { 0.f, 0.f, float(m_width), float(m_height) });
+}
 
 void GameApp::draw(const std::string& panel, const fx::Box& area)
 {
+	if (panel == "Over") {
+		fx::Painter p = m_gui.painter(area);
+		m_hud.drawOver(p, area);
+	}
 	if (panel != "Hud") return;
 	fx::Painter p = m_gui.painter(area);
 	m_hud.draw(p, area, m_ui);
@@ -1764,6 +1773,8 @@ void GameApp::frame(float dt, bool capture)
 	sf.width = m_web->width();
 	sf.height = m_web->height();
 	m_web->prepareScene(sf);
+	syncMarket();
+	syncShop();
 	syncMenus();
 	m_gui.update(dt);
 	m_web->drawScene();
@@ -1784,6 +1795,8 @@ void GameApp::frame(float dt, bool capture)
 	vf.fxaa = m_antialias;
 	m_renderer->prepare(vf);
 	m_ctx.beginPass(glm::vec4(vf.background, 1.f));
+	syncMarket();
+	syncShop();
 	syncMenus();
 	m_gui.update(dt);
 	m_renderer->record(m_ctx.cmd());

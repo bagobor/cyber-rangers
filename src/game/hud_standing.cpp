@@ -88,9 +88,11 @@ float Hud::standingLine(fx::Painter& p, const fx::Box& in, float y)
 	const Faction f = serverFaction(m_w, server);
 	if (f == Faction::None) return y;
 	const StandingTier t = standingWith(m_w, f);
-	const std::string who = std::string(factionName(f)) + " count you ";
-	p.text({ in.x0, y, in.x1, y + 16.f }, who, ui::dim, fx::Align::Left, true);
-	const float x = in.x0 + p.textWidth(who, true);
+	const std::string who = factionName(f);
+	p.text({ in.x0, y, in.x1, y + 16.f }, who, ui::text, fx::Align::Left, true);
+	float x = in.x0 + p.textWidth(who, true);
+	p.text({ x, y, in.x1, y + 16.f }, " / ", ui::dim, fx::Align::Left, true);
+	x += p.textWidth(" / ", true);
 	p.text({ x, y, in.x1, y + 16.f }, standingName(t), standingColor(t), fx::Align::Left, true);
 	const float bx = in.x1 - 90.f;
 	standingBar(p, { bx, y + 6.f, in.x1, y + 10.f }, standingValue(m_w, f));

@@ -68,7 +68,8 @@ std::string when(int64_t t)
 
 bool GameApp::loadMenus()
 {
-	for (const char* file : { "gui/title.xml", "gui/newgame.xml", "gui/pause.xml", "gui/slots.xml" })
+	// in the order they stack: the panels' windows, what the HUD paints over them, the menus
+	for (const char* file : { "gui/market.xml", "gui/shop.xml", "gui/over.xml", "gui/title.xml", "gui/newgame.xml", "gui/pause.xml", "gui/slots.xml" })
 		if (!m_gui.loadLayout(file)) return false;
 	return m_gui.find(kHandle) != nullptr;
 }
@@ -233,6 +234,13 @@ void GameApp::fillNewGame(bool opened)
 
 void GameApp::command(const std::string& name, const std::vector<std::string>& args)
 {
+	// a finger that dragged (to scroll) lifts without a click, though the window saw one
+	if (m_ui.pressAt.x < -1e3f) return;
+	if (name.rfind("market.", 0) == 0) {
+		m_ui.pressAt = glm::vec2(-1.f);
+		if (args.size() == 2) marketCommand(name, std::atoi(args[0].c_str()), std::atoi(args[1].c_str()));
+		return;
+	}
 	if (m_hud.menu == Hud::Menu::None) return;
 	// the window took this click: the HUD must not see it again on the screen that follows
 	m_ui.pressAt = glm::vec2(-1.f);

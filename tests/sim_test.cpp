@@ -193,3 +193,59 @@ TEST_CASE("a turn reports where things happened")
 	}
 	CHECK(deleted == w.swarmsDeleted);
 }
+
+TEST_CASE("a quote says what a trade will move, the price shifting with each unit")
+{
+	World w = generate(7);
+	Agent& me = w.me();
+	REQUIRE(me.docked >= 0);
+	me.skills[size_t(Skill::MarketOps)] = 3;	// quotes carry the rig's own prices
+	me.credits = 900;
+	const Good g = Good::Bandwidth;
+
+	const Quote buying = quoteBuy(w, w.player, g, 1000);
+	REQUIRE(buying.qty > 0);
+	World after = w;
+	REQUIRE(buy(after, after.player, g, 1000));
+	CHECK(after.me().cargo[size_t(g)] == buying.qty);
+	CHECK(w.me().credits - after.me().credits == buying.credits);
+
+	const Quote selling = quoteSell(after, after.player, g, 7);
+	REQUIRE(selling.qty == 7);
+	World sold = after;
+	REQUIRE(sell(sold, sold.player, g, 7));
+	CHECK(sold.me().credits - after.me().credits == selling.credits);
+}
+
+TEST_CASE("there is no quote for what cannot be traded")
+{
+	World w = generate(7);
+	CHECK(quoteSell(w, w.player, Good::Bandwidth, 5).qty == 0);	// none in the cargo
+	w.me().credits = 0;
+	CHECK(quoteBuy(w, w.player, Good::Bandwidth, 5).qty == 0);
+	w.me().docked = -1;
+	w.me().credits = 1000;
+	CHECK(quoteBuy(w, w.player, Good::Bandwidth, 5).qty == 0);
+}
+
+TEST_CASE("a full cargo takes nothing more, and says so")
+{
+	World w = generate(7);
+	Agent& me = w.me();
+	REQUIRE(me.docked >= 0);
+	me.cargo[size_t(Good::Firmware)] = me.capacity;
+	CHECK(quoteBuy(w, w.player, Good::Bandwidth, 10).qty == 0);
+	std::string why;
+	CHECK_FALSE(buy(w, w.player, Good::Bandwidth, 10, &why));
+	CHECK(why == "cargo full");
+}
+
+TEST_CASE("every good has a line of lore that fits the market's row")
+{
+	for (int g = 0; g < kGoods; ++g) {
+		const std::string line = goodBlurb(Good(g));
+		CHECK(line.size() > 20);
+		CHECK(line.size() <= 56);
+		CHECK(line.back() == '.');
+	}
+}

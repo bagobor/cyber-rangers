@@ -461,3 +461,90 @@ TEST_CASE("patching costs scale with what the rig is worth")
 	CHECK(me.hull == me.maxHull);
 	CHECK(me.mounts[0].wear == 0.f);
 }
+
+TEST_CASE("a swap sells what it gives up and buys in one step")
+{
+	int hub = -1;
+	World w = worldWith(ServerKind::Hub, Faction::StandardOS, hub);
+	dockAt(w, hub);
+	Agent& me = w.me();
+	me.credits = 5000;
+	const int frag = findItem(w.servers[size_t(hub)], ShopItem::Kind::Weapon, int(Weapon::FragPacket), 1);
+	REQUIRE(frag >= 0);
+	const int price = shopPrice(w, me, hub, frag);
+	const int back = sellValue(me, ShopItem::Kind::Weapon, 0);
+
+	// every mount taken: nothing fits until something goes
+	const Trade full = tradeItem(w, w.player, frag, {});
+	CHECK_FALSE(full.fits);
+	CHECK_FALSE(full.ok);
+	CHECK(full.why.find("mount") != std::string::npos);
+
+	const Trade t = tradeItem(w, w.player, frag, { { ShopItem::Kind::Weapon, 0 } });
+	CHECK(t.fits);
+	CHECK(t.ok);
+	CHECK(t.cost == price - back);
+	CHECK(t.after.credits == 5000 - t.cost);
+	CHECK(t.after.mounts.size() == 3);
+	CHECK(me.credits == 5000);	// a preview changes nothing
+
+	std::string why;
+	REQUIRE(swapItem(w, w.player, frag, { { ShopItem::Kind::Weapon, 0 } }, &why));
+	CHECK(w.me().credits == 5000 - t.cost);
+	REQUIRE(w.me().mounts.size() == 3);
+	CHECK(w.me().mounts.back().weapon == Weapon::FragPacket);
+}
+
+TEST_CASE("a swap you cannot pay for, or of a part you do not have, changes nothing")
+{
+	int hub = -1;
+	World w = worldWith(ServerKind::Hub, Faction::StandardOS, hub);
+	dockAt(w, hub);
+	w.me().credits = 0;
+	const int bomb = findItem(w.servers[size_t(hub)], ShopItem::Kind::Weapon, int(Weapon::LogicBomb), 1);
+	REQUIRE(bomb >= 0);
+
+	const Trade poor = tradeItem(w, w.player, bomb, { { ShopItem::Kind::Weapon, 0 } });
+	CHECK(poor.fits);
+	CHECK_FALSE(poor.ok);
+	std::string why;
+	CHECK_FALSE(swapItem(w, w.player, bomb, { { ShopItem::Kind::Weapon, 0 } }, &why));
+	CHECK(why == "not enough credits");
+
+	w.me().credits = 5000;
+	CHECK_FALSE(swapItem(w, w.player, bomb, { { ShopItem::Kind::Weapon, 7 } }, &why));
+	CHECK_FALSE(swapItem(w, w.player, bomb, { { ShopItem::Kind::Weapon, 0 }, { ShopItem::Kind::Weapon, 0 } }, &why));
+	CHECK(w.me().credits == 5000);
+	CHECK(w.me().mounts.size() == 3);
+}
+
+TEST_CASE("a smaller chassis takes a swap that gives up the gun it cannot carry")
+{
+	int hub = -1;
+	World w = worldWith(ServerKind::Hub, Faction::StandardOS, hub);
+	dockAt(w, hub);
+	w.me().credits = 5000;
+	const int courier = findItem(w.servers[size_t(hub)], ShopItem::Kind::Chassis, kCourier);
+	REQUIRE(courier >= 0);
+	CHECK_FALSE(tradeItem(w, w.player, courier, {}).fits);
+	std::string why;
+	REQUIRE(swapItem(w, w.player, courier, { { ShopItem::Kind::Weapon, 2 } }, &why));
+	CHECK(w.me().chassis == kCourier);
+	CHECK(w.me().mounts.size() == 2);
+	CHECK(w.me().hull == w.me().maxHull);
+}
+
+TEST_CASE("firepower: damage a round, less the misses and a starved core")
+{
+	World w = generate(1);
+	Agent a = w.me();
+	// 10 at 85%, 13 at 70%, 18 at 90% once in three rounds
+	CHECK(firepower(a) == doctest::Approx(10 * 0.85f + 13 * 0.7f + 18 * 0.9f / 3.f));
+	const float start = firepower(a);
+	a.modules.push_back({ ModuleKind::PingRadar, 1 });
+	CHECK(firepower(a) > start);
+	a.modules.pop_back();
+	a.mounts[0] = { Weapon::FragPacket, 1 };	// 7.3 energy a round on a core that makes 7
+	CHECK(fireRate(a) < 1.f);
+	CHECK(firepower(a) == doctest::Approx((13 * 0.7f * 2 + 18 * 0.9f / 3.f) * fireRate(a)));
+}

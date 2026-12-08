@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<!-- What the HUD paints over the windows of its panels: the console, popups,
+     menu plates and tips. The mouse passes through it. -->
+<root>
+	<Children>
+		<Panel name="Over" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 100 100</Area>
+				<IgnoreInputEvents>true</IgnoreInputEvents>
+			</Properties>
+			<Events>
+				<On_Draw>fx.draw("Over")</On_Draw>
+			</Events>
+		</Panel>
+	</Children>
+</root>

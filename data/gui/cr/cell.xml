@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<Label name="" file="">
+	<Properties>
+		<Font>editorsmall</Font>
+		<Formatting>LeftAligned</Formatting>
+		<Forecolor>0.82 0.93 0.97 1</Forecolor>
+		<Visible>true</Visible>
+		<Text />
+	</Properties>
+</Label>

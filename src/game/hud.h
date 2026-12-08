@@ -17,6 +17,7 @@
 #include "game/rift_view.h"
 #include "sim/quest.h"
 #include "sim/save.h"
+#include "sim/fitting.h"
 #include "sim/world.h"
 
 #include <editor/draw2d.h>
@@ -49,8 +50,32 @@ struct HudStat {
 	bool corrupted = false;		///< corruption cuts it: drawn in ui::corrupt
 };
 
+struct Meshes;
+
 class Hud {
 public:
+	/// The kinds of card the shop lists, as data/gui/shop.xml lays them out.
+	enum CardKind { GunCard, CoreCard, LineCard, kCardKinds };
+	struct CardShape {
+		float height = 0.f;
+		fx::Box icon, name, tag, line;
+		std::vector<fx::Box> stats, picks;	///< picks: the slots to give up, on a short screen
+	};
+	/// Where the shop tab's parts sit (shop_screen.cpp).
+	struct ShopWindows {
+		bool brief = false;		///< a short screen
+		fx::Box ship, powerText, powerBar, head, list, core, coreName;
+		std::vector<fx::Box> stats, tabs;
+		fx::Box rows[3], rowName[3];		///< guns, modules, relics
+		std::vector<fx::Box> cells[3];
+		CardShape cards[kCardKinds][2];		///< without and with the slots to give up
+	} shopWindows;
+	/// Whether the shop tab is up, picking the docked panel's tab first.
+	bool shopShown();
+	/// The rig or the shop here has relics: the header gives them a row.
+	bool shopHasRelics() const;
+	const Meshes* meshes = nullptr;	///< the ship's picture in the shop
+
 	Hud(World& world, MapView& map) : m_w(world), m_map(map) {}
 
 	std::function<void()> onEndTurn;
@@ -82,6 +107,41 @@ public:
 		std::string error;		///< a file that does not load: why
 	};
 	std::vector<Slot> slots;	///< filled by onRefreshSlots
+	/// Where the market tab's windows sit (market_screen.cpp), for the art under them.
+	struct MarketWindows {
+		struct Row {
+			int good = 0;
+			bool selling = false;
+			fx::Box row, line, icon;	///< row: the line and, when selected, what opens under it
+		};
+		fx::Box title, badge, standing, cargo;
+		float scroll = 0.f, overflow = 0.f;	///< how far it is scrolled, and can be
+		std::vector<Row> rows;
+		std::vector<fx::Box> rules, buttons;	///< rules: the lines beside the section names
+	} marketWindows;
+	/// What the player has picked on the market tab.
+	struct Market {
+		int server = -1;
+		int good = -1;			///< the selected row's, or -1
+		bool selling = false;	///< and its section
+		bool sellTab = true;	///< short screens show one section
+		int buyChip = 1, sellChip = 2;	///< 1, 10, Max
+		bool reveal = false;	///< scroll to the selected row
+	} market;
+	/// Units a chip stands for.
+	static int chipUnits(int chip) { return chip == 0 ? 1 : chip == 1 ? 10 : 1000000; }
+	void setScroll(float v) { m_scroll = v; }
+	/// The panel's scroll, held to `most`.
+	float scrollWithin(float most) { return m_scroll = std::min(m_scroll, most); }
+	static fx::Box dockBox(const fx::Box& area);
+	static fx::Box dockBody(const fx::Box& dock);	///< under the tabs
+	/// Whether the market tab is up, picking the docked panel's tab first.
+	bool marketShown();
+	/// A console, popup or menu is over the panels.
+	bool panelsBlocked() const;
+	/// What lies over the panels' windows; after draw(), in the same frame.
+	void drawOver(fx::Painter& p, const fx::Box& area);
+	std::string buildersLine(int server, size_t most = 3) const;
 	std::string saveDir;		///< shown at the foot of the load screen
 	/// The new-game screen's fields.
 	struct NewGameForm {
@@ -165,6 +225,7 @@ public:
 	void tick(float dt)
 	{
 		m_toastTime = std::max(0.f, m_toastTime - dt);
+		tickShop(dt);
 		m_restoreAge = m_w.restore.pending ? m_restoreAge + dt : 0.f;
 		m_paidAge = m_w.paid.empty() ? 0.f : m_paidAge + dt;
 		m_riftReportAge = m_w.riftReport.pending ? m_riftReportAge + dt : 0.f;
@@ -203,8 +264,30 @@ private:
 	void hoverCard(fx::Painter& p, const fx::Box& area);
 	void subnetPanel(fx::Painter& p, const fx::Box& b);
 	void dockPanel(fx::Painter& p, const fx::Box& b);
-	void marketTab(fx::Painter& p, const fx::Box& in, float y);
-	void shopTab(fx::Painter& p, const fx::Box& in, float y);
+	void marketArt(fx::Painter& p, const fx::Box& body);
+	std::vector<std::pair<std::string, std::string>> dockTabs();	///< id, label
+	void drawOverScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
+	static constexpr float kFeedHeight = 178.f;
+	const UiInput* m_frameIn = nullptr;
+	UiInput m_blocked;
+	bool m_over = false, m_ended = false, m_deciding = false, m_restoring = false, m_reporting = false, m_confirming = false;
+	// hud_shop.cpp
+	void shopArt(fx::Painter& p, const fx::Box& body);
+	enum class ShopCat : uint8_t { Guns, Modules, Relics, Core, Ship };
+	struct Shop {
+		ShopCat cat = ShopCat::Guns;
+		int server = -1;
+		int item = -1;					///< the selected entry of the server's shop
+		std::vector<Fitted> giveUp;		///< the slots picked to sell for it
+		std::vector<float> grow;		///< per entry: 0 a price tag, 1 a button
+		bool reveal = false;			///< scroll the selected card into sight
+	} m_shop;
+	std::vector<Fitted> shopGiveUp(ShopItem::Kind kind) const;
+	void shopPick(ShopCat cat, ShopItem::Kind kind, int index);
+	void shopHeader(fx::Painter& p, const Agent& after, bool preview, ShopItem::Kind kind);
+	void shopCard(fx::Painter& p, int index, float y, const fx::Box& list);
+	void shipPicture(fx::Painter& p, const fx::Box& b, int chassis);
+	void tickShop(float dt);
 	void rigTab(fx::Painter& p, const fx::Box& in, float y);
 	void clinicTab(fx::Painter& p, const fx::Box& in, float y);
 	void jobsTab(fx::Painter& p, const fx::Box& in, float y);
@@ -236,8 +319,6 @@ private:
 	float trendRow(fx::Painter& p, float x, float y, const Server& s, float tile);
 	/// A hub's project, its progress and the goods it needs, under its row; returns the y below.
 	float hubDevLine(fx::Painter& p, const fx::Box& r, const Server& s);
-	/// "Kestrel 30%, you 12% and 2 more": who has supplied the server's project, "" for nobody.
-	std::string buildersLine(int server, size_t most = 3) const;
 	/// The card for the market under the cursor in the subnet panel (set m_priceServer and m_priceAt).
 	void priceCard(fx::Painter& p, const fx::Box& area);
 

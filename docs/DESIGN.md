@@ -966,7 +966,7 @@ module added to it, and each weapon fired as often as its reload allowed.
   bay and credits allow, fighters for the firewall and anyone whose guns go hungry; traders
   keep their Mk I. Veteran wingmen (level 4 and up) come with a Mk II.
 - **The screen.** The Rig tab has an Energy core section; the shop lists Energy cores with
-  their energy and firewall; chassis rows show the bay. In battle the rig panel shows the
+  their energy and firewall; chassis cards show the bay. In battle the rig panel shows the
   store under the firewall, each weapon its cost, and a mount short of energy reads "waiting
   for energy".
 - **Balance.** The starting rig keeps 30 firewall and its full fire rate, so the Milestone 2
@@ -1054,9 +1054,9 @@ five tiers. The faction that owns a hub's subnet applies its tier at that hub:
   faction and costs 10 with the old.
 - **Start.** The player's OS faction starts at 30 (Friendly), the others at 0 (Neutral).
 - **The screen.** The Ranger panel (K) gains a right column with each faction's tier, a bar
-  with the tier floors and the perks. Market, shop and jobs tabs show "X count you Tier" under
-  the hub line. A locked market good or shop item shows a padlock with the tier that opens it
-  in place of its buy buttons; the shop names the standing it needs on one line. The
+  with the tier floors and the perks. Market and jobs tabs show "Faction / Tier" under
+  the hub line. The market leaves out goods the rig may not buy; a locked shop item shows a padlock with the tier that opens it
+  in place of its buy buttons. The
   "Contracts complete" panel shows each job's standing change, and a new tier goes to the
   NetFeed with what it changes.
 - **AI Rangers** keep no standing, so the war's pace and the balance tools do not change.
@@ -2000,3 +2000,52 @@ stays immediate mode.
 Two things to know when adding a screen: `On_Draw` runs over a window's
 children, so paint a backdrop from the HUD below, and gamegui finds a nested
 window by its full path (`NewGame.SeedGroup.SeedRow.Seed`).
+
+## After milestone 8: the market as windows
+
+The in-game panels are moving to gamegui windows one at a time. The docked
+panel's market tab is the first: `data/gui/market.xml` lays out its rows,
+`src/game/market_screen.cpp` fills them and handles the buttons, and the HUD
+paints the panel round them plus the art under them (tier badge, standing line,
+cargo bar, goods' icons, trend arrows) and takes the clicks on rows.
+
+- **Two lists.** Sell: what the cargo holds and the node pays for, with SELL ALL. Buy: what
+  is in stock and the rig may buy. A good that cannot be traded is not listed.
+- **One open row.** It tells the good's lore (`goodBlurb()`), offers 1, 10 and Max and one button with the units and the total.
+  `quoteBuy()` and `quoteSell()` work those out, each unit at the price it has by then, with
+  the rig's Market-Ops skill. A sale shows what you paid for the goods.
+- **Full cargo.** The cargo bar is a row of sections framed in their colour. Full, it turns
+  amber, and an open Buy row reads CARGO FULL, greyed
+  out with its quantities.
+- **Short screens** show one list at a time, behind Sell and Buy tabs when there is
+  something to sell, and drop the tier and standing lines.
+
+Windows draw over everything the HUD paints before them, so the HUD's frame is
+now two passes. `Hud::draw` paints the panels; `gui/over.xml`, a click-through
+window above the panels' windows, calls `Hud::drawOver` for the console,
+popups, menu plates and tips. The menus load after it. A window under a popup
+still gets the click, so a panel's commands check `Hud::panelsBlocked()`.
+
+The market scrolls on short screens: `Market` clips, and `syncMarket` moves
+`Market.Content` up by the dock panel's scroll, with a mark in the margin. A
+finger that dragged still lifts over a window, and gamegui would click it, so
+`command()` drops commands from a drag.
+
+## After milestone 8: the shop screen
+
+The shop is one view of the rig and one kind of gear at a time.
+
+- **Header.** A picture of the ship drawn from its model, its stats, a power bar (one segment a
+  gun, a line at the core's output) and a cell for each gun mount, module slot, relic slot and
+  the core. Clicking a row, the core cell or the ship picks the kind of gear listed below.
+- **Cards.** Each item shows its numbers. A click selects a card and its price tag grows into
+  the BUY or SWAP button in 0.22 s. Picking one of your slots compares the two and shows what
+  the rig becomes. A chassis takes several picks at once.
+- **Rules.** `tradeItem()` previews and `swapItem()` carries out a purchase that gives parts up
+  (`src/sim/fitting.h`); either all of it happens or none. `firepower()` is damage landed in an
+  average round, range and arc aside.
+- **Short screens** (a panel body under 330 units) swap the header for tabs and a stat strip, and
+  the selected card carries the slot picker.
+- **Layout.** `data/gui/shop.xml` holds the geometry, `shop_screen.cpp` measures it and
+  `hud_shop.cpp` paints and hit-tests. Unlike the market, its text and buttons are not gamegui
+  widgets.

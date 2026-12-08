@@ -7,6 +7,7 @@
 #include "sim/strain.h"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 
 namespace cr {
@@ -451,6 +452,84 @@ bool sellFitted(World& w, int id, ShopItem::Kind kind, int index, std::string* w
 	a.credits += value;
 	refit(a);
 	return true;
+}
+
+Trade tradeItem(const World& w, int id, int index, const std::vector<Fitted>& giveUp)
+{
+	const Agent& now = w.agents[size_t(id)];
+	Trade t;
+	t.after = now;
+	auto no = [&](const std::string& why) {
+		t.after = now;
+		t.fits = t.ok = false;
+		t.why = why;
+		return t;
+	};
+	if (now.docked < 0) return no("dock at a hub or a darknet relay to shop");
+	const Server& s = w.servers[size_t(now.docked)];
+	if (s.kind != ServerKind::Hub && s.kind != ServerKind::Darknet) return no("dock at a hub or a darknet relay to shop");
+	if (now.chassis < 0) return no("no rig to fit");
+	if (index < 0 || index >= int(s.shop.size())) return no("not for sale here");
+	const ShopItem& item = s.shop[size_t(index)];
+
+	// highest index first, so that taking one out leaves the others where they were
+	std::vector<Fitted> out = giveUp;
+	std::sort(out.begin(), out.end(), [](const Fitted& a, const Fitted& b) { return std::make_pair(a.kind, a.index) > std::make_pair(b.kind, b.index); });
+	int back = 0;
+	for (size_t i = 0; i < out.size(); ++i) {
+		const Fitted& f = out[i];
+		if (i > 0 && f.kind == out[i - 1].kind && f.index == out[i - 1].index) return no("nothing to sell there");
+		Agent& a = t.after;
+		const int count = f.kind == ShopItem::Kind::Weapon ? int(a.mounts.size())
+			: f.kind == ShopItem::Kind::Module ? int(a.modules.size())
+			: f.kind == ShopItem::Kind::Relic ? int(a.relics.size()) : 0;
+		if (f.index < 0 || f.index >= count) return no("nothing to sell there");
+		if (f.kind == ShopItem::Kind::Relic && s.kind != ServerKind::Darknet) return no("only darknet relays buy relics");
+		back += sellValue(a, f.kind, f.index);
+		if (f.kind == ShopItem::Kind::Weapon) a.mounts.erase(a.mounts.begin() + f.index);
+		else if (f.kind == ShopItem::Kind::Module) a.modules.erase(a.modules.begin() + f.index);
+		else a.relics.erase(a.relics.begin() + f.index);
+	}
+	refit(t.after);
+
+	const int price = shopPrice(w, now, now.docked, index);
+	t.cost = price - back;
+	t.after.credits = std::numeric_limits<int>::max() / 2;	// money is judged below
+	std::string why;
+	if (!fitItem(t.after, item, 0, &why)) return no(why);
+	t.after.credits = now.credits - t.cost;
+	t.fits = true;
+	if (now.kind == AgentKind::Player && shopItemTier(item) > gearCap(w, now.docked))
+		t.why = "needs " + unlockNeed(w, now.docked, shopItemTier(item), false);
+	else if (t.after.credits < 0) t.why = "not enough credits";
+	else t.ok = true;
+	return t;
+}
+
+bool swapItem(World& w, int id, int index, const std::vector<Fitted>& giveUp, std::string* why)
+{
+	Trade t = tradeItem(w, id, index, giveUp);
+	if (!t.ok) {
+		if (why) *why = t.why;
+		return false;
+	}
+	Server& s = w.servers[size_t(w.agents[size_t(id)].docked)];
+	const bool relic = s.shop[size_t(index)].kind == ShopItem::Kind::Relic;
+	w.agents[size_t(id)] = std::move(t.after);
+	if (relic) s.shop.erase(s.shop.begin() + index);	// one of a kind
+	return true;
+}
+
+float firepower(const Agent& a)
+{
+	const RigBonus b = rigBonus(a);
+	float sum = 0.f;
+	for (const Mount& m : a.mounts) {
+		if (!m.armed || m.broken()) continue;
+		const float hit = std::clamp((weaponAccuracy(m) + b.accuracy) * b.targeting, 0.f, 1.f);
+		sum += float(weaponDamage(m)) * b.damage * hit / float(shotInterval(weaponSpec(m.weapon)));
+	}
+	return sum * fireRate(a);
 }
 
 // ---------------------------------------------------------------------------

@@ -83,6 +83,10 @@ private:
 	void layout();
 	void frameMap(bool glide = false, bool onPlayer = false);
 	void draw(const std::string& panel, const fx::Box& area);
+	// the docked panel's market (market_screen.cpp)
+	void syncMarket();
+	void syncShop();
+	void marketCommand(const std::string& name, int row, int count);
 	// the menus' windows (menu_screens.cpp)
 	bool loadMenus();
 	bool newGameShown() const;

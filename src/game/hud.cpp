@@ -1,4 +1,5 @@
 #include "game/hud.h"
+#include "game/hud_items.h"
 #include "game/hud_style.h"
 
 #include "sim/endgame.h"
@@ -203,7 +204,17 @@ void Hud::draw(fx::Painter& p, const fx::Box& area, const UiInput& in)
 {
 	m_buttons.clear();
 	m_toastBanner = false;
+	m_over = false;
+	m_frameIn = &in;
+	m_blocked = {};
+	m_blocked.blocked = true;
 	drawScreens(p, area, in);
+}
+
+void Hud::drawOver(fx::Painter& p, const fx::Box& area)
+{
+	if (!m_frameIn) return;
+	if (m_over) drawOverScreens(p, area, *m_frameIn);
 	if (m_toastBanner) {
 		const float w = p.textWidth(m_toast) + 28.f;
 		const fx::Box map = mapArea(area);
@@ -265,14 +276,12 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	}
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
 	// under an open console or a modal the panels draw but take no clicks
-	UiInput blocked;
-	blocked.blocked = true;
-	const bool ended = m_w.ending != Ending::None;
-	const bool deciding = !ended && m_w.handshakeSent;
-	const bool restoring = m_w.restore.pending && !quest && !ended && !deciding;
-	const bool reporting = m_w.riftReport.pending && !quest && !ended && !deciding && !restoring;
-	const bool confirming = !m_w.paid.empty() && !quest && !ended && !deciding && !restoring && !reporting;
-	if (quest || ended || deciding || rangerOpen || restoring || reporting || confirming || menu != Menu::None) m_in = &blocked;
+	m_ended = m_w.ending != Ending::None;
+	m_deciding = !m_ended && m_w.handshakeSent;
+	m_restoring = m_w.restore.pending && !quest && !m_ended && !m_deciding;
+	m_reporting = m_w.riftReport.pending && !quest && !m_ended && !m_deciding && !m_restoring;
+	m_confirming = !m_w.paid.empty() && !quest && !m_ended && !m_deciding && !m_restoring && !m_reporting;
+	if (quest || m_ended || m_deciding || rangerOpen || m_restoring || m_reporting || m_confirming || menu != Menu::None) m_in = &m_blocked;
 
 	labels(p, area);
 	youTag(p, area);
@@ -280,11 +289,11 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	topBar(p, area);
 
 	const float top = area.y0 + 52.f;
-	const float feedH = 178.f;
+	const float feedH = kFeedHeight;
 	const float bottom = area.y1 - feedH - 22.f;
 	subnetPanel(p, { area.x0 + 12.f, top, area.x0 + 322.f, bottom });
 	if (m_w.me().docked >= 0)
-		dockPanel(p, { area.x1 - 484.f, top, area.x1 - 12.f, bottom });
+		dockPanel(p, dockBox(area));
 	else {
 		// the top five, and a row for you below them when you are not among them
 		const std::vector<int> board = leaderboard(m_w);
@@ -294,8 +303,13 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	}
 	feedPanel(p, { area.x0 + 12.f, area.y1 - feedH - 12.f, area.x1 - 262.f, area.y1 - 12.f });
 	turnPanel(p, { area.x1 - 250.f, area.y1 - feedH - 12.f, area.x1 - 12.f, area.y1 - 12.f });
+	m_over = true;	// the rest lies over the panels' windows: drawOver()
+}
+
+void Hud::drawOverScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
+{
 	hovered = -1;
-	if (m_in != &blocked) hoverCard(p, area);
+	if (m_in != &m_blocked) hoverCard(p, area);
 	if (quest) {
 		m_in = &in;
 		consolePanel(p, area);
@@ -303,17 +317,17 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	if (menu != Menu::None) {
 		m_in = &in;
 		drawMenu(p, area);
-	} else if (ended || deciding) {
+	} else if (m_ended || m_deciding) {
 		m_in = &in;
-		if (ended) endingPanel(p, area);
+		if (m_ended) endingPanel(p, area);
 		else decisionPanel(p, area);
-	} else if (restoring) {
+	} else if (m_restoring) {
 		m_in = &in;
 		restorePanel(p, area);
-	} else if (reporting) {
+	} else if (m_reporting) {
 		m_in = &in;
 		riftReportPanel(p, area);
-	} else if (confirming) {
+	} else if (m_confirming) {
 		m_in = &in;
 		paidPanel(p, area);
 	} else if (rangerOpen && !quest) {
@@ -905,7 +919,18 @@ bool Hud::openTab(const std::string& name)
 	return true;
 }
 
-void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
+fx::Box Hud::dockBox(const fx::Box& area)
+{
+	return { area.x1 - 484.f, area.y0 + 52.f, area.x1 - 12.f, area.y1 - kFeedHeight - 22.f };
+}
+
+fx::Box Hud::dockBody(const fx::Box& dock)
+{
+	const fx::Box in = dock.inset(10.f);
+	return { in.x0, dock.y0 + 66.f, in.x1, in.y1 };	// under the tabs
+}
+
+std::vector<std::pair<std::string, std::string>> Hud::dockTabs()
 {
 	const Agent& me = m_w.me();
 	const Server& s = m_w.servers[size_t(me.docked)];
@@ -931,6 +956,37 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 		m_tabServer = me.docked;
 		m_scroll = 0.f;
 	}
+
+	return tabs;
+}
+
+bool Hud::marketShown()
+{
+	if (battle || rift || m_w.me().docked < 0) return false;
+	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) return false;
+	dockTabs();
+	return m_tab == "market";
+}
+
+bool Hud::shopShown()
+{
+	if (battle || rift || m_w.me().docked < 0) return false;
+	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) return false;
+	dockTabs();
+	return m_tab == "shop";
+}
+
+bool Hud::panelsBlocked() const
+{
+	return quest || rangerOpen || menu != Menu::None || m_w.ending != Ending::None || m_w.handshakeSent || m_w.restore.pending ||
+		m_w.riftReport.pending || !m_w.paid.empty();
+}
+
+void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
+{
+	const Agent& me = m_w.me();
+	const Server& s = m_w.servers[size_t(me.docked)];
+	const auto tabs = dockTabs();
 
 	panel(p, b, s.name.c_str());
 	const fx::Box in = b.inset(10.f);
@@ -970,10 +1026,10 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 		orderUndock(m_w, m_w.player);
 		return;
 	}
-	const fx::Box body{ in.x0, ty + 36.f, in.x1, in.y1 };
+	const fx::Box body = dockBody(b);
 	p.pushClip(body);
-	if (m_tab == "market") marketTab(p, body, body.y0);
-	else if (m_tab == "shop") shopTab(p, body, body.y0 - m_scroll);
+	if (m_tab == "market") marketArt(p, body);
+	else if (m_tab == "shop") shopArt(p, body);
 	else if (m_tab == "clinic") clinicTab(p, body, body.y0);
 	else if (m_tab == "jobs") jobsTab(p, body, body.y0 - m_scroll);
 	else if (m_tab == "rnd") rndTab(p, body, body.y0 - m_scroll);
@@ -986,91 +1042,95 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 	p.popClip();
 }
 
-void Hud::marketTab(fx::Painter& p, const fx::Box& in, float y)
+// under the market's windows (market_screen.cpp): the badge, the standing line,
+// the goods' icons and trends, the padlocks and the tips
+void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 {
-	Agent& me = m_w.me();
-	Server& s = m_w.servers[size_t(me.docked)];
-	const float cName = in.x0 + 32.f, cStock = in.x0 + 182.f, cBuy = in.x0 + 222.f, cSell = in.x0 + 260.f, cHold = in.x0 + 298.f,
-				cBtn = in.x0 + 330.f;
-	// the hub's tier and what it is building, and the player's part in it
-	{
-		const float x = tierBadge(p, in.x0, y, s.tech);
-		std::string line = s.kind == ServerKind::Darknet ? std::string("Darknet stock") : std::string("Tier ") + std::to_string(s.tech) + " " + tierTitle(s.tech);
+	// tips and clicks only for what shows: scrolled-out rows lie under the tabs
+	const UiInput* in = m_in;
+	if (!body.contains(m_in->mouse)) m_in = &m_blocked;
+	const MarketWindows& w = marketWindows;
+	const Agent& me = m_w.me();
+	const Server& s = m_w.servers[size_t(me.docked)];
+	if (w.badge.w() > 0.f) {
+		tierBadge(p, w.badge.x0, w.badge.y0, s.tech);
 		if (s.project >= 0) {
 			const ProjectSpec& pr = projectSpec(s.project);
-			line += ", building " + std::string(pr.name) + " " + std::to_string(std::clamp(s.progress * 100 / std::max(1, pr.goal), 0, 100)) + "%";
-		}
-		p.text({ x + 8.f, y, in.x1, y + 16.f }, line, ui::text, fx::Align::Left, true);
-		if (s.project >= 0) {
-			const ProjectSpec& pr = projectSpec(s.project);
-			tip({ in.x0, y, in.x1, y + 16.f }, std::string(pr.blurb) + " Sell it " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) +
+			tip(w.title, std::string(pr.blurb) + " Sell it " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) +
 				": whoever supplies a quarter of the work, you or an AI Ranger, earns a bonus.");
-			const std::string who = buildersLine(me.docked);
-			if (!who.empty()) {
-				y += 18.f;
-				p.text({ x + 8.f, y, in.x1, y + 16.f }, "Supplied by " + who, ui::dim, fx::Align::Left, true);
-			}
 		}
-		y += 20.f;
-		y = standingLine(p, in, y) + 2.f;
 	}
-	auto header = [&](float x, const char* t) { p.text({ x, y, x + 60.f, y + 14.f }, t, ui::label, fx::Align::Left, true); };
-	header(in.x0, "Good");
-	header(cStock, "Stock");
-	header(cBuy, "Buy");
-	header(cSell, "Sell");
-	header(cHold, "Hold");
-	y += 18.f;
-	std::string why;
-	for (int gi = 0; gi < kGoods; ++gi) {
-		const Good g = Good(gi);
-		if (!s.trades || marketPrice(s, g) <= 0) continue;
-		const float rh = 30.f;
-		const fx::Box r{ in.x0, y, in.x1, y + rh };
-		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
-		drawGood(p, g, { in.x0 + 13.f, y + rh * 0.5f }, 26.f);
-		const bool needed = projectNeeds(s, g);
-		p.text({ cName, y, cStock - 16.f, y + rh }, goodName(g), goodContraband(g) ? ui::warn : needed ? glm::vec4(1.f, 0.7f, 0.3f, 1.f) : ui::text,
-			fx::Align::Left, true);
-		if (const int trend = marketTrend(s, g); trend != 0) {
-			const glm::vec2 c{ cStock - 9.f, y + rh * 0.5f };
+	if (w.standing.w() > 0.f) standingLine(p, w.standing, w.standing.y0);
+
+	for (const fx::Box& r : w.rules) p.rect({ r.x0, (r.y0 + r.y1) * 0.5f, r.x1, (r.y0 + r.y1) * 0.5f + 1.f }, glm::vec4(0.13f, 0.28f, 0.35f, 1.f));
+
+	// the cargo in sections, framed in their own colour (amber when full); what the
+	// selected row would add or take is faint
+	if (w.cargo.w() > 0.f && me.capacity > 0) {
+		const fx::Box& b = w.cargo;
+		int moving = 0;
+		if (market.good >= 0) {
+			const Good g = Good(market.good);
+			const int units = chipUnits(market.selling ? market.sellChip : market.buyChip);
+			moving = (market.selling ? quoteSell(m_w, m_w.player, g, units) : quoteBuy(m_w, m_w.player, g, units)).qty;
+		}
+		const glm::vec4 col = me.cargoUsed() >= me.capacity ? ui::warn : ui::cyan;
+		const fx::Box frame{ b.x0, b.y0 - 2.f, b.x1, b.y1 + 2.f };
+		p.roundRect(frame, glm::vec4(0.022f, 0.05f, 0.075f, 1.f), 1.f, col, 1.f);
+		const int sections = std::min(me.capacity, 40);	// a unit each, until a big hold needs them shared
+		auto count = [&](int units) { return units <= 0 ? 0 : std::max(1, std::min(units, me.capacity) * sections / me.capacity); };
+		const int used = me.cargoUsed();
+		const int kept = count(market.selling ? used - moving : used), all = count(market.selling ? used : used + moving);
+		const float x0 = frame.x0 + 2.f, step = (frame.w() - 3.f) / float(sections);
+		for (int i = 0; i < all; ++i)
+			p.rect({ x0 + float(i) * step, frame.y0 + 2.f, x0 + float(i + 1) * step - 1.f, frame.y1 - 2.f }, i < kept ? col : ui::withAlpha(col, 0.35f));
+		if (m_in->pressAt.x > -1e3f) tip({ b.x0, b.y0 - 4.f, b.x1, b.y1 + 4.f }, "Cargo " + std::to_string(me.cargoUsed()) + " of " + std::to_string(me.capacity));
+	}
+
+	for (const MarketWindows::Row& r : w.rows) {
+		const Good g = Good(r.good);
+		const bool picked = market.good == r.good && market.selling == r.selling;
+		if (picked) p.roundRect(r.row, glm::vec4(0.04f, 0.1f, 0.14f, 1.f), 2.f, ui::cyan, 1.f);
+		else if (r.line.contains(m_in->mouse)) p.rect(r.line, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
+		const float mid = (r.line.y0 + r.line.y1) * 0.5f;
+		drawGood(p, g, { r.icon.x0 + 16.f, mid }, 32.f);
+		const int trend = marketTrend(s, g);
+		if (trend != 0) {
+			const glm::vec2 c{ r.icon.x1 + 8.f + p.textWidth(goodName(g), true) + 10.f, mid };
 			const glm::vec4 col = trend > 0 ? glm::vec4(0.4f, 1.f, 0.55f, 1.f) : glm::vec4(1.f, 0.7f, 0.3f, 1.f);
 			if (trend > 0) p.triangle({ c.x, c.y - 4.f }, { c.x + 4.f, c.y + 3.f }, { c.x - 4.f, c.y + 3.f }, col);
 			else p.triangle({ c.x - 4.f, c.y - 3.f }, { c.x + 4.f, c.y - 3.f }, { c.x, c.y + 4.f }, col);
 		}
-		if (goodContraband(g)) tip({ in.x0, y, cStock - 4.f, y + rh }, "Contraband: only darknet relays and Proxy-Guild hubs trade it");
-		else if (needed) tip({ in.x0, y, cStock - 4.f, y + rh }, "Its project needs this: it pays well, and your sales count toward the work");
-		else if (marketTrend(s, g) > 0) tip({ in.x0, y, cStock - 4.f, y + rh }, "Made here: stock grows each cycle");
-		else if (marketTrend(s, g) < 0) tip({ in.x0, y, cStock - 4.f, y + rh }, "Wanted here: stock runs down each cycle");
-		p.text({ cStock, y, cBuy - 4.f, y + rh }, std::to_string(s.stock[size_t(gi)]), ui::dim, fx::Align::Left, true);
-		p.text({ cBuy, y, cSell - 4.f, y + rh }, std::to_string(buyPrice(s, g)), ui::text, fx::Align::Left, true);
-		p.text({ cSell, y, cHold - 4.f, y + rh }, std::to_string(sellPrice(s, g)), ui::text, fx::Align::Left, true);
-		p.text({ cHold, y, cBtn - 4.f, y + rh }, std::to_string(me.cargo[size_t(gi)]), me.cargo[size_t(gi)] ? ui::cyan : ui::dim,
-			fx::Align::Left, true);
-		const float bw = 28.f, by0 = y + 5.f, by1 = y + rh - 5.f;
-		if (const std::string need = unlockNeed(m_w, me.docked, goodTech(g), true); !need.empty()) {
-			// standing or the port's tier holds it back; with none in the hold the -1 slot is free too
-			const float x1 = me.cargo[size_t(gi)] > 0 ? cBtn + 2.f * bw + 3.f : cBtn + 3.f * bw + 6.f;
-			lockChip(p, { cBtn, by0, x1, by1 }, need);
-		} else {
-			if (button(p, { cBtn, by0, cBtn + bw, by1 }, "+1", !busy) && !buy(m_w, m_w.player, g, 1, &why)) toast(why, true);
-			if (button(p, { cBtn + bw + 3.f, by0, cBtn + 2.f * bw + 3.f, by1 }, "+10", !busy) && !buy(m_w, m_w.player, g, 10, &why))
-				toast(why, true);
+		// no tip over an open row's buttons, or where a drag came to rest
+		if (picked || m_in->pressAt.x < -1e3f) {
+		} else if (goodContraband(g)) tip(r.line, "Contraband: only darknet relays and Proxy-Guild hubs trade it");
+		else if (projectNeeds(s, g)) tip(r.line, "Its project needs this: it pays well, and your sales count toward the work");
+		else if (trend > 0) tip(r.line, "Made here: stock grows each cycle");
+		else if (trend < 0) tip(r.line, "Wanted here: stock runs down each cycle");
+		if (!m_in->blocked && mid > body.y0 && mid < body.y1) {
+			m_buttons.push_back(r.line);
+			if (m_in->released && r.line.contains(m_in->mouse) && r.line.contains(m_in->pressAt)) {
+				market.good = picked ? -1 : r.good;
+				market.selling = r.selling;
+				market.reveal = !picked;
+			}
 		}
-		const bool lockedFree = me.cargo[size_t(gi)] == 0 && !unlockNeed(m_w, me.docked, goodTech(g), true).empty();
-		if (!lockedFree && button(p, { cBtn + 2.f * (bw + 3.f), by0, cBtn + 3.f * bw + 6.f, by1 }, "-1", !busy && me.cargo[size_t(gi)] > 0))
-			sell(m_w, m_w.player, g, 1);
-		if (button(p, { cBtn + 3.f * (bw + 3.f), by0, in.x1, by1 }, "all", !busy && me.cargo[size_t(gi)] > 0))
-			sell(m_w, m_w.player, g, me.cargo[size_t(gi)]);
-		y += rh + 3.f;
 	}
-	y += 10.f;
-	if (me.tradeProfit != 0)
-		p.text({ in.x0, y, in.x1, y + 16.f }, "Trade profit so far: " + thousands(me.tradeProfit) + " cr",
-			me.tradeProfit > 0 ? ui::good : ui::bad, fx::Align::Left, true);
+	m_in = in;
+	if (!m_in->blocked) m_buttons.insert(m_buttons.end(), w.buttons.begin(), w.buttons.end());
+	if (w.overflow > 0.f) {	// there is more: where this view sits in it
+		p.popClip();	// the mark sits in the panel's margin, beside the body
+		const float whole = body.h() + w.overflow;
+		const float y0 = body.y0 + body.h() * w.scroll / whole;
+		p.rect({ body.x1 + 4.f, body.y0, body.x1 + 6.f, body.y1 }, ui::withAlpha(ui::plate, 0.4f));
+		p.rect({ body.x1 + 4.f, y0, body.x1 + 6.f, y0 + body.h() * body.h() / whole }, ui::plateHot);
+		p.pushClip(body);
+	}
 }
 
 namespace {
+
+} // namespace
 
 std::string itemName(const ShopItem& it)
 {
@@ -1083,6 +1143,8 @@ std::string itemName(const ShopItem& it)
 	}
 	return "?";
 }
+
+namespace {
 
 /// An angle in whole degrees, for the turn rates and firing arcs.
 int degrees(float radians) { return int(std::lround(radians * 57.2958f)); }
@@ -1105,6 +1167,8 @@ std::string weaponLine(Weapon w, int tier)
 	return buf;
 }
 
+} // namespace
+
 std::string itemLine(const ShopItem& it)
 {
 	switch (it.kind) {
@@ -1116,6 +1180,8 @@ std::string itemLine(const ShopItem& it)
 	}
 	return "";
 }
+
+namespace {
 
 Icon weaponIcon(Weapon w)
 {
@@ -1132,6 +1198,8 @@ Icon weaponIcon(Weapon w)
 	return Icon::Laser;
 }
 
+} // namespace
+
 Icon itemIcon(const ShopItem& it)
 {
 	switch (it.kind) {
@@ -1143,6 +1211,8 @@ Icon itemIcon(const ShopItem& it)
 	}
 	return Icon::Module;
 }
+
+namespace {
 
 /// A suite's numbers; `systems` below 1 (a corrupted rig) shows its damage and
 /// accuracy as corruption leaves them, with the loss.
@@ -1194,69 +1264,6 @@ std::vector<HudStat> coreStats(int mark)
 }
 
 } // namespace
-
-void Hud::shopTab(fx::Painter& p, const fx::Box& in, float y)
-{
-	const Agent& me = m_w.me();
-	const Server& s = m_w.servers[size_t(me.docked)];
-	const bool own = s.kind == ServerKind::Hub && m_w.subnets[size_t(s.subnet)].owner == me.faction;
-	const ChassisSpec& c = chassisSpec(me.chassis);
-	{
-		float x = in.x0;
-		x = chip(p, x, y, 18.f, Icon::Mounts, std::to_string(c.mounts - int(me.mounts.size())) + " free", ui::label, ui::dim);
-		tip({ in.x0, y, x, y + 18.f }, "Free mounts for attack suites");
-		const float x0 = x + 16.f;
-		x = chip(p, x0, y, 18.f, Icon::Slots, std::to_string(c.slots - int(me.modules.size())) + " free", ui::label, ui::dim);
-		tip({ x0, y, x, y + 18.f }, "Free core module slots");
-		if (own) p.text({ x + 16.f, y, in.x1, y + 18.f }, "15% off: your faction", ui::good, fx::Align::Left, true);
-	}
-	y += 24.f;
-	y = standingLine(p, in, y);
-	{	// the padlocked rows below: name the standing that opens them
-		const int hub = std::clamp(m_w.servers[size_t(me.docked)].tech, 1, 3);
-		if (const std::string need = unlockNeed(m_w, me.docked, hub, false); !need.empty() && need.rfind("a tier", 0) != 0) {
-			p.text({ in.x0, y, in.x1, y + 16.f }, std::string(hub == 3 ? "Mk III" : "Mk II") + " gear here needs " + need, ui::dim, fx::Align::Left, true);
-			y += 20.f;
-		}
-	}
-	y += 4.f;
-	ShopItem::Kind last = ShopItem::Kind(255);
-	std::string why;
-	for (int i = 0; i < int(s.shop.size()); ++i) {
-		const ShopItem& it = s.shop[size_t(i)];
-		if (it.kind != last) {
-			static const char* heads[] = { "Chassis", "Attack suites", "Core modules", "Zero-day relics", "Energy cores" };
-			const char* note = it.kind == ShopItem::Kind::Chassis ? "your old one counts in at 60%"
-				: it.kind == ShopItem::Kind::Core ? "your old one counts in at half"
-				: "";
-			y = section(p, in, y, heads[int(it.kind)], note) - 2.f;
-			last = it.kind;
-		}
-		const fx::Box r{ in.x0, y, in.x1, y + 38.f };
-		const bool mine = (it.kind == ShopItem::Kind::Chassis && it.id == me.chassis) || (it.kind == ShopItem::Kind::Core && it.tier == me.core);
-		if (r.contains(m_in->mouse)) p.rect(r, glm::vec4(0.1f, 0.25f, 0.3f, 0.35f));
-		const glm::vec4 nameColor = it.kind == ShopItem::Kind::Relic ? ui::warn : ui::text;
-		drawIcon(p, itemIcon(it), { r.x0 + 13.f, r.y0 + 19.f }, 20.f, ui::withAlpha(nameColor, 0.8f));
-		p.text({ r.x0 + 32.f, r.y0 + 1.f, r.x1 - 150.f, r.y0 + 18.f }, itemName(it), nameColor, fx::Align::Left, true);
-		if (it.kind == ShopItem::Kind::Weapon) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, weaponStats(Weapon(it.id), it.tier));
-		else if (it.kind == ShopItem::Kind::Chassis) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, chassisStats(chassisSpec(it.id)));
-		else if (it.kind == ShopItem::Kind::Core) stats(p, r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, coreStats(it.tier));
-		else p.text({ r.x0 + 32.f, r.y0 + 19.f, r.x1 - 60.f, r.y0 + 35.f }, itemLine(it), ui::dim, fx::Align::Left, true);
-		const int price = shopPrice(m_w, me, me.docked, i);
-		const bool tooBig = it.kind == ShopItem::Kind::Core && it.tier > c.core;	// the bay cannot take it
-		const std::string need = mine || tooBig ? std::string() : unlockNeed(m_w, me.docked, shopItemTier(it), false);
-		p.text({ r.x1 - 150.f, r.y0 + 10.f, r.x1 - 62.f, r.y0 + 28.f },
-			mine ? "fitted" : tooBig ? std::string("bay too small") : price == 0 ? std::string("free swap") : thousands(price) + " cr",
-			tooBig || !need.empty() ? ui::dim : price > me.credits ? ui::bad : ui::warn, fx::Align::Right, true);
-		if (tooBig) tip(r, std::string("Your ") + c.name + "'s core bay takes up to " + tierName(c.core) + ": a bigger chassis fits this core");
-		if (!need.empty()) lockChip(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, need);
-		else if (!mine && button(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 30.f }, "BUY", !busy && !tooBig && price <= me.credits)) {
-			if (buyItem(m_w, m_w.player, i, &why)) toast("Fitted: " + itemName(it));
-			else toast(why, true);
-		}
-		y += 42.f;
-	}
-}
 
 float Hud::labProject(fx::Painter& p, const fx::Box& in, float y)
 {
@@ -1800,7 +1807,7 @@ void Hud::drawBattle(fx::Painter& p, const fx::Box& area)
 	battleLabels(p, area);
 	topBar(p, area);
 	const float top = area.y0 + 52.f;
-	const float feedH = 178.f;
+	const float feedH = kFeedHeight;
 	const float bottom = area.y1 - feedH - 22.f;
 	unitsPanel(p, { area.x0 + 12.f, top, area.x0 + 322.f, bottom });
 	rigPanel(p, { area.x1 - 340.f, top, area.x1 - 12.f, bottom });

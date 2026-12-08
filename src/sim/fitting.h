@@ -44,6 +44,7 @@ constexpr int kTopMark = 4;
 constexpr int kLeviathan = 6;
 const ChassisSpec& chassisSpec(int chassis);
 /// The chassis every rig starts on.
+constexpr int kCourier = 0;
 constexpr int kPathfinder = 1;
 
 const char* tierName(int tier);				///< "Mk I"
@@ -145,6 +146,27 @@ float repairScale(const Agent& a);
 float turnRate(const Agent& a);
 /// Sells a fitted item at a hub or relay (relics only at darknet relays).
 bool sellFitted(World& w, int agent, ShopItem::Kind kind, int index, std::string* why = nullptr);
+
+/// A fitted weapon, module or relic that a swap sells on the way to buying.
+struct Fitted {
+	ShopItem::Kind kind = ShopItem::Kind::Weapon;
+	int index = 0;
+};
+/// What buying item `index` of the docked shop would do, after selling `giveUp`.
+struct Trade {
+	Agent after;		///< the rig with the item fitted (as now if it does not fit)
+	int cost = 0;		///< the price less what the given up parts fetch; below 0 it pays you
+	bool fits = false;	///< the rig can take the item, money aside
+	bool ok = false;	///< fits, is unlocked and is paid for
+	std::string why;	///< when not ok
+};
+Trade tradeItem(const World& w, int agent, int index, const std::vector<Fitted>& giveUp);
+/// Sells `giveUp` and buys the item in one step; changes nothing unless all of it works.
+bool swapItem(World& w, int agent, int index, const std::vector<Fitted>& giveUp, std::string* why = nullptr);
+/// Damage the rig's suites land on an average round: damage times the chance to hit,
+/// spread over each suite's reload, cut when the core cannot feed them all. Range and
+/// firing arc are left out.
+float firepower(const Agent& a);
 
 // ---------------------------------------------------------------------------
 // the Cyber-Clinic (dock there first)

@@ -58,6 +58,7 @@ const char* serverKindName(ServerKind k);
 enum class Good : uint8_t { Bandwidth, MedAlgos, Blueprints, LuxurySims, Compute, Firmware, ZeroDays, NeuralStims };
 constexpr int kGoods = 8;
 const char* goodName(Good g);
+const char* goodBlurb(Good g);	///< a line of lore, short enough for the market
 int goodBasePrice(Good g);
 bool goodContraband(Good g);
 
@@ -610,6 +611,13 @@ bool snapshotIntact(const World& w, const DockSnapshot& s);
 void crashPlayer(World& w, const std::string& by);
 bool buy(World& w, int agent, Good g, int qty, std::string* why = nullptr);
 bool sell(World& w, int agent, Good g, int qty, std::string* why = nullptr);
+/// What buy() or sell() of up to `qty` would move: units, and the credits for
+/// them, each unit at the price it has by then. Zeros when it cannot happen.
+struct Quote {
+	int qty = 0, credits = 0;
+};
+Quote quoteBuy(const World& w, int agent, Good g, int qty);
+Quote quoteSell(const World& w, int agent, Good g, int qty);
 
 /// Gives an agent the rig (or the stats) of its kind.
 void outfit(Agent& a, Rng& rng);

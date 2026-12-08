@@ -1,0 +1,752 @@
+<?xml version="1.0" ?>
+<!-- The docked panel's shop: where everything sits. shop_screen.cpp measures these
+     windows and hud_shop.cpp paints into them; none of them draws or takes input. -->
+<root>
+	<Children>
+		<WindowBase name="Shop">
+			<Properties>
+				<Area>0 0 452 484</Area>
+				<IgnoreInputEvents>true</IgnoreInputEvents>
+				<Visible>false</Visible>
+			</Properties>
+			<Children>
+				<WindowBase name="Wide">
+					<Properties>
+						<Layout>column</Layout>
+						<Width>grow</Width>
+						<Height>fit</Height>
+					</Properties>
+					<Children>
+						<WindowBase name="ShipRow">
+							<Properties>
+								<Layout>row</Layout>
+								<Width>grow</Width>
+								<Height>100</Height>
+								<Gap>8</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="Ship">
+									<Properties>
+										<Width>140</Width>
+										<Height>100</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Stats">
+									<Properties>
+										<Layout>column</Layout>
+										<Width>grow</Width>
+										<Height>100</Height>
+										<Padding>0 2 0 0</Padding>
+									</Properties>
+									<Children>
+										<WindowBase name="Row0">
+											<Properties>
+												<Layout>row</Layout>
+												<Width>grow</Width>
+												<Height>24</Height>
+												<Gap>12</Gap>
+											</Properties>
+											<Children>
+												<WindowBase name="S0">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S1">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Row1">
+											<Properties>
+												<Layout>row</Layout>
+												<Width>grow</Width>
+												<Height>24</Height>
+												<Gap>12</Gap>
+											</Properties>
+											<Children>
+												<WindowBase name="S2">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S3">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Row2">
+											<Properties>
+												<Layout>row</Layout>
+												<Width>grow</Width>
+												<Height>24</Height>
+												<Gap>12</Gap>
+											</Properties>
+											<Children>
+												<WindowBase name="S4">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S5">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Row3">
+											<Properties>
+												<Layout>row</Layout>
+												<Width>grow</Width>
+												<Height>24</Height>
+												<Gap>12</Gap>
+											</Properties>
+											<Children>
+												<WindowBase name="S6">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S7">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Gap0">
+							<Properties>
+								<Width>grow</Width>
+								<Height>4</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="PowerText">
+							<Properties>
+								<Width>grow</Width>
+								<Height>15</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="Gap1">
+							<Properties>
+								<Width>grow</Width>
+								<Height>2</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="PowerBar">
+							<Properties>
+								<Width>grow</Width>
+								<Height>9</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="Gap2">
+							<Properties>
+								<Width>grow</Width>
+								<Height>6</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="Guns">
+							<Properties>
+								<Layout>row</Layout>
+								<Width>grow</Width>
+								<Height>32</Height>
+								<Gap>3</Gap>
+								<Padding>5 1 0 0</Padding>
+							</Properties>
+							<Children>
+								<WindowBase name="Name">
+									<Properties>
+										<Width>62</Width>
+										<Height>32</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C0">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C1">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C2">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C3">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C4">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C5">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Mods">
+							<Properties>
+								<Layout>row</Layout>
+								<Width>grow</Width>
+								<Height>32</Height>
+								<Gap>3</Gap>
+								<Padding>5 1 5 0</Padding>
+							</Properties>
+							<Children>
+								<WindowBase name="Name">
+									<Properties>
+										<Width>62</Width>
+										<Height>32</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C0">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C1">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C2">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C3">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C4">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Space">
+									<Properties>
+										<Width>grow</Width>
+										<Height>grow</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="CoreName">
+									<Properties>
+										<Width>36</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Core">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Relics">
+							<Properties>
+								<Layout>row</Layout>
+								<Width>grow</Width>
+								<Height>32</Height>
+								<Gap>3</Gap>
+								<Padding>5 1 0 0</Padding>
+							</Properties>
+							<Children>
+								<WindowBase name="Name">
+									<Properties>
+										<Width>62</Width>
+										<Height>32</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C0">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C1">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C2">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="C3">
+									<Properties>
+										<Width>32</Width>
+										<Height>30</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Gap3">
+							<Properties>
+								<Width>grow</Width>
+								<Height>4</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="Head">
+							<Properties>
+								<Width>grow</Width>
+								<Height>20</Height>
+							</Properties>
+						</WindowBase>
+					</Children>
+				</WindowBase>
+				<WindowBase name="Short">
+					<Properties>
+						<Layout>column</Layout>
+						<Width>grow</Width>
+						<Height>fit</Height>
+					</Properties>
+					<Children>
+						<WindowBase name="Tabs">
+							<Properties>
+								<Layout>row</Layout>
+								<Width>grow</Width>
+								<Height>24</Height>
+								<Gap>4</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="T0">
+									<Properties>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="T1">
+									<Properties>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="T2">
+									<Properties>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="T3">
+									<Properties>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="T4">
+									<Properties>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Gap0">
+							<Properties>
+								<Width>grow</Width>
+								<Height>2</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="Strip">
+							<Properties>
+								<Layout>row</Layout>
+								<Width>grow</Width>
+								<Height>38</Height>
+								<Gap>6</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="Ship">
+									<Properties>
+										<Width>56</Width>
+										<Height>38</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Stats">
+									<Properties>
+										<Layout>column</Layout>
+										<Width>grow</Width>
+										<Height>38</Height>
+									</Properties>
+									<Children>
+										<WindowBase name="Row0">
+											<Properties>
+												<Layout>row</Layout>
+												<Width>grow</Width>
+												<Height>19</Height>
+												<Gap>8</Gap>
+											</Properties>
+											<Children>
+												<WindowBase name="S0">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S1">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S2">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+										<WindowBase name="Row1">
+											<Properties>
+												<Layout>row</Layout>
+												<Width>grow</Width>
+												<Height>19</Height>
+												<Gap>8</Gap>
+											</Properties>
+											<Children>
+												<WindowBase name="S3">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S4">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+												<WindowBase name="S5">
+													<Properties>
+														<Width>grow</Width>
+														<Height>grow</Height>
+													</Properties>
+												</WindowBase>
+											</Children>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="PowerBar">
+							<Properties>
+								<Width>grow</Width>
+								<Height>4</Height>
+							</Properties>
+						</WindowBase>
+						<WindowBase name="Head">
+							<Properties>
+								<Width>grow</Width>
+								<Height>15</Height>
+							</Properties>
+						</WindowBase>
+					</Children>
+				</WindowBase>
+				<WindowBase name="Card">
+					<Properties>
+						<Layout>column</Layout>
+						<Width>grow</Width>
+						<Height>fit</Height>
+						<Padding>8 2 8 3</Padding>
+					</Properties>
+					<Children>
+						<WindowBase name="Top">
+							<Properties>
+								<Layout>row</Layout>
+								<Width>grow</Width>
+								<Height>22</Height>
+								<Gap>8</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="Icon">
+									<Properties>
+										<Width>20</Width>
+										<Height>22</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Name">
+									<Properties>
+										<Width>grow</Width>
+										<Height>22</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Tag">
+									<Properties>
+										<Width>130</Width>
+										<Height>22</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Stats">
+							<Properties>
+								<Layout>column</Layout>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>grow</Width>
+										<Height>2</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Row0">
+									<Properties>
+										<Layout>row</Layout>
+										<Width>grow</Width>
+										<Height>17</Height>
+										<Gap>10</Gap>
+									</Properties>
+									<Children>
+										<WindowBase name="S0">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="S1">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="S2">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Row1">
+									<Properties>
+										<Layout>row</Layout>
+										<Width>grow</Width>
+										<Height>17</Height>
+										<Gap>10</Gap>
+									</Properties>
+									<Children>
+										<WindowBase name="S3">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="S4">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="S5">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="One">
+							<Properties>
+								<Layout>column</Layout>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>grow</Width>
+										<Height>2</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Row">
+									<Properties>
+										<Layout>row</Layout>
+										<Width>grow</Width>
+										<Height>17</Height>
+										<Gap>10</Gap>
+									</Properties>
+									<Children>
+										<WindowBase name="S0">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="S1">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="S2">
+											<Properties>
+												<Width>grow</Width>
+												<Height>grow</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Line">
+							<Properties>
+								<Layout>column</Layout>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>grow</Width>
+										<Height>2</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Text">
+									<Properties>
+										<Width>grow</Width>
+										<Height>17</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Pick">
+							<Properties>
+								<Layout>column</Layout>
+								<Width>grow</Width>
+								<Height>fit</Height>
+							</Properties>
+							<Children>
+								<WindowBase name="Gap">
+									<Properties>
+										<Width>grow</Width>
+										<Height>2</Height>
+									</Properties>
+								</WindowBase>
+								<WindowBase name="Row">
+									<Properties>
+										<Layout>row</Layout>
+										<Width>grow</Width>
+										<Height>22</Height>
+										<Gap>3</Gap>
+									</Properties>
+									<Children>
+										<WindowBase name="C0">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C1">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C2">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C3">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C4">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C5">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C6">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C7">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C8">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C9">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="C10">
+											<Properties>
+												<Width>30</Width>
+												<Height>22</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+					</Children>
+				</WindowBase>
+			</Children>
+		</WindowBase>
+	</Children>
+</root>
