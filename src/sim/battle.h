@@ -141,6 +141,22 @@ struct Strike {
 /// Handshake: the player broadcast the handshake to Warden Prime (endgame.h).
 enum class BattleOutcome : uint8_t { Running, Won, Lost, Escaped, Handshake };
 
+/// What the player came out of a fight with, filled in by finishBattle for the
+/// screen. Not saved.
+struct BattleReport {
+	int swarms = 0;				///< Purger swarms you, your wing or your botnet deleted
+	int blackhats = 0;			///< black-hats, the same
+	int allies = 0;				///< hostiles others deleted: no bounty
+	int bounty = 0;				///< credits for the kills
+	int siphon = 0;				///< credits the Data-Siphon pulled, spare relics' sale included
+	std::vector<std::string> relics;	///< relics that went into the rig
+	int fragments = 0;			///< Purger code fragments
+	int xp = 0;
+	Faction faction = Faction::None;	///< who holds the subnet
+	int standing = 0;			///< what the kills did to your standing there
+	int packets = 0;			///< lost packets left adrift in the subnet, yours to recover
+};
+
 struct Battle {
 	int subnet = -1;
 	int round = 0;
@@ -155,6 +171,7 @@ struct Battle {
 	std::vector<std::string> log;
 	BattleOutcome outcome = BattleOutcome::Running;
 	bool finished = false;		///< written back to the World
+	BattleReport report;
 
 	bool hostile(int a, int b) const;
 	bool over() const { return outcome != BattleOutcome::Running; }

@@ -58,7 +58,8 @@ bool abandonContract(World& w, int agent, int id, std::string* why = nullptr);
 
 /// Deliveries done by docking at the target, bounties met, deadlines missed and
 /// security scans of smuggled packages. endTurn runs it; docking and battles
-/// pay out at once. The player's payouts go to World::paid for the screen.
+/// pay out at once. The player's payouts and failures go to World::settled
+/// for the screen.
 void checkContracts(World& w);
 
 } // namespace cr

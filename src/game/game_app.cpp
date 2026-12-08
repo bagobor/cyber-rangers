@@ -68,6 +68,13 @@ EM_BOOL onWebTouch(int type, const EmscriptenTouchEvent* e, void* user)
 	}
 	return EM_TRUE;	// no scrolling, zooming or mouse events from the browser
 }
+
+/// The page goes out of sight, perhaps for good: keep the last order.
+EM_BOOL onWebVisibility(int, const EmscriptenVisibilityChangeEvent* e, void* user)
+{
+	if (e->hidden) static_cast<GameApp*>(user)->autosaveIfChanged();
+	return EM_FALSE;
+}
 #endif
 
 GameApp* appOf(GLFWwindow* w) { return static_cast<GameApp*>(glfwGetWindowUserPointer(w)); }
@@ -205,6 +212,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	emscripten_set_touchmove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, EM_TRUE, onWebTouch);
 	emscripten_set_touchend_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, EM_TRUE, onWebTouch);
 	emscripten_set_touchcancel_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, EM_TRUE, onWebTouch);
+	emscripten_set_visibilitychange_callback(this, EM_TRUE, onWebVisibility);
 #else
 	const float scale = std::clamp(o.scale, 0.25f, 4.f);
 	if (o.headless) {
@@ -258,6 +266,7 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_timed = o.frames > 0;
 	newGame(o.seed);
 	for (int t = 0; t < o.turns; ++t) endTurn(m_world);
+	m_autosaved = snapshot();
 	frameMap(false, true);
 	m_hud.saveDir = m_saveDir;
 	m_hud.onRefreshSlots = [this] { refreshSlots(); };
@@ -452,6 +461,7 @@ bool GameApp::loadSlot(const std::string& slot)
 	}
 	resetScreens();
 	m_world = std::move(w);
+	m_autosaved = snapshot();
 	m_seed = m_world.seed;
 	m_playing = true;
 	m_hud.selected = m_world.me().travelling() ? m_world.me().destination : m_world.me().subnet;
@@ -845,6 +855,7 @@ void GameApp::clampPan()
 
 void GameApp::onButton(int button, bool down)
 {
+	m_checkSave = 2;	// a panel takes the click in this frame's draw, or the next
 	if (m_rift) {
 		if (button == 0) {
 			m_ui.down = down;
@@ -974,6 +985,7 @@ void GameApp::closeQuestConsole()
 
 void GameApp::onKey(int key, bool down)
 {
+	if (down) m_checkSave = 2;
 	// arrows pan the camera while held (WASD too on the map; in battle A is the autopilot)
 	if (!m_rift) {
 		const bool wasd = !m_battle;
@@ -1079,8 +1091,8 @@ void GameApp::onKey(int key, bool down)
 		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closeRiftReport();
 		return;
 	}
-	if (m_hud.paidOpen()) {
-		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closePaid();
+	if (m_hud.settledOpen()) {
+		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closeSettled();
 		return;
 	}
 	if (m_world.ending != Ending::None) {
@@ -1806,6 +1818,18 @@ void GameApp::frame(float dt, bool capture)
 #endif
 
 	m_ui.pressed = m_ui.released = false;
+	// orders are saved as they are given, so a closed tab or a dropped page keeps them
+	if (m_checkSave > 0) {
+		--m_checkSave;
+		autosaveIfChanged();
+	}
+}
+
+std::string GameApp::snapshot() const
+{
+	std::ostringstream out;
+	writeSave(m_world, out);
+	return out.str();
 }
 
 } // namespace cr

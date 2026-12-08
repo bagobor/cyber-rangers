@@ -187,7 +187,7 @@ handle (RANDOM picks one), a seed, the network size and the Purger pressure.
 
 Esc on the map opens the menu: resume, save to a slot, load, start a new campaign or quit to
 the title. F5 saves to the quick save slot and F9 loads it. The game autosaves after every
-cycle, after a battle, a rift run or a console job, and when you quit. Saves live in
+order on the map and every cycle, after a battle, a rift run or a console job, and when you quit. Saves live in
 `~/Library/Application Support/Cyber Rangers/saves` on macOS, `%APPDATA%\Cyber Rangers\saves`
 on Windows and `~/.local/share/cyber-rangers/saves` on Linux; `--saves DIR` picks another
 folder. A battle, rift or console job in progress is not saved: save on the map. A battle that

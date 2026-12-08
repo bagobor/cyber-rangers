@@ -3,6 +3,7 @@
 #include "sim/battle.h"
 #include "sim/endgame.h"
 #include "sim/fitting.h"
+#include "sim/salvage.h"
 #include "sim/skills.h"
 #include "sim/strain.h"
 #include "sim/internal.h"
@@ -1016,6 +1017,20 @@ void finishBattle(World& w, Battle& b)
 	const std::string where = sn.name;
 	const int rounds = b.round;
 
+	// what the player stands to come away with, to tell them after
+	BattleReport& rep = b.report;
+	rep = {};
+	rep.faction = sn.owner;
+	auto adrift = [&] {
+		const PacketField* f = fieldIn(w, b.subnet);
+		return f ? f->total() : 0;
+	};
+	const Agent before = w.me();
+	// nobody's ground has no standing to keep
+	auto liked = [&] { return sn.owner == Faction::None ? 0 : w.standing[size_t(sn.owner)]; };
+	const int packets = adrift(), standing = liked();
+	const size_t settled = w.settled.size();
+
 	std::string playerBy;	///< set when the player's rig crashed
 	for (const Combatant& c : b.units) {
 		if (c.agent < 0) {
@@ -1033,8 +1048,14 @@ void finishBattle(World& w, Battle& b)
 		refit(a);
 		if (c.alive) continue;
 		const Combatant* by = c.downedBy >= 0 ? &b.units[size_t(c.downedBy)] : nullptr;
-		Agent* killer = by && by->agent >= 0 ? &w.agents[size_t(by->agent)] : nullptr;
-		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) detail::deleted(w, a, killer, b.subnet);
+		// the botnet's drones are yours: their kills are too
+		Agent* killer = by && by->botnet ? &w.me() : by && by->agent >= 0 ? &w.agents[size_t(by->agent)] : nullptr;
+		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) {
+			const bool yours = killer && (killer->kind == AgentKind::Player ||
+				(killer->kind == AgentKind::Wingman && killer->leader == w.player));
+			++(!yours ? rep.allies : a.kind == AgentKind::Purger ? rep.swarms : rep.blackhats);
+			detail::deleted(w, a, killer, b.subnet);
+		}
 		else if (a.kind == AgentKind::Wingman) detail::wingDown(w, a, by ? by->name : std::string("hostile code"));
 		else if (a.kind == AgentKind::Player) playerBy = by ? by->name : std::string("hostile code");
 		else detail::retreat(w, a, by ? by->name : std::string("hostile code"));
@@ -1052,19 +1073,37 @@ void finishBattle(World& w, Battle& b)
 		if (c.alive || c.escaped || c.downedBy != b.player || c.agent < 0) continue;
 		if (bonus.salvage > 0) {
 			me.credits += bonus.salvage;
+			rep.siphon += bonus.salvage;
 			w.say(NewsKind::Player, "Your Data-Siphon salvages " + std::to_string(bonus.salvage) + " credits from " + c.name + ".");
 		}
 		if (w.rng.chance(bonus.relicChance)) {
 			const Relic r = Relic(w.rng.below(kRelics));
 			if (int(me.relics.size()) < kRelicSlots) {
 				me.relics.push_back(r);
+				rep.relics.push_back(relicName(r));
 				refit(me);
 				w.say(NewsKind::Player, std::string("A Zero-Day Relic falls out of ") + c.name + ": " + relicName(r) + " (" + relicEffect(r) + ").");
 			} else {
 				me.credits += relicPrice(r) / 2;
+				rep.siphon += relicPrice(r) / 2;
 				w.say(NewsKind::Player, std::string("No room for another relic: you sell the ") + relicName(r) + " on the spot.");
 			}
 		}
+	}
+	if (!crashed) {
+		// a bounty contract finished by these kills reports itself (World::settled)
+		int paid = 0, earned = 0, favour = 0;
+		for (size_t i = settled; i < w.settled.size(); ++i) {
+			const ContractNotice& n = w.settled[i];
+			paid += n.credits;
+			earned += n.xp;
+			if (n.faction == sn.owner) favour += n.standing;
+		}
+		rep.bounty = me.credits - before.credits - rep.siphon - paid;
+		rep.xp = me.xp - before.xp - earned;
+		rep.fragments = me.fragments - before.fragments;
+		rep.standing = sn.owner == Faction::None ? 0 : liked() - standing - favour;
+		rep.packets = adrift() - packets;
 	}
 	// the player's own result last: the feed reads bottom up
 	if (b.outcome == BattleOutcome::Won)

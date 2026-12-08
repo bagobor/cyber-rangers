@@ -129,8 +129,10 @@ private:
 	/// Only while a campaign is in play: never the title screen's backdrop.
 	void autosave()
 	{
-		if (m_playing && canSave()) saveSlot("autosave", true);
+		if (m_playing && canSave() && saveSlot("autosave", true)) m_autosaved = snapshot();
 	}
+	/// The campaign as a save would hold it, to tell whether anything changed.
+	std::string snapshot() const;
 	void onChar(unsigned codepoint);
 	void handshake();
 	void endWarNow(bool terminate);
@@ -171,6 +173,12 @@ public:
 		onKey(glfwKey, true);
 		onKey(glfwKey, false);
 		if (glfwKey == 257) m_touch.park = 2;	// GLFW_KEY_ENTER: the form is gone, its field's hover too
+	}
+	/// Saves if an order since the last autosave changed the campaign. Also for the
+	/// page's callback when it is hidden.
+	void autosaveIfChanged()
+	{
+		if (m_playing && canSave() && snapshot() != m_autosaved) autosave();
 	}
 	/// Window units per CSS pixel on the page: phones draw the desktop layout smaller.
 	float uiScale() const { return m_uiScale; }
@@ -230,6 +238,8 @@ private:
 	Hud::Menu m_menuShown = Hud::Menu::None;	///< whose windows are up
 	bool m_timed = false;		///< a scripted or headless run: fixed seeds, no random reroll
 	bool m_playing = false;		///< a campaign is on (not the title screen's backdrop)
+	std::string m_autosaved;	///< snapshot() when the autosave was last written or loaded
+	int m_checkSave = 0;		///< frames left to look for a change after a click or a key
 	Meshes m_meshes;
 	MapView m_map{ m_meshes };
 	Hud m_hud{ m_world, m_map };

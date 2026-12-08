@@ -162,9 +162,9 @@ TEST_CASE("contracts move standing and standing moves their pay")
 	REQUIRE(orderDock(w, w.player, c.target));
 	CHECK(me.credits == credits + int(std::lround(float(c.reward) * 1.1f)));
 	CHECK(standingValue(w, f) == before + kStandDelivery);
-	REQUIRE(w.paid.size() == 1);
-	CHECK(w.paid[0].faction == f);
-	CHECK(w.paid[0].standing == kStandDelivery);
+	REQUIRE(w.settled.size() == 1);
+	CHECK(w.settled[0].faction == f);
+	CHECK(w.settled[0].standing == kStandDelivery);
 	// a Hostile faction will not hire you
 	w.standing[size_t(f)] = -80;
 	me.subnet = w.servers[size_t(home)].subnet;

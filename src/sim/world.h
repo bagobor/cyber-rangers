@@ -400,6 +400,7 @@ struct ContractNotice {
 	int server = -1;			///< where it was paid: the dock, or -1 out in a subnet
 	Faction faction = Faction::None;	///< whose standing it moved
 	int standing = 0;			///< by how much
+	std::string failed;			///< why it failed; empty for a payout
 };
 
 /// The rift the player just left, for the screen's summary. Not saved.
@@ -534,7 +535,7 @@ struct World {
 	/// The last restore, until the player reads the alert.
 	RestoreNotice restore;
 	/// Contracts the player finished that the screen has not confirmed yet.
-	std::vector<ContractNotice> paid;
+	std::vector<ContractNotice> settled;
 	/// The last rift the player left, until the summary is read.
 	RiftReport riftReport;
 

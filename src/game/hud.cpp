@@ -280,7 +280,7 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	m_deciding = !m_ended && m_w.handshakeSent;
 	m_restoring = m_w.restore.pending && !quest && !m_ended && !m_deciding;
 	m_reporting = m_w.riftReport.pending && !quest && !m_ended && !m_deciding && !m_restoring;
-	m_confirming = !m_w.paid.empty() && !quest && !m_ended && !m_deciding && !m_restoring && !m_reporting;
+	m_confirming = !m_w.settled.empty() && !quest && !m_ended && !m_deciding && !m_restoring && !m_reporting;
 	if (quest || m_ended || m_deciding || rangerOpen || m_restoring || m_reporting || m_confirming || menu != Menu::None) m_in = &m_blocked;
 
 	labels(p, area);
@@ -979,7 +979,7 @@ bool Hud::shopShown()
 bool Hud::panelsBlocked() const
 {
 	return quest || rangerOpen || menu != Menu::None || m_w.ending != Ending::None || m_w.handshakeSent || m_w.restore.pending ||
-		m_w.riftReport.pending || !m_w.paid.empty();
+		m_w.riftReport.pending || !m_w.settled.empty();
 }
 
 void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
@@ -1835,6 +1835,68 @@ void Hud::drawBattle(fx::Painter& p, const fx::Box& area)
 		p.text({ b.x0, b.y0 + 4.f, b.x1, b.y0 + 24.f }, head, ui::warn, fx::Align::Center);
 		p.text({ b.x0, b.y0 + 26.f, b.x1, b.y1 - 4.f }, how, ui::dim, fx::Align::Center, true);
 	}
+	// once the last shots have landed; breaking off after a kill pays too
+	const BattleReport& rep = battle->report;
+	if (!busy && (battle->outcome == BattleOutcome::Won ||
+					 (battle->outcome == BattleOutcome::Escaped && rep.swarms + rep.blackhats > 0)))
+		victoryPanel(p, area);
+}
+
+void Hud::victoryPanel(fx::Painter& p, const fx::Box& area)
+{
+	const Battle& bt = *battle;
+	const BattleReport& rep = bt.report;
+	struct Line {
+		Icon icon;
+		glm::vec4 color;
+		std::string label, value, tip;
+	};
+	std::vector<Line> lines;
+	auto deleted = [&](Icon icon, const char* what, int n) {
+		if (n > 0) lines.push_back({ icon, ui::good, what, std::to_string(n), {} });
+	};
+	deleted(Icon::Swarm, "Swarms deleted", rep.swarms);
+	deleted(Icon::BlackHat, "Black-hats wiped", rep.blackhats);
+	if (rep.allies > 0)
+		lines.push_back({ Icon::Kill, ui::dim, "Taken by your allies", std::to_string(rep.allies),
+			"Security daemons and other Rangers keep the bounty for what they delete." });
+	if (rep.bounty > 0) lines.push_back({ Icon::Credits, ui::warn, "Bounty", "+" + thousands(rep.bounty) + " cr", {} });
+	if (rep.siphon > 0) lines.push_back({ Icon::Credits, ui::warn, "Data-Siphon", "+" + thousands(rep.siphon) + " cr", {} });
+	for (const std::string& relic : rep.relics) lines.push_back({ Icon::Relic, ui::cyan, relic, "relic", {} });
+	if (rep.fragments > 0)
+		lines.push_back({ Icon::Fragment, ui::cyan, "Code fragments", "+" + std::to_string(rep.fragments), "R&D Sandboxes pay for them." });
+	if (rep.xp > 0) lines.push_back({ Icon::Level, ui::cyan, "Experience", "+" + std::to_string(rep.xp), {} });
+	if (rep.standing != 0)
+		lines.push_back({ Icon::Liberated, rep.standing > 0 ? ui::good : ui::bad, std::string(factionName(rep.faction)) + " standing",
+			(rep.standing > 0 ? "+" : "") + std::to_string(rep.standing), {} });
+	if (rep.packets > 0)
+		lines.push_back({ Icon::Packets, ui::dim, "Lost packets adrift", std::to_string(rep.packets),
+			"Not in your hold yet: recover them from the subnet panel before they disperse." });
+
+	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
+	m_panels.push_back(area);	// the arena behind takes no clicks
+	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
+	const float room = area.h() - 24.f;
+	const float rowH = std::min(26.f, (room - 128.f) / std::max(1.f, float(lines.size())));
+	const float half = std::min(0.5f * room, 0.5f * (128.f + rowH * float(lines.size())));
+	const fx::Box b{ c.x - 240.f, c.y - half, c.x + 240.f, c.y + half };
+	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
+	const bool won = bt.outcome == BattleOutcome::Won;
+	panel(p, b, won ? "Victory" : "Broke off");
+	const fx::Box in = b.inset(18.f);
+	float y = b.y0 + 34.f;
+	p.text(row(in, y, 20.f), (won ? "The field is yours after " : "You got away after ") + std::to_string(bt.round) +
+		(bt.round == 1 ? " round" : " rounds"), won ? ui::good : ui::warn);
+	y += 28.f;
+	for (const Line& l : lines) {
+		drawIcon(p, l.icon, { in.x0 + 9.f, y + 10.f }, 15.f, l.color);
+		p.text({ in.x0 + 26.f, y, in.x1 - 130.f, y + 20.f }, l.label, ui::text, fx::Align::Left, false);
+		p.text({ in.x1 - 130.f, y, in.x1, y + 20.f }, l.value, l.color, fx::Align::Right, false);
+		if (!l.tip.empty()) tip({ in.x0, y, in.x1, y + rowH }, l.tip);
+		y += rowH;
+	}
+	const fx::Box btn{ c.x - 130.f, b.y1 - 52.f, c.x + 130.f, b.y1 - 18.f };
+	if (button(p, btn, "BACK TO THE NET  [Enter]", true, true) && onExecute) onExecute();
 }
 
 void Hud::battleLabels(fx::Painter& p, const fx::Box& area)
@@ -2213,22 +2275,31 @@ void Hud::restorePanel(fx::Painter& p, const fx::Box& area)
 
 void Hud::paidPanel(fx::Painter& p, const fx::Box& area)
 {
-	const std::vector<ContractNotice>& paid = m_w.paid;
+	const std::vector<ContractNotice>& paid = m_w.settled;
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
 	m_panels.push_back(area);	// the map behind takes no clicks
 	const glm::vec2 c{ (area.x0 + area.x1) * 0.5f, (area.y0 + area.y1) * 0.5f };
+	const int lost = int(std::count_if(paid.begin(), paid.end(), [](const ContractNotice& n) { return !n.failed.empty(); }));
+	const int won = int(paid.size()) - lost;
 	const bool many = paid.size() > 1;
-	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (150.f + 46.f * float(paid.size()) + (many ? 30.f : 0.f)));
+	const bool total = won > 1;
+	// a failed job's reason wraps over the width of the row
+	constexpr float kWidth = 540.f, kReason = kWidth - 36.f - 26.f;
+	float rows = 0.f;
+	for (const ContractNotice& n : paid)
+		rows += n.failed.empty() ? 46.f : 28.f + 17.f * std::ceil(p.textWidth(n.failed, true) / (kReason - 30.f));
+	const float half = std::min(0.5f * (area.h() - 40.f), 0.5f * (150.f + rows + (total ? 30.f : 0.f)));
 	const fx::Box b{ c.x - 270.f, c.y - half, c.x + 270.f, c.y + half };
 	p.roundRect(b, glm::vec4(0.01f, 0.018f, 0.032f, 1.f), 6.f);
-	panel(p, b, many ? "Contracts complete" : "Contract complete");
+	panel(p, b, lost == 0 ? (many ? "Contracts complete" : "Contract complete")
+		: won == 0 ? (many ? "Contracts failed" : "Contract failed") : "Contracts settled");
 	const fx::Box in = b.inset(18.f);
 	float y = b.y0 + 38.f;
-	p.text(row(in, y, 26.f), "Payment received", ui::good);
+	p.text(row(in, y, 26.f), won == 0 ? "No payment" : "Payment received", won == 0 ? ui::bad : ui::good);
 	y += 34.f;
 
 	// the payout counts up once, then holds
-	const float t = std::clamp(m_paidAge / 0.7f, 0.f, 1.f);
+	const float t = std::clamp(m_settledAge / 0.7f, 0.f, 1.f);
 	const float shown = 1.f - (1.f - t) * (1.f - t);
 	auto count = [&](int v) { return int(std::lround(float(v) * shown)); };
 	auto kindIcon = [](ContractKind k) {
@@ -2242,6 +2313,21 @@ void Hud::paidPanel(fx::Painter& p, const fx::Box& area)
 	};
 	int credits = 0, xp = 0;
 	for (const ContractNotice& n : paid) {
+		auto standing = [&](float x0, float at) {
+			if (n.standing == 0) return;
+			const fx::Box r{ x0, at, in.x1, at + 18.f };
+			p.text(r, std::string(factionName(n.faction)) + (n.standing > 0 ? " +" : " ") + std::to_string(n.standing),
+				n.standing > 0 ? ui::good : ui::bad, fx::Align::Right, true);
+			tip(r, "Your standing with " + std::string(factionName(n.faction)) + " moves by " + std::to_string(n.standing) +
+				": now " + standingName(standingWith(m_w, n.faction)));
+		};
+		if (!n.failed.empty()) {
+			drawIcon(p, kindIcon(n.kind), { in.x0 + 9.f, y + 10.f }, 16.f, ui::bad);
+			p.text({ in.x0 + 26.f, y, in.x1 - 150.f, y + 20.f }, n.title, ui::text, fx::Align::Left, false);
+			standing(in.x1 - 150.f, y + 1.f);
+			y = paragraph(p, { in.x0 + 26.f, 0.f, in.x1, 0.f }, y + 21.f, n.failed, ui::dim, true, 17.f) + 8.f;
+			continue;
+		}
 		credits += n.credits;
 		xp += n.xp;
 		drawIcon(p, kindIcon(n.kind), { in.x0 + 9.f, y + 10.f }, 16.f, ui::cyan);
@@ -2253,15 +2339,10 @@ void Hud::paidPanel(fx::Painter& p, const fx::Box& area)
 		const std::string where = n.server >= 0 ? "Paid on docking at " + m_w.servers[size_t(n.server)].name
 			: n.kind == ContractKind::Bounty ? "Paid when the last swarm went down" : "Paid on the spot";
 		p.text({ in.x0 + 26.f, y + 20.f, in.x1, y + 38.f }, where, ui::dim, fx::Align::Left, true);
-		if (n.standing != 0) {
-			const std::string s = std::string(factionName(n.faction)) + (n.standing > 0 ? " +" : " ") + std::to_string(n.standing);
-			p.text({ in.x1 - 190.f, y + 20.f, in.x1, y + 38.f }, s, n.standing > 0 ? ui::good : ui::bad, fx::Align::Right, true);
-			tip({ in.x1 - 190.f, y + 20.f, in.x1, y + 38.f }, "Your standing with " + std::string(factionName(n.faction)) + " moves by " +
-				std::to_string(n.standing) + ": now " + standingName(standingWith(m_w, n.faction)));
-		}
+		standing(in.x1 - 190.f, y + 20.f);
 		y += 46.f;
 	}
-	if (many) {
+	if (total) {
 		p.line({ in.x0, y }, { in.x1, y }, ui::plate, 1.f);
 		y += 6.f;
 		p.text({ in.x0 + 26.f, y, in.x1 - 190.f, y + 20.f }, "Total", ui::label, fx::Align::Left, false);
@@ -2269,7 +2350,7 @@ void Hud::paidPanel(fx::Painter& p, const fx::Box& area)
 		p.text({ in.x1 - 60.f, y, in.x1, y + 20.f }, "+" + std::to_string(count(xp)), ui::cyan, fx::Align::Left, false);
 	}
 	const fx::Box btn{ c.x - 110.f, b.y1 - 52.f, c.x + 110.f, b.y1 - 18.f };
-	if (button(p, btn, "OK  [Enter]", true, true)) closePaid();
+	if (button(p, btn, "OK  [Enter]", true, true)) closeSettled();
 }
 
 } // namespace cr

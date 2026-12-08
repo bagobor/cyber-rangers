@@ -229,7 +229,7 @@ public:
 		m_toastTime = std::max(0.f, m_toastTime - dt);
 		tickShop(dt);
 		m_restoreAge = m_w.restore.pending ? m_restoreAge + dt : 0.f;
-		m_paidAge = m_w.paid.empty() ? 0.f : m_paidAge + dt;
+		m_settledAge = m_w.settled.empty() ? 0.f : m_settledAge + dt;
 		m_riftReportAge = m_w.riftReport.pending ? m_riftReportAge + dt : 0.f;
 	}
 	/// The restore alert is up: the player has not dismissed it yet.
@@ -241,9 +241,9 @@ public:
 	/// Dismisses it.
 	void closeRiftReport() { m_w.riftReport.pending = false; }
 	/// Finished contracts wait for the player to confirm them.
-	bool paidOpen() const { return !m_w.paid.empty() && !m_w.restore.pending && !riftReportOpen(); }
+	bool settledOpen() const { return !m_w.settled.empty() && !m_w.restore.pending && !riftReportOpen(); }
 	/// Confirms them: the panel closes.
-	void closePaid() { m_w.paid.clear(); }
+	void closeSettled() { m_w.settled.clear(); }
 
 private:
 	bool button(fx::Painter& p, const fx::Box& b, const std::string& label, bool enabled = true, bool accent = false);
@@ -310,6 +310,8 @@ private:
 	void rigPanel(fx::Painter& p, const fx::Box& b);
 	void logPanel(fx::Painter& p, const fx::Box& b);
 	void executePanel(fx::Painter& p, const fx::Box& b);
+	/// A won fight's result over the arena: what the rig came out with.
+	void victoryPanel(fx::Painter& p, const fx::Box& area);
 	void bar(fx::Painter& p, const fx::Box& b, float frac, glm::vec4 color);
 	/// The rig's corruption as a bar with a tick at every step of corruptionPenalty.
 	void corruptionBar(fx::Painter& p, const fx::Box& b, float corruption);
@@ -387,7 +389,7 @@ private:
 	float m_toastTime = 0.f;
 	float m_restoreAge = 0.f;	///< seconds the restore alert has been up
 	float m_riftReportAge = 0.f;	///< seconds the rift summary has been up
-	float m_paidAge = 0.f;		///< seconds the contract confirmation has been up
+	float m_settledAge = 0.f;		///< seconds the contract confirmation has been up
 	std::string m_tab;			///< the docked panel's tab
 	int m_tabServer = -1;		///< the server the tab belongs to
 	float m_scroll = 0.f;

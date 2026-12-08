@@ -1,5 +1,6 @@
 #include "sim/contracts.h"
 #include "sim/internal.h"
+#include "sim/standing.h"
 
 #include <doctest/doctest.h>
 
@@ -111,11 +112,11 @@ TEST_CASE("a delivery loads sealed packages and pays at the target")
 	CHECK(me.sealed == 0);
 	CHECK(me.contractsDone == 1);
 	// docking finished it: the screen gets a confirmation to show
-	REQUIRE(w.paid.size() == 1);
-	CHECK(w.paid[0].title == contractTitle(w, c));
-	CHECK(w.paid[0].credits == c.reward);
-	CHECK(w.paid[0].xp == kContractXp);
-	CHECK(w.paid[0].server == c.target);
+	REQUIRE(w.settled.size() == 1);
+	CHECK(w.settled[0].title == contractTitle(w, c));
+	CHECK(w.settled[0].credits == c.reward);
+	CHECK(w.settled[0].xp == kContractXp);
+	CHECK(w.settled[0].server == c.target);
 }
 
 TEST_CASE("contract pay grows with the posting server's tech tier")
@@ -151,6 +152,20 @@ TEST_CASE("a missed deadline fails the contract and frees the hold")
 	CHECK(w.me().contractsDone == 0);
 	CHECK(w.me().credits == credits);
 	CHECK(std::any_of(w.news.begin(), w.news.end(), [](const NewsItem& n) { return n.text.find("Contract failed") == 0; }));
+}
+
+TEST_CASE("a missed deadline is told to the player, with the reason")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	const Contract c = w.contracts[size_t(findContract(w, id))];
+	while (w.cycle <= c.deadline) endTurn(w);
+	REQUIRE(w.settled.size() == 1);
+	CHECK(w.settled[0].title == contractTitle(w, c));
+	CHECK(w.settled[0].failed == "The deadline passed.");
+	CHECK(w.settled[0].credits == 0);
+	CHECK(w.settled[0].faction == serverFaction(w, c.issuer));
+	CHECK(w.settled[0].standing == kStandFailed);
 }
 
 TEST_CASE("bounties count the swarms the holder deletes")
@@ -210,6 +225,11 @@ TEST_CASE("security scans smugglers in the subnets it guards")
 	CHECK(findContract(w, id) < 0);
 	CHECK(me.sealed == 0);
 	CHECK(me.credits == credits - std::min(credits, reward / 2));
+	// the relay has no faction; the one that scanned you is the one that thinks less of you
+	REQUIRE(w.settled.size() == 1);
+	CHECK(w.settled[0].failed.find("seizes the contraband") != std::string::npos);
+	CHECK(w.settled[0].faction == w.subnets[size_t(me.subnet)].owner);
+	CHECK(w.settled[0].standing == (w.settled[0].faction == Faction::None ? 0 : kStandCaught));
 }
 
 TEST_CASE("contract limits: docked at the issuer, three at a time, room in the hold")
@@ -241,6 +261,7 @@ TEST_CASE("contract limits: docked at the issuer, three at a time, room in the h
 	// dropping one frees a slot and the hold
 	const int held = w.contracts[size_t(contractsOf(w, w.player).front())].id;
 	CHECK(abandonContract(w, w.player, held));
+	CHECK(w.settled.empty());	// you know: you dropped it
 	CHECK(contractsOf(w, w.player).size() == size_t(kMaxContracts - 1));
 }
 
@@ -251,6 +272,8 @@ TEST_CASE("a crash loses the packages")
 	detail::retreat(w, w.me(), "a test");
 	CHECK(findContract(w, id) < 0);
 	CHECK(w.me().sealed == 0);
+	REQUIRE(w.settled.size() == 1);
+	CHECK(w.settled[0].failed == "The packages went down with the hold.");
 }
 
 TEST_CASE("AI Rangers take jobs off the boards and finish some")

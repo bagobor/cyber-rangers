@@ -1,5 +1,6 @@
 #include "sim/battle.h"
 #include "sim/fitting.h"
+#include "sim/salvage.h"
 #include "sim/skills.h"
 
 #include <doctest/doctest.h>
@@ -102,6 +103,74 @@ TEST_CASE("the player beats one swarm and collects the bounty")
 	CHECK(patchCost(w.me()) > int(float(w.me().maxHull - w.me().hull) * kHullPatchCost));
 	finishBattle(w, b);	// once only
 	CHECK(w.me().kills == 1);
+}
+
+TEST_CASE("a won fight reports what the rig came out with")
+{
+	World w = arena(2);
+	const int credits = w.me().credits, xp = w.me().xp;
+	const PacketField* adrift = fieldIn(w, w.me().subnet);
+	const int packets = adrift ? adrift->total() : 0;
+	Battle b = startBattle(w, w.me().subnet);
+	autoplay(b);
+	REQUIRE(b.outcome == BattleOutcome::Won);
+	finishBattle(w, b);
+	const BattleReport& r = b.report;
+	CHECK(r.swarms == 2);
+	CHECK(r.allies == 0);
+	CHECK(r.bounty > 0);
+	CHECK(r.bounty + r.siphon == w.me().credits - credits);
+	CHECK(r.xp == w.me().xp - xp);
+	CHECK(r.fragments == w.me().fragments);
+	CHECK(r.fragments >= 2);
+	REQUIRE(fieldIn(w, b.subnet));
+	CHECK(r.packets == fieldIn(w, b.subnet)->total() - packets);
+	CHECK(r.packets > 0);
+}
+
+/// The fight's one swarm, deleted by the unit at `by`.
+void fell(Battle& b, int by)
+{
+	for (Combatant& c : b.units)
+		if (c.side == BattleSide::Purger) {
+			c.alive = false;
+			c.downedBy = by;
+		}
+	b.outcome = BattleOutcome::Won;
+}
+
+TEST_CASE("a swarm your botnet deletes pays you")
+{
+	World w = arena(1);
+	w.me().skills[size_t(Skill::Botnet)] = 2;
+	const int credits = w.me().credits;
+	Battle b = startBattle(w, w.me().subnet);
+	int drone = -1;
+	for (int u = 0; u < int(b.units.size()); ++u)
+		if (b.units[size_t(u)].botnet) drone = u;
+	REQUIRE(drone >= 0);
+	fell(b, drone);
+	finishBattle(w, b);
+	CHECK(b.report.swarms == 1);
+	CHECK(b.report.bounty > 0);
+	CHECK(w.me().credits == credits + b.report.bounty);
+}
+
+TEST_CASE("a swarm a security daemon deletes pays you nothing, and the report says who had it")
+{
+	World w = arena(1, 1);
+	const int credits = w.me().credits;
+	Battle b = startBattle(w, w.me().subnet);
+	int daemon = -1;
+	for (int u = 0; u < int(b.units.size()); ++u)
+		if (b.units[size_t(u)].agent < 0 && b.units[size_t(u)].side == BattleSide::Coalition) daemon = u;
+	REQUIRE(daemon >= 0);
+	fell(b, daemon);
+	finishBattle(w, b);
+	CHECK(b.report.swarms == 0);
+	CHECK(b.report.allies == 1);
+	CHECK(b.report.bounty == 0);
+	CHECK(w.me().credits == credits);
 }
 
 TEST_CASE("worn mounts miss more, broken ones stay silent, patching fixes them")

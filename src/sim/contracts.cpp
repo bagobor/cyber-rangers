@@ -76,15 +76,18 @@ void complete(World& w, size_t index)
 		const int at = c.kind == ContractKind::Smuggle ? c.target : c.issuer;
 		const int delta = c.kind == ContractKind::Smuggle ? kStandSmuggled : c.kind == ContractKind::Bounty ? kStandBounty : kStandDelivery;
 		const Faction f = serverFaction(w, at);
-		w.paid.push_back({ contractTitle(w, c), c.kind, reward, xp, a.docked, f, f == Faction::None ? 0 : delta });
+		w.settled.push_back({ contractTitle(w, c), c.kind, reward, xp, a.docked, f, f == Faction::None ? 0 : delta });
 		detail::shiftStandingAt(w, at, delta);
 	}
 	else
 		w.say(NewsKind::Ranger, a.name + " completes a " + contractKindName(c.kind) + " contract for " + pay + ".");
 }
 
-/// Ends a held contract unpaid; its packages are lost.
-void failContract(World& w, size_t index, const std::string& reason)
+/// Ends a held contract unpaid; its packages are lost. The player's screen
+/// hears of it unless they dropped it themselves (`tell`). `caught` is who
+/// else thinks less of them for it, by `caughtDelta`.
+void failContract(World& w, size_t index, const std::string& reason, bool tell = true, Faction caught = Faction::None,
+	int caughtDelta = 0)
 {
 	Contract c = w.contracts[index];
 	w.contracts.erase(w.contracts.begin() + std::ptrdiff_t(index));
@@ -92,6 +95,11 @@ void failContract(World& w, size_t index, const std::string& reason)
 	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) a.sealed = std::max(0, a.sealed - c.amount);
 	if (a.kind == AgentKind::Player) {
 		w.say(NewsKind::Player, "Contract failed: " + contractTitle(w, c) + ". " + reason);
+		const Faction f = serverFaction(w, c.issuer);
+		const int delta = f == Faction::None ? 0 : kStandFailed;
+		if (tell)
+			w.settled.push_back({ contractTitle(w, c), c.kind, 0, 0, a.docked, caught != Faction::None ? caught : f,
+				caught != Faction::None ? caughtDelta : delta, reason });
 		detail::shiftStandingAt(w, c.issuer, kStandFailed);
 	}
 }
@@ -351,7 +359,7 @@ bool abandonContract(World& w, int agent, int id, std::string* why)
 {
 	const int index = findContract(w, id);
 	if (index < 0 || w.contracts[size_t(index)].holder != agent) return fail(why, "not your contract");
-	failContract(w, size_t(index), "You dropped it.");
+	failContract(w, size_t(index), "You dropped it.", false);
 	return true;
 }
 
@@ -416,7 +424,8 @@ void detail::scanSmugglers(World& w)
 		a.credits -= fine;
 		if (a.kind == AgentKind::Player) detail::shiftStanding(w, s.owner, kStandCaught);
 		failContract(w, i,
-			"Coalition security scans your hold at " + s.name + ", seizes the contraband and fines you " + std::to_string(fine) + " credits.");
+			"Coalition security scans your hold at " + s.name + ", seizes the contraband and fines you " + std::to_string(fine) + " credits.",
+			true, s.owner, kStandCaught);
 	}
 }
 

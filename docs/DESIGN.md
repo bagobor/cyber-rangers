@@ -78,6 +78,11 @@ a battle (`src/sim/battle.h`) and the network clock waits until it ends.
 - **The AI.** Swarms (speed 4) outrun rigs (3.2 to 3.5) and close to half their reach,
   leading the target by its last move. Rigs and daemons hold at three quarters of their longest
   range. Black-hats pick the weakest target. The player's AUTOPILOT button plots the same way.
+- **The result.** A won fight, or one broken off after a kill, opens a panel over the arena
+  with what the rig came out with (`Battle::report`): kills, bounty, Data-Siphon credits,
+  relics, code fragments, experience, standing and the lost packets left adrift. Kills by your
+  rig, your wing and your botnet drones pay you; what security daemons or other Rangers delete
+  shows as taken by allies, with no bounty.
 - **The end.** Win, break off, or crash. `finishBattle` writes hull, wear, kills, bounties,
   fallen daemons and news back to the World; a crash restores the player from the last dock's
   snapshot (see After milestone 8: dock snapshots); AI Rangers reboot at a safe hub, hold
@@ -399,8 +404,10 @@ pips, the effect now and at the next point, and a + button. The NetFeed reports 
 - **Slots**: `autosave`, `quicksave` and `slot1` to `slot3`, as `.crsave` files in the user's
   data folder (Application Support on macOS, `%APPDATA%` on Windows, `$XDG_DATA_HOME` or
   `~/.local/share` elsewhere). The game autosaves after every cycle, after a battle, a rift run
-  or a console job, when you quit to the title and when the window closes, but only while a
-  campaign is on: the title screen's backdrop network never overwrites the autosave. Timed runs
+  or a console job, when you quit to the title and when the window closes, and after any click
+  or key on the map that changed the campaign (a job taken, a sale, a jump plotted), so a
+  closed or dropped browser tab keeps it; the page also saves when it goes out of sight. All of
+  this happens only while a campaign is on: the title screen's backdrop network never overwrites the autosave. Timed runs
   (`--input`, `--frames`, `--headless`) use a temp folder unless `--saves DIR` names one.
 - **Campaign options** (`campaignOptions()` in `world.h`), stored in `World::options` and saved:
 
@@ -1072,7 +1079,9 @@ five tiers. The faction that owns a hub's subnet applies its tier at that hub:
   the hub line. The market leaves out goods the rig may not buy; a locked shop item shows a padlock with the tier that opens it
   in place of its buy buttons. The
   "Contracts complete" panel shows each job's standing change, and a new tier goes to the
-  NetFeed with what it changes.
+  NetFeed with what it changes. The same panel reports a job that failed (the deadline, a rig
+  crash, a security scan) with the reason and the standing lost; a job you drop yourself gets
+  no panel.
 - **AI Rangers** keep no standing, so the war's pace and the balance tools do not change.
 - **Save version 15** writes the standings. Older saves start fresh: the OS faction at 30,
   the rest at 0.
