@@ -38,6 +38,11 @@ the others).
   subnet (hub, Ranger node, R&D sandbox, crypto-exchange, cyber-clinic, darknet relay), five
   factions owning territory.
 - An economy: 8 data goods, each server produces some and consumes others, prices follow stock.
+  A server sells only what it produces (a flow of 1 a cycle or more; `produces` in
+  `src/sim/rules.cpp`) and buys only what it does not, so nothing can be sold back where it was
+  made. This holds for the player and AI Rangers. A faction hub makes its faction's two goods
+  at every tier, one of them cheap enough for any standing from Neutral up; darknet relays make
+  the two contraband goods. A glut in the news hits a maker, a shortage a server that imports.
 - Turns: the player plots a jump to a linked subnet or docks at a server; End turn advances
   one cycle for everyone.
 - A living network: AI Rangers trade and hunt Purgers, Purger swarms spread from the Deep
@@ -630,7 +635,8 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
   `Server::starved`, a fed cycle takes one off. At 12 the hub loses half its progress, and a
   core falls back to a tier 2 town. Infection over 30% stalls the work; a quarantined hub
   loses 2 units of progress a cycle.
-- **Builders**: what anyone sells a hub of its project's goods counts toward their share:
+- **Builders**: what anyone sells a hub of its project's goods counts toward their share
+  (a need the hub makes itself is not asked for, `projectNeeds`):
   the player's in `Server::playerFed`, each AI Ranger's in `Server::feeders`. When the
   project is done, shares are measured against `buildBase()`: the goal, or everything sold
   to it when that is more. A builder with a quarter of it gets 6 credits for each unit of the

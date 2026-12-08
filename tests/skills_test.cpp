@@ -113,13 +113,17 @@ TEST_CASE("Market-Ops moves prices, but never so far that a server pays more tha
 	for (const Server& s : w.servers) {
 		if (!s.trades) continue;
 		for (int g = 0; g < kGoods; ++g) {
-			const int buy = buyPriceFor(me, s, Good(g)), sell = sellPriceFor(me, s, Good(g));
+			// the same shelf at a maker, which asks, and at an importer, which pays
+			Server maker = s, importer = s;
+			maker.flow[size_t(g)] = 2.f;
+			importer.flow[size_t(g)] = -2.f;
+			const int buy = buyPriceFor(me, maker, Good(g)), sell = sellPriceFor(me, importer, Good(g));
 			if (buy <= 0) continue;
 			CHECK(buy > sell);
-			CHECK(buy <= buyPrice(s, Good(g)));
-			CHECK(sell >= sellPrice(s, Good(g)));
-			cheaper += buy < buyPrice(s, Good(g));
-			dearer += sell > sellPrice(s, Good(g));
+			CHECK(buy <= buyPrice(maker, Good(g)));
+			CHECK(sell >= sellPrice(importer, Good(g)));
+			cheaper += buy < buyPrice(maker, Good(g));
+			dearer += sell > sellPrice(importer, Good(g));
 		}
 	}
 	CHECK(cheaper > 10);
@@ -146,6 +150,7 @@ TEST_CASE("selling at a profit and deleting swarms earn experience")
 		REQUIRE(me.docked >= 0);
 		me.cargo[0] = 10;
 		me.costBasis[0] = 0;	// a gift: every credit is profit
+		w.servers[size_t(me.docked)].flow[0] = 0.f;	// a server that buys it
 		const int price = sellPriceFor(me, w.servers[size_t(me.docked)], Good(0));
 		REQUIRE(price > 0);
 		REQUIRE(sell(w, w.player, Good(0), 10));

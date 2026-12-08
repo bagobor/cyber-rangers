@@ -1056,8 +1056,11 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 		tierBadge(p, w.badge.x0, w.badge.y0, s.tech);
 		if (s.project >= 0) {
 			const ProjectSpec& pr = projectSpec(s.project);
-			tip(w.title, std::string(pr.blurb) + " Sell it " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) +
-				": whoever supplies a quarter of the work, you or an AI Ranger, earns a bonus.");
+			std::string wanted;	// what the hub cannot make for the work itself
+			for (Good g : pr.needs)
+				if (projectNeeds(s, g)) wanted += (wanted.empty() ? "" : " and ") + std::string(goodName(g));
+			tip(w.title, std::string(pr.blurb) + (wanted.empty() ? std::string()
+				: " Sell it " + wanted + ": whoever supplies a quarter of the work, you or an AI Ranger, earns a bonus."));
 		}
 	}
 	if (w.standing.w() > 0.f) standingLine(p, w.standing, w.standing.y0);

@@ -66,7 +66,7 @@ struct Profile {
 	Good wants[2];
 };
 const Profile kProfiles[kFactions] = {
-	{ { Good::Compute, Good::Blueprints }, { Good::LuxurySims, Good::MedAlgos } },		// Iron-Nodes
+	{ { Good::Firmware, Good::Blueprints }, { Good::LuxurySims, Good::MedAlgos } },		// Iron-Nodes
 	{ { Good::Firmware, Good::LuxurySims }, { Good::Compute, Good::Bandwidth } },		// Proxy-Guild
 	{ { Good::MedAlgos, Good::Bandwidth }, { Good::Blueprints, Good::Firmware } },		// Standard-OS
 	{ { Good::Blueprints, Good::LuxurySims }, { Good::Compute, Good::Bandwidth } },		// Neural-Weavers
@@ -99,7 +99,7 @@ void setupMarket(Rng& rng, Server& s, Faction owner)
 	if (owner == Faction::None) return;
 	const Profile& p = kProfiles[int(owner)];
 	for (Good g : p.makes) {
-		s.flow[size_t(g)] = rng.range(1.5f, 4.f);
+		s.flow[size_t(g)] = rng.range(2.45f, 4.f);	// still 1 or more after a tier's penalty (tech.cpp)
 		s.stock[size_t(g)] = 80 + rng.below(40);
 	}
 	for (Good g : p.wants) {

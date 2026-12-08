@@ -24,7 +24,7 @@ float Hud::packetsBox(fx::Painter& p, const fx::Box& in, float y)
 	if (!f || f->total() <= 0) return y;
 	const Agent& me = m_w.me();
 	const bool here = !me.travelling() && me.subnet == selected;
-	const fx::Box box{ in.x0, y, in.x1, y + (here ? 84.f : 70.f) };
+	const fx::Box box{ in.x0, y, in.x1, y + (here ? 84.f : 78.f) };
 	p.roundRect(box, glm::vec4(0.02f, 0.1f, 0.12f, 0.9f), 4.f, ui::withAlpha(kData, 0.6f), 1.f);
 	const fx::Box t = box.inset(8.f);
 	chip(p, t.x0, t.y0 - 1.f, 18.f, Icon::Packets, "Lost packets  " + std::to_string(f->total()), kData, kData);
@@ -56,7 +56,9 @@ float Hud::packetsBox(fx::Painter& p, const fx::Box& in, float y)
 			tip(action, "Pull packets into the hold each cycle you stay. A Data Siphon pulls more.");
 		}
 	} else {
-		p.text(action, "Fly here to recover them: raw salvage to sell or analyse.", ui::dim, fx::Align::Left, true);
+		const fx::Box line{ t.x0, t.y1 - 18.f, t.x1, t.y1 };
+		p.text(line, "Fly here to recover them.", ui::dim, fx::Align::Left, true);
+		tip(line, "Raw salvage, to sell or analyse.");
 	}
 	return box.y1 + 10.f;
 }

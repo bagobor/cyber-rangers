@@ -81,6 +81,7 @@ void GameApp::syncMarket()
 		pick.server = me.docked;
 		pick.sellTab = !sells.empty();
 	}
+	if (sells.empty()) pick.sellTab = false;	// the tabs go, so the choice goes with them
 	const std::vector<int>& from = pick.selling ? sells : buys;
 	if (std::find(from.begin(), from.end(), pick.good) == from.end()) pick.good = -1;
 

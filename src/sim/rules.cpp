@@ -213,15 +213,20 @@ int marketPrice(const Server& s, Good g)
 	return std::max(1, int(std::lround(float(goodBasePrice(g)) * k)));
 }
 
+bool produces(const Server& s, Good g)
+{
+	return s.trades && s.equilibrium[size_t(g)] > 0 && s.flow[size_t(g)] >= kMakesFlow;
+}
+
 int buyPrice(const Server& s, Good g)
 {
-	const int m = marketPrice(s, g);
+	const int m = produces(s, g) ? marketPrice(s, g) : 0;
 	return m > 0 ? int(std::ceil(float(m) * 1.06f)) : 0;
 }
 
 int sellPrice(const Server& s, Good g)
 {
-	const int m = marketPrice(s, g);
+	const int m = produces(s, g) ? 0 : marketPrice(s, g);
 	return m > 0 ? int(std::floor(float(m) * 0.94f)) : 0;
 }
 
@@ -419,7 +424,7 @@ bool buy(World& w, int id, Good g, int qty, std::string* why)
 	if (a.docked < 0) return fail(why, "not docked");
 	Server& s = w.servers[size_t(a.docked)];
 	const int price = buyPriceFor(a, s, g);
-	if (price <= 0) return fail(why, "not traded here");
+	if (price <= 0) return fail(why, marketPrice(s, g) > 0 ? "not made here" : "not traded here");
 	if (a.kind == AgentKind::Player && goodTech(g) > goodsCap(w, a.docked)) {
 		if (why) *why = "needs " + unlockNeed(w, a.docked, goodTech(g), true);
 		return false;
@@ -447,7 +452,7 @@ bool sell(World& w, int id, Good g, int qty, std::string* why)
 	Agent& a = w.agents[size_t(id)];
 	if (a.docked < 0) return fail(why, "not docked");
 	Server& s = w.servers[size_t(a.docked)];
-	if (sellPrice(s, g) <= 0) return fail(why, "not traded here");
+	if (sellPrice(s, g) <= 0) return fail(why, produces(s, g) ? "made here: sell it elsewhere" : "not traded here");
 	qty = std::min(qty, a.cargo[size_t(g)]);
 	if (qty <= 0) return fail(why, "none in the hold");
 	int profit = 0;
@@ -1131,8 +1136,14 @@ void economy(World& w)
 				markets.push_back(i);
 		if (!markets.empty()) {
 			Server& s = w.servers[size_t(markets[size_t(w.rng.below(int(markets.size())))])];
-			const Good g = Good(w.rng.below(6));
-			if (w.rng.chance(0.5f)) {
+			// a shortage hits what the hub imports (a place to sell), a glut what it makes (a place to buy)
+			const bool shortage = w.rng.chance(0.5f);
+			std::vector<Good> goods;
+			for (int k = 0; k < 6; ++k)
+				if (produces(s, Good(k)) != shortage) goods.push_back(Good(k));
+			if (goods.empty()) return;
+			const Good g = goods[size_t(w.rng.below(int(goods.size())))];
+			if (shortage) {
 				s.stock[size_t(g)] = s.stock[size_t(g)] / 5;
 				w.say(NewsKind::Market, std::string(goodName(g)) + " run short at " + s.name + ": prices spike.");
 			} else {

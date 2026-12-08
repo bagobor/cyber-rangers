@@ -1,4 +1,6 @@
 #include "sim/world.h"
+#include "sim/standing.h"
+#include "sim/tech.h"
 
 #include <doctest/doctest.h>
 
@@ -69,7 +71,10 @@ TEST_CASE("prices follow stock")
 	s.stock[0] = 150;
 	const int glut = marketPrice(s, Good::Bandwidth);
 	CHECK(scarce > glut);
-	CHECK(buyPrice(s, Good::Bandwidth) > sellPrice(s, Good::Bandwidth));
+	s.flow[0] = 2.f;
+	const int asks = buyPrice(s, Good::Bandwidth);
+	s.flow[0] = -2.f;
+	CHECK(asks > sellPrice(s, Good::Bandwidth));
 }
 
 TEST_CASE("buying and selling move credits, cargo and stock")
@@ -83,6 +88,7 @@ TEST_CASE("buying and selling move credits, cargo and stock")
 	CHECK(me.cargo[size_t(Good::Bandwidth)] == 10);
 	CHECK(s.stock[size_t(Good::Bandwidth)] == 90);
 	CHECK(me.credits < credits);
+	s.flow[size_t(Good::Bandwidth)] = 0.f;	// the same stock, at a server that buys it
 	REQUIRE(sell(w, w.player, Good::Bandwidth, 10));
 	CHECK(me.cargo[size_t(Good::Bandwidth)] == 0);
 	CHECK(me.credits < credits);	// the spread costs something
@@ -93,6 +99,7 @@ TEST_CASE("buying and selling move credits, cargo and stock")
 	CHECK(!why.empty());
 
 	// the hold is a limit
+	s.flow[size_t(Good::Bandwidth)] = 2.f;
 	s.stock[size_t(Good::Bandwidth)] = 500;
 	me.credits = 100000;
 	REQUIRE(buy(w, w.player, Good::Bandwidth, 1000));
@@ -210,6 +217,7 @@ TEST_CASE("a quote says what a trade will move, the price shifting with each uni
 	CHECK(after.me().cargo[size_t(g)] == buying.qty);
 	CHECK(w.me().credits - after.me().credits == buying.credits);
 
+	after.servers[size_t(after.me().docked)].flow[size_t(g)] = 0.f;	// a server that buys it
 	const Quote selling = quoteSell(after, after.player, g, 7);
 	REQUIRE(selling.qty == 7);
 	World sold = after;
@@ -248,4 +256,141 @@ TEST_CASE("every good has a line of lore that fits the market's row")
 		CHECK(line.size() <= 56);
 		CHECK(line.back() == '.');
 	}
+}
+
+TEST_CASE("a server sells only the goods it produces")
+{
+	World w = generate(7);
+	Agent& me = w.me();
+	Server& s = w.servers[size_t(me.docked)];
+	const size_t g = size_t(Good::Bandwidth);
+	s.stock[g] = 50;
+	me.credits = 100000;
+
+	s.flow[g] = 2.f;
+	CHECK(produces(s, Good::Bandwidth));
+	CHECK(buyPrice(s, Good::Bandwidth) > 0);
+
+	for (float flow : { 0.6f, 0.f, -2.f }) {	// a trickle is not production
+		s.flow[g] = flow;
+		CHECK_FALSE(produces(s, Good::Bandwidth));
+		CHECK(buyPrice(s, Good::Bandwidth) == 0);
+		CHECK(buyPriceFor(me, s, Good::Bandwidth) == 0);
+		CHECK(quoteBuy(w, w.player, Good::Bandwidth, 5).qty == 0);
+		std::string why;
+		CHECK_FALSE(buy(w, w.player, Good::Bandwidth, 5, &why));
+		CHECK(why == "not made here");
+		CHECK(me.cargoUsed() == 0);
+	}
+
+	// it still buys what it does not make
+	CHECK(sellPrice(s, Good::Bandwidth) > 0);
+	me.cargo[g] = 3;
+	CHECK(sell(w, w.player, Good::Bandwidth, 3));
+}
+
+TEST_CASE("every good has somewhere to buy it, and every start sells something")
+{
+	for (uint64_t seed = 1; seed <= 30; ++seed) {
+		CAPTURE(seed);
+		const World w = generate(seed);
+		for (int g = 0; g < kGoods; ++g) {
+			CAPTURE(g);
+			bool sold = false;
+			for (const Server& s : w.servers) sold |= buyPrice(s, Good(g)) > 0;
+			CHECK(sold);
+		}
+		const Server& start = w.servers[size_t(w.me().docked)];
+		int forSale = 0;
+		for (int g = 0; g < kGoods; ++g)
+			forSale += buyPrice(start, Good(g)) > 0 && start.stock[size_t(g)] > 0 && goodTech(Good(g)) <= goodsCap(w, w.me().docked);
+		CHECK(forSale > 0);
+	}
+}
+
+TEST_CASE("a server does not buy what it makes")
+{
+	World w = generate(7);
+	Agent& me = w.me();
+	Server& s = w.servers[size_t(me.docked)];
+	const size_t g = size_t(Good::Bandwidth);
+	s.flow[g] = 2.f;
+	s.stock[g] = 50;
+	me.credits = 100000;
+	REQUIRE(buy(w, w.player, Good::Bandwidth, 10));
+	const int credits = me.credits;
+
+	CHECK(sellPrice(s, Good::Bandwidth) == 0);
+	CHECK(sellPriceFor(me, s, Good::Bandwidth) == 0);
+	CHECK(quoteSell(w, w.player, Good::Bandwidth, 10).qty == 0);
+	std::string why;
+	CHECK_FALSE(sell(w, w.player, Good::Bandwidth, 10, &why));
+	CHECK(why == "made here: sell it elsewhere");
+	CHECK(me.credits == credits);
+	CHECK(me.cargo[g] == 10);
+}
+
+TEST_CASE("a project asks nobody for what its hub makes")
+{
+	World w = generate(1);
+	for (Server& s : w.servers) {
+		if (s.project < 0) continue;
+		const Good need = projectSpec(s.project).needs[0];
+		s.flow[size_t(need)] = 2.f;
+		CHECK_FALSE(projectNeeds(s, need));
+		CHECK(marketTrend(s, need) == 1);
+		s.flow[size_t(need)] = -2.f;
+		CHECK(projectNeeds(s, need));
+		CHECK(marketTrend(s, need) == -1);
+	}
+}
+
+TEST_CASE("every faction hub has something for a new rig to buy")
+{
+	for (uint64_t seed = 1; seed <= 40; ++seed) {
+		CAPTURE(seed);
+		const World w = generate(seed);
+		for (int i = 0; i < int(w.servers.size()); ++i) {
+			const Server& s = w.servers[size_t(i)];
+			if (s.kind != ServerKind::Hub || serverFaction(w, i) == Faction::None) continue;
+			CAPTURE(s.name);
+			CAPTURE(factionName(serverFaction(w, i)));
+			int made = 0, forSale = 0;
+			for (int g = 0; g < kGoods; ++g) {
+				made += produces(s, Good(g));
+				forSale += produces(s, Good(g)) && s.stock[size_t(g)] > 0 && goodTech(Good(g)) <= goodsCap(w, i);
+			}
+			CHECK(made >= 2);	// no tier takes a faction's product off sale
+			CHECK(forSale >= 1);
+		}
+	}
+}
+
+TEST_CASE("a glut hits a maker, a shortage a server that has to import")
+{
+	int gluts = 0, shortages = 0;
+	for (uint64_t seed = 1; seed <= 20; ++seed) {
+		World w = generate(seed);
+		for (int t = 0; t < 120; ++t) {
+			const World before = w;
+			endTurn(w);
+			for (const NewsItem& n : w.news) {
+				if (n.cycle != before.cycle || n.kind != NewsKind::Market) continue;
+				const bool glut = n.text.find(": prices crash") != std::string::npos;
+				if (!glut && n.text.find(": prices spike") == std::string::npos) continue;
+				for (const Server& s : before.servers) {
+					for (int g = 0; g < kGoods; ++g) {
+						const std::string good = goodName(Good(g));
+						const std::string text = good + (glut ? " flood " : " run short at ") + s.name + ":";
+						if (n.text.rfind(text, 0) != 0) continue;
+						CAPTURE(n.text);
+						CHECK(produces(s, Good(g)) == glut);
+						++(glut ? gluts : shortages);
+					}
+				}
+			}
+		}
+	}
+	CHECK(gluts > 20);
+	CHECK(shortages > 20);
 }

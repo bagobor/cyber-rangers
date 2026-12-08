@@ -563,7 +563,13 @@ constexpr float kJumpSpeed = 14.f;
 /// Turns a jump takes; a rig's Overclock Router and relics shorten it.
 int jumpTurns(const World& w, int from, int to, const Agent* rig = nullptr);
 
-/// What a server pays for one unit, and what it asks.
+/// A server makes a good when its flow reaches this; less is a trickle.
+constexpr float kMakesFlow = 1.f;
+bool produces(const Server& s, Good g);
+
+/// What a server pays for one unit (sellPrice) and what it asks (buyPrice).
+/// It sells only what it produces and buys only what it does not: the other
+/// price is 0.
 int marketPrice(const Server& s, Good g);
 int buyPrice(const Server& s, Good g);
 int sellPrice(const Server& s, Good g);

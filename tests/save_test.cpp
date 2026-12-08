@@ -342,6 +342,7 @@ TEST_CASE("a version 1 save still loads, without a route")
 	for (size_t i = 0; i < a.agents.size(); ++i) {
 		CHECK(back.agents[i].projectsBuilt == 0);
 		a.agents[i].projectsBuilt = 0;
+		a.agents[i].strain = back.agents[i].strain;	// strains came with version 11
 	}
 	// and every rift loads as a standard one (kinds came with version 16)
 	for (const Rift& r : back.rifts) CHECK(r.kind == RiftKind::Standard);

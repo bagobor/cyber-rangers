@@ -205,6 +205,7 @@ TEST_CASE("the player's sales feed a project and earn a bonus when it is done")
 	// another good does not count
 	const Good other = Good::LuxurySims;
 	REQUIRE_FALSE(projectNeeds(s, other));
+	s.flow[size_t(other)] = 0.f;	// bought here, not made
 	me.cargo[size_t(other)] = 5;
 	REQUIRE(sell(w, w.player, other, 5));
 	CHECK(s.playerFed == 30);

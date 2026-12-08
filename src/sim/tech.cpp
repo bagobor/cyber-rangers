@@ -103,7 +103,7 @@ bool projectNeeds(const Server& s, Good g)
 {
 	if (s.project < 0) return false;
 	const ProjectSpec& p = projectSpec(s.project);
-	return p.needs[0] == g || p.needs[1] == g;
+	return (p.needs[0] == g || p.needs[1] == g) && !produces(s, g);	// its own output it does not ask for
 }
 
 int marketTrend(const Server& s, Good g)
@@ -111,7 +111,7 @@ int marketTrend(const Server& s, Good g)
 	if (!s.trades || s.equilibrium[size_t(g)] <= 0) return 0;
 	if (projectNeeds(s, g)) return -1;
 	const float f = s.flow[size_t(g)];
-	return f >= 1.f ? 1 : f <= -1.f ? -1 : 0;
+	return produces(s, g) ? 1 : f <= -kMakesFlow ? -1 : 0;
 }
 
 float projectAppeal(const World& w, const Agent& a, int server, Good g)

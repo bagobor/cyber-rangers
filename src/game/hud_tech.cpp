@@ -164,8 +164,10 @@ void Hud::priceCard(fx::Painter& p, const fx::Box& area)
 		p.text({ in.x0 + 32.f, y, cBuy - 8.f, y + rowH }, goodName(good), projectNeeds(s, good) ? kWants : ui::text, fx::Align::Left, true);
 		const int buy = live ? buyPrice(s, good) : s.seenBuy[size_t(g)];
 		const int sell = live ? sellPrice(s, good) : s.seenSell[size_t(g)];
-		p.text({ cBuy, y, cSell, y + rowH }, std::to_string(buy), ui::text, fx::Align::Right, true);
-		p.text({ cSell, y, in.x1, y + rowH }, std::to_string(sell), ui::text, fx::Align::Right, true);
+		p.text({ cBuy, y, cSell, y + rowH }, buy > 0 ? std::to_string(buy) : std::string("-"), buy > 0 ? ui::text : ui::dim,
+			fx::Align::Right, true);
+		p.text({ cSell, y, in.x1, y + rowH }, sell > 0 ? std::to_string(sell) : std::string("-"), sell > 0 ? ui::text : ui::dim,
+			fx::Align::Right, true);
 		y += rowH;
 	}
 }

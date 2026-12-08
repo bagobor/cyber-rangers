@@ -108,6 +108,7 @@ TEST_CASE("the shop and the market hold back what standing has not unlocked")
 	// goods: compute futures are tier 3
 	s.stock[size_t(Good::Compute)] = 20;
 	s.stock[size_t(Good::Bandwidth)] = 20;
+	s.flow[size_t(Good::Compute)] = s.flow[size_t(Good::Bandwidth)] = 2.f;	// both made here, so both for sale
 	w.standing[size_t(f)] = 0;
 	CHECK_FALSE(buy(w, w.player, Good::Compute, 1, &why));
 	CHECK(why == "needs Friendly standing with Neural-Weavers");
@@ -116,6 +117,7 @@ TEST_CASE("the shop and the market hold back what standing has not unlocked")
 	CHECK(buy(w, w.player, Good::Compute, 1, &why));
 	// selling is never held back
 	w.standing[size_t(f)] = -100;
+	s.flow[size_t(Good::Compute)] = 0.f;	// a server that buys it
 	CHECK(sell(w, w.player, Good::Compute, 1, &why));
 }
 
