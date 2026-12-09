@@ -118,6 +118,30 @@
 										</Label>
 									</Children>
 								</WindowBase>
+								<!-- hostiles here fight the rig when the cycle ends: said in this block, which no fit cuts -->
+								<WindowBase name="Engage">
+									<Properties>
+										<Width>grow</Width>
+										<Height>18</Height>
+										<Layout>row</Layout>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<WindowBase name="Icon">
+											<Properties>
+												<Width>20</Width>
+												<Height>18</Height>
+											</Properties>
+										</WindowBase>
+										<Label name="Text" file="gui\cr\cell.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>18</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
 							</Children>
 						</WindowBase>
 						<WindowBase name="Go">
@@ -637,14 +661,6 @@
 												<Height>16</Height>
 											</Properties>
 										</WindowBase>
-										<!-- "will engage": the hostiles here fight the rig when the cycle ends -->
-										<Label name="Flag" file="gui\cr\note.xml">
-											<Properties>
-												<Text> </Text>
-												<Width>fit</Width>
-												<Height>16</Height>
-											</Properties>
-										</Label>
 									</Children>
 								</WindowBase>
 								<WindowBase name="R0" file="gui\cr\contact.xml" />

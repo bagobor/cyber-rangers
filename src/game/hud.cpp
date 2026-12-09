@@ -929,6 +929,21 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		drawIcon(p, Icon::Swarm, { w.dugIcon.x0 + 7.f, midY(w.dugIcon) }, 14.f, ui::bad);
 		tip(w.dugIn, "Swarms here: the mark they have dug in to. " + digTip);
 	}
+	if (shows(w.engage)) {	// the fight the cycle's end would bring (engageRisk)
+		drawIcon(p, Icon::Kill, { w.engageIcon.x0 + 8.f, midY(w.engageIcon) }, 14.f, ui::warn);
+		std::string t = engageRisk(m_w) == Engage::Sure
+			? std::string("The hostiles here fight a rig that ends a cycle undocked beside them. Dock, or jump away, to stay out of it.")
+			: "The black-hats here raid a rig that ends a cycle undocked beside them: a " + std::to_string(int(kHatEngageChance * 100.f + 0.5f))
+				+ "% chance each cycle. Dock, or jump away, to stay out of it.";
+		// the status rows a small screen's fit left out hand their facts to this tip
+		if (!shows(w.infection) && !s.deep) {
+			const std::string pct = std::to_string(int(s.infection * 100.f + 0.5f)) + "%";
+			t += s.quarantined ? " The subnet is quarantined, " + pct + " infected." : s.infection > 0.f ? " The subnet is " + pct + " infected." : " The subnet is clean.";
+		}
+		if (!shows(w.dugIn) && !s.deep && m_w.countIn(selected, AgentKind::Purger) > 0)
+			t += " The swarms here are at " + std::string(tierName(1 + s.dug)) + ".";
+		tip(w.engage, t);
+	}
 
 	if (const int index = riftIn(m_w, selected); shows(w.rift) && index >= 0) {
 		const Rift& rift = m_w.rifts[size_t(index)];
@@ -1099,11 +1114,6 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		drawIcon(p, Icon::Daemon, { w.daemonsIcon.x0 + 8.f, midY(w.daemonsIcon) }, 14.f, ui::good);
 		tip(w.daemons, "Coalition security daemons guard this subnet. While any defender is here, swarms cannot dig in further.");
 	}
-	if (shows(w.scanFlag))
-		tip(w.scanFlag, engageRisk(m_w) == Engage::Sure
-			? std::string("The hostiles here fight a rig that ends a cycle undocked beside them. Dock, or jump away, to stay out of it.")
-			: "The black-hats here raid a rig that ends a cycle undocked beside them: a " + std::to_string(int(kHatEngageChance * 100.f + 0.5f))
-				+ "% chance each cycle. Dock, or jump away, to stay out of it.");
 	for (const SubnetWindows::ScanRow& r : w.scan) {
 		// one rig, or every swarm of a strain and mark: their hulls as one bar
 		int hull = 0, maxHull = 0;

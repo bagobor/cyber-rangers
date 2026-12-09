@@ -121,8 +121,8 @@
   `recoverNeedsUndock()` and `bestBuyer()`; keep its numbers coming from them. `turns N` (debug) ends N turns at once without the player's battles, for
   screenshots of a later war.
 - Who fights the player at a turn's end is `engageRisk()` in `src/sim/rules.cpp` (tests in
-  `tests/battle_test.cpp`); `endTurn` and the scanner's "will engage" flag both read it, so
-  change the rule there. `engageRisk(w, true)` answers for a docked rig as if it had left:
+  `tests/battle_test.cpp`); `endTurn` and the status block's "Hostiles will engage" line
+  (`Status.Engage` in `data/gui/subnet.xml`) both read it, so change the rule there. `engageRisk(w, true)` answers for a docked rig as if it had left:
   CAPTURE from a dock reads it for its amber label and tip (`dock 1; packets 1 20`). The scanner (`syncSubnet` in `src/game/subnet_screen.cpp`) puts
   swarms of one strain and mark on one row; `dock 1; undock` on the default seed stands the
   rig beside a black-hat, and `spawn STRAIN N; dig -1 N` mixes marks.

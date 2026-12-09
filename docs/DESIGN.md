@@ -2106,10 +2106,17 @@ row's icon takes the strain's neon (`ui::strainColor()`), the colour of its dot 
 its units in a battle; the name stays hostile red. A row gives a swarm's mark only when it
 differs from the mark the status line gives for the subnet (a swarm keeps the mark it earned
 wherever it goes), and in the Deep Subnet, which has no such line. The tip opens with the
-mark, then the strain's part, the hull numbers and what deleting one pays. When the hostiles
-here would fight the rig at the cycle's end the heading carries an amber flag, "will engage"
-or, for black-hats alone, "may engage". It reads `engageRisk()` (rules.cpp), the rule
-`endTurn` itself asks, and its tip says how to stay out of the fight.
+mark, then the strain's part, the hull numbers and what deleting one pays.
+
+When the hostiles here would fight the rig at the cycle's end, the status block gains an amber
+line under the infection and dug-in rows: "Hostiles will engage" or, for black-hats alone,
+"Black-hats may engage", beside crossed blades. It reads `engageRisk()` (rules.cpp), the rule
+`endTurn` itself asks, and its tip says how to stay out of the fight. The line first stood on
+the scanner's heading as "will engage", and a small screen dropped it with the scanner, the
+first section the fit cuts. The status block is never cut. So that the line costs no button,
+the fit may shed the dug-in row and then the infection row when the line shows, after every
+other row that only informs; the line's tip then keeps what they said ("The subnet is 23%
+infected. The swarms here are at Mk II.").
 
 Colour marks trouble: a whole hull's bar
 stays faint, a hurt one lights up, and the infection meter's empty cells are outlines in the
@@ -2208,7 +2215,8 @@ reads with its own title; at 16 and 19 px the list ran together.
   20 packets, 5 cycles". Tips keep the rest: the title's tip gives the field's worth, the
   button's the cycles until it disperses. At 1240x572, the smallest screen, a subnet with a
   rift, a field and three servers (the most a subnet holds) shows every button: 268 of the
-  280 px. Seen from another subnet the boxes hold no button and keep their rows. After that
+  280 px. With hostiles beside the rig the engage line takes a row of the status block there,
+  and the dug-in and infection rows give way for it. Seen from another subnet the boxes hold no button and keep their rows. After that
   a box that would
   run past the panel's foot (the jump button, the route, the rift, the packets) drops out
   whole and what lies below moves up. Servers come first after that: a hub's project line

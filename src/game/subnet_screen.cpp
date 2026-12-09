@@ -111,6 +111,12 @@ void GameApp::syncSubnet()
 		text("Status.DugIn.Text", line);
 		tint("Status.DugIn.Text", next == 1 ? ui::warn : ui::dim);
 	}
+	// hostiles beside an undocked rig fight it when the cycle ends. The line stands in this
+	// block, which no fit cuts: the scanner that names them is the first thing a small screen drops
+	const Engage engage = here ? engageRisk(w) : Engage::None;
+	show("Status.Engage", engage != Engage::None);
+	text("Status.Engage.Text", engage == Engage::Sure ? "Hostiles will engage" : "Black-hats may engage");
+	tint("Status.Engage.Text", ui::warn);
 
 	// where the player can go
 	std::string go, note;
@@ -323,11 +329,6 @@ void GameApp::syncSubnet()
 	const int contacts = std::min(int(entries.size()), kScanRows);
 	m_gui.setText(kContent + "Scanner.Head.Label", "On the scanner");
 	show("Scanner", contacts > 0);
-	// hostiles beside an undocked rig fight it when the cycle ends: the heading flags it
-	const Engage engage = here ? engageRisk(w) : Engage::None;
-	show("Scanner.Head.Flag", engage != Engage::None);
-	text("Scanner.Head.Flag", engage == Engage::Sure ? "will engage" : "may engage");
-	tint("Scanner.Head.Flag", ui::warn);
 	for (int i = 0; i < kScanRows; ++i) {
 		const std::string row = "Scanner.R" + std::to_string(i);
 		show(row, i < contacts);
@@ -423,6 +424,9 @@ void GameApp::syncSubnet()
 		std::vector<std::string> spare;
 		for (int i = servers - 1; i >= 0; --i) spare.push_back("Servers.S" + std::to_string(i) + ".Dev");
 		spare.insert(spare.end(), { "Packets.Haul", "Rift.Risk", "Rift.Pays", "Servers.Head", "Packets.Top" });
+		// the engage line never costs a button: the two status rows above it go last of all,
+		// and its tip keeps what they said
+		if (engage != Engage::None) spare.insert(spare.end(), { "Status.DugIn", "Status.Infection" });
 		for (const std::string& item : keep) {
 			std::vector<std::string> gone;
 			for (const std::string& row : spare) {
@@ -548,6 +552,10 @@ void GameApp::syncSubnet()
 		out.dugIn = at("Status.DugIn");
 		out.dugIcon = at("Status.DugIn.Icon");
 	}
+	if (visible("Status.Engage")) {
+		out.engage = at("Status.Engage");
+		out.engageIcon = at("Status.Engage.Icon");
+	}
 	if (visible("Go")) button("Go.Button");
 	if (visible("Route")) button("Route.Cancel");
 	if (visible("Rift")) {
@@ -612,7 +620,6 @@ void GameApp::syncSubnet()
 	}
 	if (visible("Scanner")) {
 		out.rules.push_back(at("Scanner.Head.Rule"));
-		if (visible("Scanner.Head.Flag")) out.scanFlag = at("Scanner.Head.Flag");
 		for (int i = 0; i < contacts; ++i) {
 			const std::string row = "Scanner.R" + std::to_string(i);
 			if (!visible(row)) continue;

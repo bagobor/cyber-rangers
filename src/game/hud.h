@@ -245,7 +245,7 @@ public:
 			std::vector<int> agents;	///< one rig, or every swarm of a strain and mark
 			fx::Box row, icon, hull;
 		};
-		fx::Box scanFlag;	///< the heading's "will engage": the hostiles here fight the rig when the cycle ends
+		fx::Box engage, engageIcon;	///< the status line "Hostiles will engage": they fight the rig when the cycle ends
 		struct HaulCell {
 			int kind = 0;	///< a Salvage
 			fx::Box cell, icon;
