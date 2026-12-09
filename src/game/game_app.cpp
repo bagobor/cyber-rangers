@@ -1336,15 +1336,16 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		openRift(m_world, me.subnet, grade, 8, kind);
 		diveRift();
 		if (!m_rift) return false;
-	} else if (op == "openrift") {	// openrift [GRADE]: (debug) open a rift (F..SSS or 0..8) where the rig is, without diving in
-		std::string name;
+	} else if (op == "openrift") {	// openrift [GRADE] [carrier]: (debug) open a rift (F..SSS or 0..8) where the rig is, without diving in
+		std::string name, kind;
 		int grade = 0;
 		if (in >> name && (grade = parseGrade(name)) < 0) return false;
+		if (in >> kind && kind != "carrier") return false;
 		if (m_battle || m_rift || m_quest) return false;
 		const Agent& me = m_world.me();
 		const int i = riftIn(m_world, me.subnet);
 		if (i >= 0) m_world.rifts.erase(m_world.rifts.begin() + i);
-		openRift(m_world, me.subnet, grade);
+		openRift(m_world, me.subnet, grade, 8, kind == "carrier" ? RiftKind::Carrier : RiftKind::Standard);
 	} else if (op == "riftclock") {	// riftclock SECONDS: (debug) rift: the collapse clock jumps to SECONDS left
 		float left = 0.f;
 		if (!m_rift || !(in >> left)) return false;
@@ -1454,6 +1455,13 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 			{ ModuleKind::DataSiphon, 2 } };
 		refit(me);
 		me.hull = me.maxHull;
+	} else if (op == "relics") {	// relics N: (debug) the rig carries N relics (0 to kRelicSlots)
+		int n = 0;
+		if (!(in >> n) || n < 0 || n > kRelicSlots) return false;
+		Agent& me = m_world.me();
+		me.relics.clear();
+		for (int i = 0; i < n; ++i) me.relics.push_back(Relic(i % kRelics));
+		refit(me);
 	} else if (op == "ending") {	// ending NAME AT: (debug) end the war: deleted, rerouted, complete, ruthless, fallen
 		std::string name;
 		int at = m_world.cycle;

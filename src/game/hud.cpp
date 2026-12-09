@@ -762,6 +762,12 @@ Hud::Infection Hud::infectionOf(const Subnet& s)
 	return { Icon::Clean, ui::good, "Clean" };
 }
 
+glm::vec4 Hud::riskColor(int grade, int skill)
+{
+	const std::string r = riskName(grade, skill);
+	return r == "easy" ? ui::good : r == "fair" ? ui::text : r == "hard" ? ui::warn : ui::bad;
+}
+
 Hud::Contact Hud::contactOf(const Agent& a) const
 {
 	switch (a.kind) {
@@ -805,6 +811,67 @@ const char* serverServices(ServerKind k)
 float midY(const fx::Box& b) { return (b.y0 + b.y1) * 0.5f; }
 bool shows(const fx::Box& b) { return b.w() > 0.f; }
 
+/// The grades F to SSS as cells cut like the infection meter's: the rift's filled in
+/// its risk colour, the rig's outlined in cyan with a caret under it, and the cells
+/// between the two tinted, so the gap reads as a distance.
+void gradeLadder(fx::Painter& p, const fx::Box& b, int grade, int skill, const glm::vec4& color)
+{
+	constexpr int kGrades = 9;
+	grade = std::clamp(grade, 0, kGrades - 1);
+	skill = std::clamp(skill, 0, kGrades - 1);
+	const float gap = 2.f, slant = 3.f, h = 16.f;
+	const float y0 = b.y0 + 1.f, y1 = y0 + h;
+	// each cell as wide as its letters, and the room left shared out evenly
+	float widths[kGrades], xs[kGrades], used = slant + gap * float(kGrades - 1);
+	for (int i = 0; i < kGrades; ++i) used += widths[i] = p.textWidth(gradeName(i), true) + 5.f;
+	const float extra = std::max(0.f, (b.w() - used) / float(kGrades));
+	float at = b.x0;
+	for (int i = 0; i < kGrades; ++i) {
+		widths[i] += extra;
+		xs[i] = std::round(at);
+		at += widths[i] + gap;
+	}
+	const int lo = std::min(grade, skill), hi = std::max(grade, skill);
+	for (int i = 0; i < kGrades; ++i) {
+		const float x = xs[i], w = widths[i];
+		const glm::vec2 bl{ x, y1 }, br{ x + w, y1 }, tr{ x + w + slant, y0 }, tl{ x + slant, y0 };
+		const bool rift = i == grade, rig = i == skill, between = i > lo && i < hi;
+		if (rift || between) {
+			const glm::vec4 c = rift ? color : ui::withAlpha(color, 0.22f);
+			p.triangle(bl, br, tr, c);
+			p.triangle(bl, tr, tl, c);
+		}
+		if (rig) p.polyline({ bl, br, tr, tl, bl }, ui::cyan, 1.5f);
+		else if (!rift) p.polyline({ bl, br, tr, tl, bl }, ui::withAlpha(ui::plate, 0.9f), 1.f);
+		const glm::vec4 tc = rift ? glm::vec4(0.02f, 0.04f, 0.07f, 1.f) : rig ? ui::cyan : between ? ui::text : ui::withAlpha(ui::dim, 0.7f);
+		p.text({ x + slant * 0.5f, y0, x + w + slant * 0.5f, y1 }, gradeName(i), tc, fx::Align::Center, true);
+	}
+	const float cx = xs[skill] + widths[skill] * 0.5f + slant * 0.5f;
+	p.triangle({ cx, y1 + 2.f }, { cx + 3.5f, y1 + 6.5f }, { cx - 3.5f, y1 + 6.5f }, ui::cyan);
+}
+
+/// How much of a subnet the Purgers hold: ten cells, one a tenth, leaning like a
+/// plate's cut corner. Empty cells are outlines in the plate's tone.
+void infectionCells(fx::Painter& p, const fx::Box& b, float frac, const glm::vec4& color)
+{
+	constexpr int kCells = 10;
+	const float gap = 3.f, slant = 3.f, h = 8.f;
+	const float y0 = std::round(midY(b) - h * 0.5f), y1 = y0 + h;
+	const float w = (b.w() - slant - gap * float(kCells - 1)) / float(kCells);
+	const glm::vec4 empty = ui::withAlpha(ui::plate, 0.9f);
+	for (int i = 0; i < kCells; ++i) {
+		const float x = b.x0 + float(i) * (w + gap);
+		const float fill = std::clamp(frac * float(kCells) - float(i), 0.f, 1.f);
+		const glm::vec2 bl{ x, y1 }, tl{ x + slant, y0 };
+		if (fill > 0.f) {
+			const glm::vec2 br{ x + w * fill, y1 }, tr{ x + slant + w * fill, y0 };
+			p.triangle(bl, br, tr, color);
+			p.triangle(bl, tr, tl, color);
+		}
+		if (fill < 1.f) p.polyline({ bl, { x + w, y1 }, { x + slant + w, y0 }, tl, bl }, empty, 1.f);
+	}
+}
+
 } // namespace
 
 void Hud::subnetIcon(fx::Painter& p, const std::string& window, const fx::Box& area)
@@ -828,12 +895,14 @@ void Hud::subnetIcon(fx::Painter& p, const std::string& window, const fx::Box& a
 }
 
 // under the panel's windows (subnet_screen.cpp): the icons, bars and boxes, and the tips
-void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
+void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 {
 	const SubnetWindows& w = subnetWindows;
 	if (!w.shown || selected < 0 || selected >= int(m_w.subnets.size())) return;
 	const Subnet& s = m_w.subnets[size_t(selected)];
 	const Agent& me = m_w.me();
+	// the plate is as tall as the column: the map shows below it
+	if (w.bottom > b.y0) b.y1 = std::min(b.y1, w.bottom + 10.f);
 	panel(p, b, "Subnet");
 	// the windows stop at the plate's inside edge, and so does the art under them;
 	// what lies past it shows no tips
@@ -845,47 +914,90 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 	if (shows(w.infection)) {
 		const Infection inf = infectionOf(s);
 		drawIcon(p, inf.icon, { w.infectionIcon.x0 + 8.f, midY(w.infectionIcon) }, 14.f, inf.color);
-		const fx::Box bar{ w.infectionBar.x0, midY(w.infectionBar) - 3.f, w.infectionBar.x1, midY(w.infectionBar) + 3.f };
-		p.roundRect(bar, glm::vec4(0.1f, 0.12f, 0.15f, 1.f), 3.f);
-		if (s.infection > 0.f) p.roundRect({ bar.x0, bar.y0, bar.x0 + bar.w() * s.infection, bar.y1 }, inf.color, 3.f);
+		if (shows(w.infectionBar)) {
+			infectionCells(p, w.infectionBar, s.infection, inf.color);
+			tip(w.infection, std::string(s.quarantined ? "Quarantined" : "Infected") + " " + std::to_string(int(s.infection * 100.f + 0.5f)) +
+								 "%. A full meter puts the subnet in quarantine.");
+		}
 	}
 	// swarms left alone dig in (strain.h)
-	if (shows(w.dugIn))
-		tip(w.dugIn, "Swarms left alone dig in: every " + std::to_string(kDigEvery) + " cycles with no Ranger, wingman or security daemon here, every "
-				   "swarm goes up a mark (to Mk IV), and more compile here. The marks stay on the swarms that earned them.");
-
-	// who is here, as counts; the scanner below names them
-	const struct {
-		Icon icon;
-		int n;
-		glm::vec4 color;
-		const char* what;
-	} counts[4] = { { Icon::Daemon, s.fleet, ui::good, "Coalition security daemons" },
-		{ Icon::Ranger, m_w.countIn(selected, AgentKind::Ranger), ui::good, "Rangers" },
-		{ Icon::Swarm, m_w.countIn(selected, AgentKind::Purger), ui::bad, "Purger swarms" },
-		{ Icon::BlackHat, m_w.countIn(selected, AgentKind::Pirate), ui::warn, "Black-hats" } };
-	for (int i = 0; i < 4; ++i) {
-		const fx::Box& icon = w.countIcons[i];
-		if (!shows(icon)) continue;
-		drawIcon(p, counts[i].icon, { icon.x0 + 8.f, midY(icon) }, 14.f, counts[i].n ? counts[i].color : ui::withAlpha(ui::dim, 0.6f));
-		const fx::Box& c = w.counts[i];
-		tip({ c.x0 - 4.f, c.y0 - 2.f, c.x1 + 4.f, c.y1 + 2.f }, counts[i].what);
+	const std::string digTip = "Swarms left alone dig in: every " + std::to_string(kDigEvery) + " cycles with no Ranger, wingman or security daemon here, every "
+		"swarm goes up a mark (to Mk IV), and more compile here. The marks stay on the swarms that earned them.";
+	if (shows(w.dugIn)) {
+		drawIcon(p, Icon::Swarm, { w.dugIcon.x0 + 7.f, midY(w.dugIcon) }, 14.f, ui::bad);
+		tip(w.dugIn, "Swarms here: the mark they have dug in to. " + digTip);
 	}
 
 	if (const int index = riftIn(m_w, selected); shows(w.rift) && index >= 0) {
 		const Rift& rift = m_w.rifts[size_t(index)];
 		const glm::vec4 gc = ui::gradeColor(rift.grade);
 		p.roundRect(w.rift, glm::vec4(0.12f, 0.03f, 0.18f, 0.9f), 4.f, ui::withAlpha(gc, 0.7f), 1.f);
-		if (rift.kind == RiftKind::Carrier)
-			tip(w.riftOdds,
-				"A Carrier daemon waits behind its escorts: a mothership behind two shield layers that reboot after a break. In turn "
-				"it launches drones, fires a ring of shots, sends out a shockwave with gaps in it and looses homing rockets. Logic-bombs "
-				"hit its shields twice as hard. It pays half the shards of a standard rift, and its bay holds carrier cores for an R&D "
-				"Sandbox's prototype lab.");
-		else
-			tip(w.riftOdds,
-				"Grades run F to SSS. Higher grades hold tougher daemons and more waves, and pay more shards and a richer cache. "
-				"Your rig grade comes from your guns, hull and firewall; new rifts open near it, and the war pushes them up over time.");
+		// the risk: a word, and the grades with the rift's and the rig's marked
+		const int skill = riftSkill(me);
+		if (shows(w.riftLadder)) gradeLadder(p, w.riftLadder, rift.grade, skill, riskColor(rift.grade, skill));
+		if (shows(w.riftRisk)) {
+			const int d = rift.grade - skill;
+			std::string t = std::string("Your rig is grade ") + gradeName(skill) + " (the cyan mark): it clears a rift of its own grade about four "
+				"times in five. ";
+			t += d > 0 ? "This one is " + count(d, "grade", "grades") + " above it." : d < 0 ? "This one is " + count(-d, "grade", "grades") + " below it."
+														   : std::string("This one is the same grade.");
+			tip(w.riftRisk, t + " Your rig grade comes from your guns, hull and firewall.");
+		}
+		// what a clear pays: the rift summary's icons, and a tip each with the detail
+		const bool carrier = rift.kind == RiftKind::Carrier;
+		const RiftCache cache = riftCache(rift.grade);
+		const std::string bossShare = std::to_string(int(kRiftBossShare * 100.f + 0.5f)) + "%";
+		// the cache is one box with one draw in it: brackets hold its chips together, and
+		// stay clear of looking like a button
+		if (shows(w.riftCache)) {
+			const fx::Box& c = w.riftCache;
+			const glm::vec4 edge = ui::withAlpha(carrier ? ui::carrierCore : ui::label, 0.75f);
+			const float y0 = c.y0 + 1.5f, y1 = c.y1 - 1.5f, lip = 4.f;
+			p.polyline({ { c.x0 + lip, y0 }, { c.x0 + 0.5f, y0 }, { c.x0 + 0.5f, y1 }, { c.x0 + lip, y1 } }, edge, 1.f);
+			p.polyline({ { c.x1 - lip, y0 }, { c.x1 - 0.5f, y0 }, { c.x1 - 0.5f, y1 }, { c.x1 - lip, y1 } }, edge, 1.f);
+		}
+		const bool relicFits = cacheRelicFits(me), moduleFits = cacheModuleFits(me);
+		const std::string sold = " sells on the spot for half its price.";
+		for (const SubnetWindows::PayCell& c : w.pays) {
+			const glm::vec2 at{ c.icon.x0 + 8.f, midY(c.icon) };
+			switch (c.kind) {
+			case RiftPay::Credits: {
+				const int shards = riftShardTotal(rift.grade, rift.kind), keys = carrier ? 0 : cache.credits;
+				drawIcon(p, Icon::Credits, at, 15.f, ui::warn);
+				std::string t = "Up to " + thousands(shards + keys) + " credits";
+				if (keys > 0) t += ": " + thousands(shards) + " in data shards and " + thousands(keys) + " in keys from the cache. ";
+				else t += carrier ? " in data shards, half a standard rift's. " : " in data shards. ";
+				tip(c.cell, t + (carrier ? "The Carrier" : "The boss") + " carries " + bossShare + (keys > 0 ? " of the shards." : " of them."));
+				break;
+			}
+			case RiftPay::Xp:
+				drawIcon(p, Icon::Level, at, 15.f, ui::label);
+				tip(c.cell, std::to_string(riftXp(rift.grade)) + " experience for a clear.");
+				break;
+			case RiftPay::Relic:
+				drawIcon(p, Icon::Relic, at, 15.f, relicFits ? ui::text : ui::warn);
+				tip(c.cell, (cache.both ? std::string("The cache holds a Zero-Day Relic.")
+										: std::to_string(int(cache.relicOdds * 100.f + 0.5f)) + "% chance that the cache holds a Zero-Day Relic. Otherwise it holds a module.") +
+								(relicFits ? "" : " Your rig has no free relic slot, so the relic" + sold));
+				break;
+			case RiftPay::Module:
+				drawIcon(p, Icon::Module, at, 15.f, moduleFits ? ui::text : ui::warn);
+				tip(c.cell, std::string(cache.both ? "The cache also holds a " : "With no relic, the cache holds a ") + tierName(cache.moduleMark) + " module." +
+								(moduleFits ? " It fits itself into a free slot." : " Your rig has no free module slot, so the module" + sold));
+				break;
+			case RiftPay::Cores:
+				drawIcon(p, Icon::CarrierCore, at, 15.f, ui::carrierCore);
+				tip(c.cell, count(riftCores(rift.grade), "carrier core", "carrier cores") + " from the Carrier's bay. An R&D Sandbox's prototype lab turns "
+								"them into Mk IV blueprints and the Leviathan chassis.");
+				break;
+			}
+		}
+		if (shows(w.riftTop))
+			tip(w.riftTop, carrier ? "A Carrier daemon waits behind its escorts: a mothership behind two shield layers that reboot after a break. In turn "
+									 "it launches drones, fires a ring of shots, sends out a shockwave with gaps in it and looses homing rockets. "
+									 "Logic-bombs hit its shields twice as hard."
+								   : "Rogue security daemons come in waves, and a boss guards the last one. Higher grades hold tougher daemons and "
+									 "more waves, and pay more. New rifts open near your rig grade, and the war pushes them up over time.");
 	}
 
 	if (shows(w.packets)) {
@@ -910,7 +1022,9 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 		float rowEnd = r.line.y1;
 		if (server.project >= 0) {
 			const ProjectSpec& pr = projectSpec(server.project);
-			std::string t = std::string(pr.blurb) + " Needs " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) + ".";
+			const int done = int(std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f) * 100.f);
+			std::string t = std::string(pr.blurb) + " " + std::to_string(done) + "% built. Needs " + goodName(pr.needs[0]) + " and " +
+				goodName(pr.needs[1]) + ".";
 			if (server.starved >= kStarveCycles / 2) t += " Going short.";
 			if (shows(r.goods)) {	// the goods it needs, beside the name
 				float x = r.goods.x0 + 12.f;
@@ -924,8 +1038,7 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 				const float frac = std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f);
 				bar(p, { r.devText.x0, r.devText.y1 + 1.f, r.devText.x1, r.devText.y1 + 3.f }, frac,
 					pr.tierChange > 0 ? ui::tierColor(server.tech + 1) : ui::cyan);
-				tip({ r.devText.x0, r.devText.y0, r.devText.x1, r.devText.y0 + 20.f }, t);
-				rowEnd = r.dev.y1;
+				rowEnd = r.dev.y1;	// the price card covers this row too, and it says how far along
 			}
 		}
 		if (shows(r.act)) {
@@ -942,13 +1055,19 @@ void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 		}
 	}
 
+	if (shows(w.daemons)) {
+		drawIcon(p, Icon::Daemon, { w.daemonsIcon.x0 + 8.f, midY(w.daemonsIcon) }, 14.f, ui::good);
+		tip(w.daemons, "Coalition security daemons guard this subnet. While any defender is here, swarms cannot dig in further.");
+	}
 	for (const SubnetWindows::ScanRow& r : w.scan) {
 		if (r.agent < 0 || r.agent >= int(m_w.agents.size())) continue;
 		const Agent& a = m_w.agents[size_t(r.agent)];
 		const Contact c = contactOf(a);
 		drawIcon(p, c.icon, { r.icon.x0 + 8.f, midY(r.icon) }, 14.f, c.color);
+		// a whole hull stays quiet; a hurt one lights up
 		const float hp = float(std::max(0, a.hull)) / float(std::max(1, a.maxHull));
-		bar(p, { r.hull.x0, r.hull.y0 + 8.f, r.hull.x1, r.hull.y0 + 11.f }, hp, hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad);
+		const glm::vec4 hc = hp >= 0.999f ? ui::withAlpha(ui::good, 0.3f) : hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad;
+		bar(p, { r.hull.x0, r.hull.y0 + 8.f, r.hull.x1, r.hull.y0 + 11.f }, hp, hc);
 		char buf[48];
 		std::snprintf(buf, sizeof buf, " Hull %d of %d.", std::max(0, a.hull), a.maxHull);
 		tip(r.row, (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime ? c.what : c.what + ".") + buf);

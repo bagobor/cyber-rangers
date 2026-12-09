@@ -1,7 +1,7 @@
 <?xml version="1.0" ?>
 <!-- The subnet panel on the map's left: the subnet the player picked, who holds it,
      how to get there, its rift and lost packets, its servers, who is on the scanner
-     and, at the foot, the player's contracts. subnet_screen.cpp fills the windows
+     and, after them, the player's contracts. The plate ends where they do. subnet_screen.cpp fills the windows
      and handles their buttons; the HUD paints the plate round them and the art
      under them (icons, bars, boxes, tier badges) and the tips. Rows come from
      gui/cr/server.xml, contact.xml and contract.xml. -->
@@ -18,104 +18,47 @@
 						<Area>0 0 290 600</Area>
 						<Layout>column</Layout>
 						<Height>fit</Height>
-						<Gap>8</Gap>
+						<Gap>10</Gap>
 					</Properties>
 					<Children>
-						<WindowBase name="Head">
+						<!-- which subnet, whose, how far the Purgers hold it, who is here: one block, set close -->
+						<WindowBase name="Status">
 							<Properties>
 								<Width>grow</Width>
 								<Height>fit</Height>
 								<Layout>column</Layout>
+								<Gap>4</Gap>
 							</Properties>
 							<Children>
-								<Label name="Name" file="gui\cr\line.xml">
-									<Properties>
-										<Text> </Text>
-										<Width>grow</Width>
-										<Height>22</Height>
-									</Properties>
-								</Label>
-								<Label name="Owner" file="gui\cr\cell.xml">
-									<Properties>
-										<Text> </Text>
-										<Width>grow</Width>
-										<Height>16</Height>
-									</Properties>
-								</Label>
-							</Children>
-						</WindowBase>
-						<WindowBase name="Infection">
-							<Properties>
-								<Width>grow</Width>
-								<Height>18</Height>
-								<Layout>row</Layout>
-								<ChildAlign>left | vcenter</ChildAlign>
-							</Properties>
-							<Children>
-								<WindowBase name="Icon">
-									<Properties>
-										<Width>20</Width>
-										<Height>18</Height>
-									</Properties>
-								</WindowBase>
-								<Label name="State" file="gui\cr\cell.xml">
-									<Properties>
-										<Text> </Text>
-										<Width>110</Width>
-										<Height>18</Height>
-									</Properties>
-								</Label>
-								<WindowBase name="Bar">
+								<WindowBase name="Head">
 									<Properties>
 										<Width>grow</Width>
-										<Height>18</Height>
-									</Properties>
-								</WindowBase>
-							</Children>
-						</WindowBase>
-						<Label name="DugIn" file="gui\cr\note.xml">
-							<Properties>
-								<Text> </Text>
-								<Width>grow</Width>
-								<Height>fit 18 60</Height>
-								<Formatting>WordWrapLeftAligned</Formatting>
-							</Properties>
-						</Label>
-						<WindowBase name="Counts">
-							<Properties>
-								<Width>grow</Width>
-								<Height>26</Height>
-								<Layout>row</Layout>
-								<Gap>20</Gap>
-								<ChildAlign>left | top</ChildAlign>
-							</Properties>
-							<Children>
-								<WindowBase name="C0">
-									<Properties>
-										<Width>fit</Width>
-										<Height>18</Height>
+										<Height>24</Height>
 										<Layout>row</Layout>
-										<ChildAlign>left | vcenter</ChildAlign>
+										<Gap>10</Gap>
+										<ChildAlign>left | bottom</ChildAlign>
 									</Properties>
 									<Children>
-										<WindowBase name="Icon">
+										<Label name="Name" file="gui\cr\line.xml">
 											<Properties>
-												<Width>20</Width>
-												<Height>18</Height>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>22</Height>
 											</Properties>
-										</WindowBase>
-										<Label name="N" file="gui\cr\cell.xml">
+										</Label>
+										<Label name="Owner" file="gui\cr\cell.xml">
 											<Properties>
-												<Text>0</Text>
+												<Text> </Text>
 												<Width>fit</Width>
-												<Height>16</Height>
+												<Height>18</Height>
+												<Formatting>RightAligned</Formatting>
 											</Properties>
 										</Label>
 									</Children>
 								</WindowBase>
-								<WindowBase name="C1">
+								<WindowBase name="Infection">
 									<Properties>
-										<Width>fit</Width>
+										<Width>grow</Width>
 										<Height>18</Height>
 										<Layout>row</Layout>
 										<ChildAlign>left | vcenter</ChildAlign>
@@ -127,57 +70,50 @@
 												<Height>18</Height>
 											</Properties>
 										</WindowBase>
-										<Label name="N" file="gui\cr\cell.xml">
+										<Label name="State" file="gui\cr\cell.xml">
 											<Properties>
-												<Text>0</Text>
-												<Width>fit</Width>
-												<Height>16</Height>
+												<Text> </Text>
+												<Width>92</Width>
+												<Height>18</Height>
 											</Properties>
 										</Label>
+										<WindowBase name="Bar">
+											<Properties>
+												<Width>grow</Width>
+												<Height>18</Height>
+											</Properties>
+										</WindowBase>
 									</Children>
 								</WindowBase>
-								<WindowBase name="C2">
+								<!-- a long note wraps under itself, beside the icon and the mark -->
+								<WindowBase name="DugIn">
 									<Properties>
-										<Width>fit</Width>
-										<Height>18</Height>
+										<Width>grow</Width>
+										<Height>fit 18 60</Height>
 										<Layout>row</Layout>
-										<ChildAlign>left | vcenter</ChildAlign>
+										<Gap>6</Gap>
+										<ChildAlign>left | top</ChildAlign>
 									</Properties>
 									<Children>
 										<WindowBase name="Icon">
 											<Properties>
-												<Width>20</Width>
+												<Width>14</Width>
 												<Height>18</Height>
 											</Properties>
 										</WindowBase>
-										<Label name="N" file="gui\cr\cell.xml">
+										<Label name="Mark" file="gui\cr\cell.xml">
 											<Properties>
-												<Text>0</Text>
+												<Text> </Text>
 												<Width>fit</Width>
-												<Height>16</Height>
+												<Height>18</Height>
 											</Properties>
 										</Label>
-									</Children>
-								</WindowBase>
-								<WindowBase name="C3">
-									<Properties>
-										<Width>fit</Width>
-										<Height>18</Height>
-										<Layout>row</Layout>
-										<ChildAlign>left | vcenter</ChildAlign>
-									</Properties>
-									<Children>
-										<WindowBase name="Icon">
+										<Label name="Text" file="gui\cr\note.xml">
 											<Properties>
-												<Width>20</Width>
-												<Height>18</Height>
-											</Properties>
-										</WindowBase>
-										<Label name="N" file="gui\cr\cell.xml">
-											<Properties>
-												<Text>0</Text>
-												<Width>fit</Width>
-												<Height>16</Height>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>fit 18 60</Height>
+												<Formatting>WordWrapLeftAligned</Formatting>
 											</Properties>
 										</Label>
 									</Children>
@@ -299,21 +235,75 @@
 										</Label>
 									</Children>
 								</WindowBase>
-								<Label name="Risk" file="gui\cr\cell.xml">
+								<!-- the verdict in a word, then the grades F to SSS: the HUD marks the rift's and the rig's -->
+								<WindowBase name="Risk">
 									<Properties>
-										<Text> </Text>
 										<Width>grow</Width>
-										<Height>16</Height>
+										<Height>26</Height>
+										<Layout>row</Layout>
+										<Gap>8</Gap>
+										<ChildAlign>left | top</ChildAlign>
 									</Properties>
-								</Label>
-								<Label name="Cache" file="gui\cr\note.xml">
+									<Children>
+										<Label name="Word" file="gui\cr\line.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>56</Width>
+												<Height>18</Height>
+											</Properties>
+										</Label>
+										<WindowBase name="Ladder">
+											<Properties>
+												<Width>grow</Width>
+												<Height>26</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<!-- what a clear pays. Left: credits and experience, which every rift pays. Right:
+								     the cache, in a capsule the HUD draws (a relic or a module, or a Carrier's
+								     cores). The screen hides the chips a rift lacks. -->
+								<WindowBase name="Pays">
 									<Properties>
-										<Text> </Text>
 										<Width>grow</Width>
-										<Height>fit 16 60</Height>
-										<Formatting>WordWrapLeftAligned</Formatting>
+										<Height>22</Height>
+										<Layout>row</Layout>
+										<Gap>8</Gap>
+										<ChildAlign>left | vcenter</ChildAlign>
 									</Properties>
-								</Label>
+									<Children>
+										<WindowBase name="Credits" file="gui\cr\chip.xml" />
+										<WindowBase name="Xp" file="gui\cr\chip.xml" />
+										<WindowBase name="Space">
+											<Properties>
+												<Width>grow</Width>
+												<Height>20</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Cache">
+											<Properties>
+												<Width>fit</Width>
+												<Height>20</Height>
+												<Layout>row</Layout>
+												<Gap>5</Gap>
+												<Padding>5 0 7 0</Padding>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Relic" file="gui\cr\chip.xml" />
+												<Label name="Or" file="gui\cr\note.xml">
+													<Properties>
+														<Text>or</Text>
+														<Width>fit</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+												<WindowBase name="Module" file="gui\cr\chip.xml" />
+												<WindowBase name="Cores" file="gui\cr\chip.xml" />
+											</Children>
+										</WindowBase>
+									</Children>
+								</WindowBase>
 								<WindowBase name="Space">
 									<Properties>
 										<Width>grow</Width>
@@ -322,7 +312,7 @@
 								</WindowBase>
 								<Button name="Dive" file="gui\cr\hudaccent.xml">
 									<Properties>
-										<Text>DIVE INTO THE RIFT</Text>
+										<Text>JACK IN</Text>
 										<Width>grow</Width>
 										<Height>26</Height>
 									</Properties>
@@ -332,7 +322,7 @@
 								</Button>
 								<Label name="Note" file="gui\cr\note.xml">
 									<Properties>
-										<Text>Jump here to dive in.</Text>
+										<Text>Jump here to jack in.</Text>
 										<Width>grow</Width>
 										<Height>26</Height>
 									</Properties>
@@ -645,6 +635,7 @@
 										</WindowBase>
 									</Children>
 								</WindowBase>
+								<WindowBase name="Daemons" file="gui\cr\contact.xml" />
 								<WindowBase name="R0" file="gui\cr\contact.xml" />
 								<WindowBase name="R1" file="gui\cr\contact.xml" />
 								<WindowBase name="R2" file="gui\cr\contact.xml" />

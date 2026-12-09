@@ -16,6 +16,7 @@
 #include <guilib/guilib.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 
@@ -45,20 +46,6 @@ bool onScreen(const gui::WindowBase* w)
 std::string cyclesLeft(int n) { return std::to_string(n) + (n == 1 ? " cycle left" : " cycles left"); }
 
 /// "Cache: relic 40%, else a Mk II module, 300 credits"
-std::string cacheLine(const Rift& rift)
-{
-	const RiftCache cache = riftCache(rift.grade);
-	char buf[160];
-	if (rift.kind == RiftKind::Carrier)
-		std::snprintf(buf, sizeof buf, "Cache: %d carrier cores, half the shards", riftCores(rift.grade));
-	else if (cache.both)
-		std::snprintf(buf, sizeof buf, "Cache: a relic and a Mk %s module, %d credits", cache.moduleMark >= 3 ? "III" : "II", cache.credits);
-	else
-		std::snprintf(buf, sizeof buf, "Cache: relic %d%%, else a Mk %s module%s", int(cache.relicOdds * 100.f + 0.5f),
-			cache.moduleMark >= 3 ? "III" : "II", cache.credits > 0 ? (", " + std::to_string(cache.credits) + " credits").c_str() : "");
-	return buf;
-}
-
 bool dockable(const Server& s)
 {
 	return s.trades || s.kind == ServerKind::Clinic || s.kind == ServerKind::RnD || s.kind == ServerKind::RangerNode ||
@@ -91,33 +78,33 @@ void GameApp::syncSubnet()
 	auto tint = [&](const std::string& name, const glm::vec4& c) { colour(find(name), c); };
 
 	// who holds it
-	text("Head.Name", s.name);
-	tint("Head.Name", s.deep ? ui::bad : glm::vec4(1.f));
-	text("Head.Owner", s.deep ? "Purger territory" : factionName(s.owner));
-	tint("Head.Owner", s.deep ? ui::bad : factionColor(s.owner));
+	text("Status.Head.Name", s.name);
+	tint("Status.Head.Name", s.deep ? ui::bad : glm::vec4(1.f));
+	text("Status.Head.Owner", s.deep ? "Purger territory" : factionName(s.owner));
+	tint("Status.Head.Owner", s.deep ? ui::bad : factionColor(s.owner));
 
-	show("Infection", !s.deep);
+	show("Status.Infection", !s.deep);
 	if (!s.deep) {
+		// the word says the state and the meter how much (its tip has the number)
 		const Hud::Infection inf = Hud::infectionOf(s);
-		text("Infection.State", inf.text);
-		tint("Infection.State", inf.color);
+		text("Status.Infection.State", s.quarantined ? "Quarantined" : s.infection > 0.f ? "Infected" : "Clean");
+		tint("Status.Infection.State", inf.color);
+		show("Status.Infection.Bar", s.quarantined || s.infection > 0.f);
 	}
 	// swarms left alone dig in (strain.h)
 	const bool swarms = !s.deep && w.countIn(sel, AgentKind::Purger) > 0;
-	show("DugIn", swarms);
+	show("Status.DugIn", swarms);
 	if (swarms) {
+		// the mark the swarms here have dug in to, then what comes next; the scanner names them
 		const int next = digInIn(w, sel);
-		std::string line = s.dug > 0 ? std::string("Dug in: ") + tierName(1 + s.dug) : std::string("Not dug in");
-		if (next > 0) line += ", next mark in " + count(next, "cycle", "cycles");
-		else if (s.dug < kDigMax && detail::defended(w, sel)) line += ", held back while defenders are here";
-		text("DugIn", line);
-		tint("DugIn", s.dug > 0 ? ui::bad : ui::dim);
-	}
-	const int counts[4] = { s.fleet, w.countIn(sel, AgentKind::Ranger), w.countIn(sel, AgentKind::Purger), w.countIn(sel, AgentKind::Pirate) };
-	for (int i = 0; i < 4; ++i) {
-		const std::string cell = "Counts.C" + std::to_string(i) + ".N";
-		text(cell, std::to_string(counts[i]));
-		tint(cell, counts[i] ? ui::text : ui::dim);
+		text("Status.DugIn.Mark", tierName(1 + s.dug));
+		tint("Status.DugIn.Mark", s.dug > 0 ? ui::bad : ui::dim);
+		std::string line;
+		if (next > 0) line = "next mark in " + count(next, "cycle", "cycles");
+		else if (s.dug < kDigMax && detail::defended(w, sel)) line = "held back by defenders";
+		else if (s.dug >= kDigMax) line = "the top mark";
+		text("Status.DugIn.Text", line);
+		tint("Status.DugIn.Text", next == 1 ? ui::warn : ui::dim);
 	}
 
 	// where the player can go
@@ -157,21 +144,37 @@ void GameApp::syncSubnet()
 	if (riftIndex >= 0) {
 		const Rift& rift = w.rifts[size_t(riftIndex)];
 		const bool carrier = rift.kind == RiftKind::Carrier;
-		text("Rift.Top.Title", std::string(carrier ? "CARRIER RIFT  grade " : "ZERO-DAY RIFT  grade ") + gradeName(rift.grade));
+		text("Rift.Top.Title", carrier ? "Carrier rift" : "Zero-Day Rift");	// the grade is the ladder's filled cell
 		tint("Rift.Top.Title", ui::gradeColor(rift.grade));
 		text("Rift.Top.Left", cyclesLeft(rift.cyclesLeft));
-		const int skill = riftSkill(me);
-		const std::string risk = riskName(rift.grade, skill);
-		text("Rift.Risk", "Risk: " + risk + " for your rig (rig grade " + gradeName(skill) + ")");
-		tint("Rift.Risk", risk == "easy" ? ui::good : risk == "fair" ? ui::text : risk == "hard" ? ui::warn : ui::bad);
-		text("Rift.Cache", cacheLine(rift));
-		tint("Rift.Cache", carrier ? ui::carrierCore : ui::dim);
+		// the verdict in a word; the HUD draws the grades beside it
+		std::string risk = riskName(rift.grade, riftSkill(me));
+		risk[0] = char(std::toupper(static_cast<unsigned char>(risk[0])));
+		text("Rift.Risk.Word", risk);
+		tint("Rift.Risk.Word", Hud::riskColor(rift.grade, riftSkill(me)));
+		// what a clear pays, an icon and a number each: the sure things, then the cache
+		const RiftCache cache = riftCache(rift.grade);
+		text("Rift.Pays.Credits.N", thousands(riftShardTotal(rift.grade, rift.kind) + (carrier ? 0 : cache.credits)));
+		text("Rift.Pays.Xp.N", std::to_string(riftXp(rift.grade)));
+		show("Rift.Pays.Cache.Relic", !carrier);
+		show("Rift.Pays.Cache.Or", !carrier && !cache.both);	// one or the other, below grade S
+		show("Rift.Pays.Cache.Module", !carrier);
+		show("Rift.Pays.Cache.Cores", carrier);
+		if (carrier) {
+			text("Rift.Pays.Cache.Cores.N", std::to_string(riftCores(rift.grade)));
+		} else {
+			// amber where the rig has no slot for it: it would sell on the spot
+			text("Rift.Pays.Cache.Relic.N", std::to_string(cache.both ? 100 : int(cache.relicOdds * 100.f + 0.5f)) + "%");
+			tint("Rift.Pays.Cache.Relic.N", cacheRelicFits(me) ? ui::text : ui::warn);
+			text("Rift.Pays.Cache.Module.N", tierName(cache.moduleMark));
+			tint("Rift.Pays.Cache.Module.N", cacheModuleFits(me) ? ui::text : ui::warn);
+		}
 		show("Rift.Dive", here);
 		show("Rift.Note", !here);
 		if (here) {
 			std::string why;
 			const bool can = canDive(w, &why);
-			m_gui.setText(kContent + "Rift.Dive", can ? "DIVE INTO THE RIFT" : "DIVE  (" + why + ")");
+			m_gui.setText(kContent + "Rift.Dive", can ? "JACK IN" : "JACK IN  (" + why + ")");
 			find("Rift.Dive")->setEnabled(can && !busy);
 		}
 	}
@@ -181,7 +184,7 @@ void GameApp::syncSubnet()
 	const bool packets = field && field->total() > 0;
 	show("Packets", packets);
 	if (packets) {
-		text("Packets.Top.Title", "Lost packets  " + std::to_string(field->total()));
+		text("Packets.Top.Title", "Lost packets");	// the haul below counts them
 		tint("Packets.Top.Title", ui::data);
 		show("Packets.Top.Left", field->cycles >= 0);
 		if (field->cycles >= 0) text("Packets.Top.Left", cyclesLeft(field->cycles));
@@ -232,17 +235,25 @@ void GameApp::syncSubnet()
 		show(row + ".Dev", project);
 		if (project) {
 			const ProjectSpec& pr = projectSpec(server.project);
-			char buf[96];
-			std::snprintf(buf, sizeof buf, "%s %d%%", pr.name, int(std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f) * 100.f));
-			text(row + ".Dev.Text", buf);
+			text(row + ".Dev.Text", pr.name);	// the bar under it says how far along, its tip the number
 			tint(row + ".Dev.Text", server.starved >= kStarveCycles / 2 ? ui::warn : ui::dim);
 		}
 	}
 
 	// who is here
-	const std::vector<int> agents = w.agentsIn(sel);
+	// who is here: the subnet's security daemons, then every rig but the player's (the top bar has it)
+	std::vector<int> agents;
+	for (int a : w.agentsIn(sel))
+		if (a != w.player) agents.push_back(a);
 	const int contacts = std::min(int(agents.size()), kScanRows);
-	show("Scanner", contacts > 0);
+	const bool daemons = !s.deep && s.fleet > 0;
+	show("Scanner.Daemons", daemons);
+	if (daemons) {
+		text("Scanner.Daemons.Name", count(s.fleet, "security daemon", "security daemons"));
+		tint("Scanner.Daemons.Name", ui::good);
+	}
+	m_gui.setText(kContent + "Scanner.Head.Label", "On the scanner");
+	show("Scanner", contacts > 0 || daemons);
 	for (int i = 0; i < kScanRows; ++i) {
 		const std::string row = "Scanner.R" + std::to_string(i);
 		show(row, i < contacts);
@@ -303,23 +314,34 @@ void GameApp::syncSubnet()
 	if (contracts > 0) {
 		const float top = body.y1 - m_gui.area("Subnet.Contracts").h();
 		float above = m_gui.area("Subnet.Content").y0;	// the foot of the lowest section above the scanner
-		for (const char* name : { "Head", "Infection", "DugIn", "Counts", "Go", "Travel", "Route", "Rift", "Packets", "Servers" })
+		for (const char* name : { "Status", "Go", "Travel", "Route", "Rift", "Packets", "Servers" })
 			if (find(name)->getVisible()) above = std::max(above, bottom(name));
 		if (top < above + 6.f) foot->setVisible(false);	// no room: the servers and their Dock buttons come first
 		else limit = top - 12.f;
 	}
-	if (contacts > 0) {
+	if (find("Scanner")->getVisible()) {
 		int fit = trimmed ? 0 : contacts;
 		while (fit > 0 && bottom("Scanner.R" + std::to_string(fit - 1)) > limit) --fit;
 		for (int i = fit; i < contacts; ++i) show("Scanner.R" + std::to_string(i), false);
-		show("Scanner", fit > 0);
+		const bool rows = fit > 0 || (daemons && bottom("Scanner.Daemons") <= limit);
+		show("Scanner", !trimmed && rows);
+		// with rows cut, the heading keeps the count
+		if (fit < int(agents.size()) && fit > 0)
+			m_gui.setText(kContent + "Scanner.Head.Label", "On the scanner, " + std::to_string(fit) + " of " + std::to_string(agents.size()));
 		content->updateLayout();
 	}
+	// the contracts follow the column, and the plate ends with whichever comes last
+	float end = m_gui.area("Subnet.Content").y0;
+	for (const char* name : { "Status", "Go", "Travel", "Route", "Rift", "Packets", "Servers", "Scanner" })
+		if (find(name)->getVisible()) end = std::max(end, bottom(name));
 	if (foot->getVisible()) {
 		const float h = m_gui.area("Subnet.Contracts").h();
-		m_gui.setArea("Subnet.Contracts", { 0.f, body.h() - h, body.w(), body.h() });
+		const float top = std::min(end + 12.f, body.y1 - h) - body.y0;
+		m_gui.setArea("Subnet.Contracts", { 0.f, top, body.w(), top + h });
 		foot->updateLayout();
+		end = m_gui.area("Subnet.Contracts").y1;
 	}
+	out.bottom = std::min(end, body.y1);
 
 	// a button with an icon: the button, and its icon and label laid over it
 	for (const char* name : { "Go", "Packets.Recover" }) {
@@ -339,23 +361,28 @@ void GameApp::syncSubnet()
 		const fx::Box area = at(name);
 		if (onScreen(b) && b->getEnabled() && area.y0 >= body.y0 && area.y1 <= body.y1) out.buttons.push_back(area);
 	};
-	if (visible("Infection")) {
-		out.infection = at("Infection");
-		out.infectionIcon = at("Infection.Icon");
-		out.infectionBar = at("Infection.Bar");
+	if (visible("Status.Infection")) {
+		out.infection = at("Status.Infection");
+		out.infectionIcon = at("Status.Infection.Icon");
+		if (visible("Status.Infection.Bar")) out.infectionBar = at("Status.Infection.Bar");
 	}
-	if (visible("DugIn")) out.dugIn = at("DugIn");
-	for (int i = 0; i < 4; ++i) {
-		const std::string cell = "Counts.C" + std::to_string(i);
-		out.counts[i] = at(cell);
-		out.countIcons[i] = at(cell + ".Icon");
+	if (visible("Status.DugIn")) {
+		out.dugIn = at("Status.DugIn");
+		out.dugIcon = at("Status.DugIn.Icon");
 	}
 	if (visible("Go")) button("Go.Button");
 	if (visible("Route")) button("Route.Cancel");
 	if (visible("Rift")) {
 		out.rift = at("Rift");
-		const fx::Box risk = at("Rift.Risk"), cache = at("Rift.Cache");
-		out.riftOdds = { risk.x0, risk.y0, risk.x1, cache.y1 };
+		out.riftRisk = at("Rift.Risk");
+		out.riftLadder = at("Rift.Risk.Ladder");
+		out.riftTop = at("Rift.Top");
+		out.riftCache = at("Rift.Pays.Cache");
+		const char* const pays[] = { "Credits", "Xp", "Cache.Relic", "Cache.Module", "Cache.Cores" };	// as Hud::RiftPay
+		for (int k = 0; k < 5; ++k) {
+			const std::string cell = std::string("Rift.Pays.") + pays[k];
+			if (visible(cell)) out.pays.push_back({ Hud::RiftPay(k), at(cell), at(cell + ".Icon") });
+		}
 		button("Rift.Dive");
 	}
 	if (visible("Packets")) {
@@ -394,6 +421,10 @@ void GameApp::syncSubnet()
 	}
 	if (visible("Scanner")) {
 		out.rules.push_back(at("Scanner.Head.Rule"));
+		if (visible("Scanner.Daemons")) {
+			out.daemons = at("Scanner.Daemons");
+			out.daemonsIcon = at("Scanner.Daemons.Icon");
+		}
 		for (int i = 0; i < contacts; ++i) {
 			const std::string row = "Scanner.R" + std::to_string(i);
 			if (visible(row)) out.scan.push_back({ agents[size_t(i)], at(row), at(row + ".Icon"), at(row + ".Hull") });

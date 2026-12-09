@@ -2086,16 +2086,54 @@ The panel on the map's left follows the market: `data/gui/subnet.xml` lays out i
 `Hud::subnetPanel` paints the plate plus the art under the windows (icons, bars, the rift and
 packet boxes, tier badges, rules) and the tips.
 
+The panel reads top down as the questions a player asks of a subnet: which one and whose (name
+and owner on one line), how far the Purgers hold it, how far its swarms have dug in (their mark,
+then what comes next), what the player can do (jump, dive, recover), its servers, and who is on
+the scanner: the subnet's security daemons first, then every rig but the player's, whose hull
+the top bar shows. Those first rows sit in one `Status` block 4 px apart; the sections stand
+10 px apart. The
+plate ends with the column, so the map shows below it. Colour marks trouble: a whole hull's bar
+stays faint, a hurt one lights up, and the infection meter's empty cells are outlines in the
+plate's tone. The meter is ten cells, one a tenth, leaning like the plate's cut corner
+(`infectionCells()` in hud.cpp).
+
+Each fact shows once. Where a picture carries a number (the infection meter, a hub project's
+bar, the rift's grade on its ladder), the text beside it gives the name and the number moves
+into the tip or the server's price card. A clean subnet shows no meter. The packet box counts
+the packets by kind and gives no total, and with scanner rows cut the heading says how many of
+how many it shows.
+
+A rift's risk is a word and a ladder. The word (Easy, Fair, Hard, Deadly, from `riskName()`)
+comes first, in the larger font and its colour from `Hud::riskColor()`. Beside it the grades F
+to SSS stand as cells cut like the infection meter's (`gradeLadder()`): the rift's grade filled
+in the risk colour, the rig's (`riftSkill()`) outlined in cyan with a caret under it, and the
+cells between them tinted, so the gap between the rig and the rift reads as a distance. The
+row's tip says it in words.
+
+Under the risk stands what a clear pays, as a row of chips (an icon and a number, from
+`gui/cr/chip.xml`) with the rift summary's icons, so the promise and the summary read alike.
+On the left are credits (`riftShardTotal()` plus the cache's keys, an upper bound) and
+experience (`riftXp()`): every rift pays those, so they keep their place from rift to rift. On
+the right, between brackets, is the cache: the relic's odds, "or", and the module's mark; from
+grade S the cache holds both, the relic reads 100% and the "or" goes. A Carrier rift's brackets
+hold its cores, in their pink. The brackets mark one box with one draw in it, and they avoid
+looking like a button. Like the risk, the cache is read against the player's rig: a relic or a
+module the rig has no free slot for (`cacheRelicFits()`, `cacheModuleFits()`) turns amber,
+since it would sell on the spot for half its price. Each chip's tip carries the detail: the
+split into shards and keys, the boss's share, the missing slot. The line with the rift's name
+explains the kind of rift.
+
 - **Rows from templates.** A server row, a scanner contact and a contract each come from a
   template in `data/gui/cr/` (`server.xml`, `contact.xml`, `contract.xml`), so the layout
-  names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each. A server row's Dock button
+  names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each; a rift's reward chips come
+  from `chip.xml` the same way. A server row's Dock button
   sends its row's name (`fx.cmd("subnet.dock", this.parent.parent.name)`).
-- **Fitting.** Long notes (dug in, a rift's cache) wrap onto a second line. A box that would
+- **Fitting.** A long dug-in note wraps onto a second line. A box that would
   run past the panel's foot (the jump button, the route, the rift, the packets) drops out
   whole and what lies below moves up. Servers come first after that: a hub's project line
   goes before its row does, and once a server row is cut the scanner shows nothing. The
-  contracts sit at the foot when they fit below the lowest section and drop out when they do
-  not, and the scanner takes the rows the space between them holds.
+  contracts follow the column when they fit above the screen's foot and drop out when they
+  do not, and the scanner takes the rows the space before them holds.
 - **Buttons with icons.** JUMP HERE, PLOT ROUTE and RECOVER lay a click-through face (an icon
   window whose `On_Draw` calls `Hud::subnetIcon`, and a label) over a plain button, so the
   button keeps its disabled skin and the label its own colour. A server's Dock button is an

@@ -221,6 +221,8 @@ public:
 		std::vector<fx::Box> rows;		///< the save slots' backgrounds
 		std::vector<fx::Box> buttons;
 	} menuWindows;
+	/// What a cleared rift pays, in the order the subnet panel shows it.
+	enum class RiftPay : uint8_t { Credits, Xp, Relic, Module, Cores };
 	/// Where the subnet panel's windows sit (subnet_screen.cpp), for the art under them.
 	/// A box left empty is a part the panel does not show.
 	struct SubnetWindows {
@@ -231,6 +233,7 @@ public:
 			fx::Box act;	///< the Dock or Undock button
 			bool actOn = false;
 		};
+		float bottom = 0.f;	///< where the column ends: the plate stops just under it
 		struct ScanRow {
 			int agent = -1;
 			fx::Box row, icon, hull;
@@ -240,11 +243,18 @@ public:
 			fx::Box cell, icon;
 		};
 		bool shown = false;
-		fx::Box infection, infectionIcon, infectionBar, dugIn;
-		fx::Box counts[4], countIcons[4];		///< daemons, Rangers, swarms, black-hats
+		fx::Box infection, infectionIcon, infectionBar, dugIn, dugIcon;
+		fx::Box daemons, daemonsIcon;			///< the subnet's security daemons, first on the scanner
 		Icon go = Icon::Jump;					///< the travel button's icon
 		bool goOn = false, recoverOn = false;	///< whether those buttons take a click
-		fx::Box rift, riftOdds;					///< the rift's box, and its risk and cache lines
+		fx::Box rift, riftTop;					///< the rift's box, and its name line
+		fx::Box riftCache;						///< the capsule round the cache's chips
+		struct PayCell {
+			RiftPay kind = RiftPay::Credits;
+			fx::Box cell, icon;
+		};
+		std::vector<PayCell> pays;				///< what a clear pays, a chip each
+		fx::Box riftRisk, riftLadder;			///< the risk row, and the grades drawn in it
 		fx::Box packets, packetsIcon, recover, packetsNote;
 		std::vector<HaulCell> haul;
 		std::vector<ServerRow> servers;
@@ -266,6 +276,8 @@ public:
 		std::string text;
 	};
 	static Infection infectionOf(const Subnet& s);
+	/// The colour of a rift's risk to a rig of grade `skill`: easy green, fair white, hard amber, deadly red.
+	static glm::vec4 riskColor(int grade, int skill);
 	/// An agent as the scanner shows it: its icon, its colour and what it is.
 	struct Contact {
 		Icon icon;
@@ -323,7 +335,7 @@ private:
 	/// A small card by the cursor for the subnet under it: who holds it, what is there, how far it is.
 	void hoverCard(fx::Painter& p, const fx::Box& area);
 	/// The subnet panel's plate and the art under its windows (subnetWindows).
-	void subnetPanel(fx::Painter& p, const fx::Box& b);
+	void subnetPanel(fx::Painter& p, fx::Box b);
 	void dockPanel(fx::Painter& p, const fx::Box& b);
 	void marketArt(fx::Painter& p, const fx::Box& body);
 	std::vector<std::pair<std::string, std::string>> dockTabs();	///< id, label

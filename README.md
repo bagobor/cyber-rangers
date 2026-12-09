@@ -274,8 +274,7 @@ A console job opens a console over the map:
 | Enter | Close the console when the run is over |
 
 A stack of rings over a subnet marks a Zero-Day Rift, coloured by its grade (grey F through
-violet to gold SSS). Fly there and press DIVE INTO THE
-RIFT in the subnet panel:
+violet to gold SSS). Fly there and press JACK IN in the subnet panel:
 
 | Input | Action |
 |---|---|
@@ -370,10 +369,11 @@ each blueprint, 63 for all six) set up the prototype lab on an R&D Sandbox's tab
 ![The prototype lab at Lumvex: three Mk IV suites researched, their prototypes in the bay](docs/prototype_lab.png)
 
 `openrift GRADE` opens a rift where the rig is without diving in, for a save that starts next to
-one. Two more debug steps reach a rift's later states fast: `riftclear` drops every daemon on the
-field, so the next wave comes in (or the rift is won after the last one), and
-`riftclock SECONDS` jumps the collapse clock to that many seconds left. The rift floor reacts to
-both:
+one; `openrift GRADE carrier` opens a Carrier rift, and `relics N` fills N of the rig's relic
+slots, to see the subnet panel flag a cache the rig cannot keep. Two more debug steps reach a
+rift's later states fast: `riftclear` drops every daemon on the field, so the next wave comes
+in (or the rift is won after the last one), and `riftclock SECONDS` jumps the collapse clock to
+that many seconds left. The rift floor reacts to both:
 
 ```bash
 ./build/game/cyber_rangers --headless --input "rift C; autopilot; wait 120; riftclear; wait 200; riftclock 10; wait 30; shot collapse.png"
