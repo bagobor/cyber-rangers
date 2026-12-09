@@ -369,6 +369,26 @@ TEST_CASE("the engagement the turn's end would bring can be read ahead")
 	CHECK(engageRisk(h) == Engage::None);
 }
 
+TEST_CASE("a docked rig can ask what leaving the dock would bring")
+{
+	// CAPTURE from a dock undocks first: the risk it reads is the one the rig meets outside
+	World w = arena(1);
+	w.me().docked = w.subnets[size_t(w.me().subnet)].servers[0];
+	CHECK(engageRisk(w) == Engage::None);
+	CHECK(engageRisk(w, true) == Engage::Sure);
+	orderUndock(w, w.player);
+	endTurn(w);
+	CHECK(w.pendingBattle == w.me().subnet);
+	// black-hats alone only may; a rig patching up or jumping stays out of it either way
+	World h = arena(1);
+	for (Agent& a : h.agents)
+		if (a.kind == AgentKind::Purger && a.subnet == h.me().subnet) a.kind = AgentKind::Pirate;
+	h.me().docked = h.subnets[size_t(h.me().subnet)].servers[0];
+	CHECK(engageRisk(h, true) == Engage::Maybe);
+	h.me().downTurns = 2;
+	CHECK(engageRisk(h, true) == Engage::None);
+}
+
 TEST_CASE("battles are deterministic")
 {
 	World a = arena(2, 1), b = arena(2, 1);

@@ -1257,10 +1257,10 @@ bool patch(World& w, int id, std::string* why)
 	return fixed || fail(why, "not enough credits");
 }
 
-Engage engageRisk(const World& w)
+Engage engageRisk(const World& w, bool ifUndocked)
 {
 	const Agent& me = w.me();
-	if (!me.alive || me.travelling() || me.docked >= 0 || me.downTurns > 0) return Engage::None;
+	if (!me.alive || me.travelling() || (me.docked >= 0 && !ifUndocked) || me.downTurns > 0) return Engage::None;
 	const bool vex = w.vexCorrin >= 0 && w.agents[size_t(w.vexCorrin)].alive && w.agents[size_t(w.vexCorrin)].subnet == me.subnet;
 	if (w.countIn(me.subnet, AgentKind::Purger) > 0 || vex) return Engage::Sure;
 	return w.countIn(me.subnet, AgentKind::Pirate) > 0 ? Engage::Maybe : Engage::None;

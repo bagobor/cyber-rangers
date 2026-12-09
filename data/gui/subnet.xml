@@ -21,7 +21,7 @@
 						<Gap>10</Gap>
 					</Properties>
 					<Children>
-						<!-- which subnet, whose, how far the Purgers hold it, who is here: one block, set close -->
+						<!-- which subnet, whose, how far the Purgers hold it: one block, set close -->
 						<WindowBase name="Status">
 							<Properties>
 								<Width>grow</Width>

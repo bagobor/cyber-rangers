@@ -46,8 +46,8 @@ std::vector<int> contractsOf(const World& w, int agent);
 
 /// "Delivery to Lumvex Hub"
 std::string contractTitle(const World& w, const Contract& c);
-/// What to do and how far along it is: "Carry 8 sealed units to Lumvex Hub (Lumvex), 4 cycles
-/// away. Due cycle 14." The trip is contractOutlook()'s.
+/// What to do and how far along it is: "Carry 8 sealed units to Lumvex Hub in Lumvex, 4 cycles
+/// away. Due C014." The trip is contractOutlook()'s.
 std::string contractLine(const World& w, const Contract& c);
 
 /// The subnet a contract leads to: a delivery's or smuggling run's server's, a bounty's own
@@ -55,7 +55,8 @@ std::string contractLine(const World& w, const Contract& c);
 int contractSubnet(const World& w, const Contract& c);
 /// How a contract stands for its holder, from where the rig is now (for an offer: for the
 /// player, from the server that posts it). The player's trip is the one PLOT ROUTE flies
-/// (findRoute: charted subnets, around swarms), or the route under way when it leads there.
+/// (findRoute: charted subnets, around swarms), the route under way when it leads there, or
+/// the one jump JUMP HERE flies when the subnet is linked to where the rig is or lands.
 /// An offer's trip and an AI's are the network's shortest way (travelCycles).
 struct ContractOutlook {
 	int subnet = -1;	///< contractSubnet()

@@ -337,6 +337,43 @@ TEST_CASE("under way, the trip counts the leg being flown and the plotted route 
 	CHECK(o.away == whole);
 }
 
+TEST_CASE("a contract in a linked subnet counts the direct jump, as JUMP HERE flies it")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	chartAll(w);
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) a.alive = false;
+	Agent& me = w.me();
+	me.relics = { Relic::JumpLattice };	// every jump a cycle less: two short hops can beat one long jump
+	// three subnets linked to each other, the third with a server
+	int a = -1, b = -1, t = -1;
+	for (int i = 0; i < int(w.subnets.size()) && t < 0; ++i)
+		for (int j : w.subnets[size_t(i)].links)
+			for (int k : w.subnets[size_t(i)].links)
+				if (t < 0 && j != k && w.linked(j, k) && !w.subnets[size_t(k)].servers.empty()) a = i, b = j, t = k;
+	REQUIRE(t >= 0);
+	me.docked = -1;
+	me.subnet = a;
+	// in a line: the long jump takes 4 cycles (3 with the lattice), each half 2 (1 with it)
+	const glm::vec2 at = w.subnets[size_t(a)].pos;
+	w.subnets[size_t(b)].pos = at + glm::vec2(1.75f * kJumpSpeed, 0.f);
+	w.subnets[size_t(t)].pos = at + glm::vec2(3.5f * kJumpSpeed, 0.f);
+	const int direct = jumpTurns(w, a, t, &me);
+	REQUIRE(direct == 3);
+	REQUIRE(routeTurns(w, w.player, findRoute(w, w.player, t)) < direct);	// the planner would go by two hops
+	c.target = w.subnets[size_t(t)].servers[0];
+	const ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.charted);
+	CHECK(o.away == direct);
+	// under way to the subnet before it, the last jump is the direct one too
+	me.subnet = b;
+	me.destination = a;
+	me.travelTotal = me.travelLeft = 2;
+	CHECK(contractOutlook(w, c).away == 2 + direct);
+}
+
 TEST_CASE("a bounty's outlook has a trip only when it names a subnet; a quest has no deadline")
 {
 	World w = generate(1);

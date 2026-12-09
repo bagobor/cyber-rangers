@@ -252,7 +252,7 @@ public:
 		};
 		bool shown = false;
 		fx::Box infection, infectionIcon, infectionBar, dugIn, dugIcon;
-		fx::Box daemons, daemonsIcon;			///< the subnet's security daemons, first on the scanner
+		fx::Box daemons, daemonsIcon;			///< the subnet's security daemons, a scanner row under the hostiles
 		Icon go = Icon::Jump;					///< the travel button's icon
 		bool goOn = false, recoverOn = false;	///< whether those buttons take a click
 		fx::Box rift, riftTop;					///< the rift's box, and its name line
@@ -268,12 +268,14 @@ public:
 		fx::Box packetsTop;									///< the title line
 		int packetsAway = 0;								///< the cycles the rig needs to reach the field, -1 when nothing says
 		bool recoverUndocks = false;						///< the recover button leaves the dock first
+		Engage recoverEngage = Engage::None;				///< what the hostiles here do to a rig that undocks to capture
 		std::vector<HaulCell> haul;
 		std::vector<ServerRow> servers;
 		std::vector<ScanRow> scan;
 		struct ContractRow {
 			int contract = -1;	///< Contract::id
 			fx::Box row, pay, payIcon;
+			ContractOutlook outlook;	///< how it stands, as the row's status reads it
 		};
 		std::vector<ContractRow> contracts;
 		std::vector<fx::Box> rules, buttons;	///< rules: the lines beside the section names
@@ -285,11 +287,10 @@ public:
 	static fx::Box subnetBody(const fx::Box& box);	///< under the title tab, inside the plate's margin
 	/// The icon on a subnet panel button, from that icon window's On_Draw.
 	void subnetIcon(fx::Painter& p, const std::string& window, const fx::Box& area);
-	/// A subnet's infection as an icon, a colour and a word ("Infected 40%").
+	/// A subnet's infection as an icon and a colour.
 	struct Infection {
 		Icon icon;
 		glm::vec4 color;
-		std::string text;
 	};
 	static Infection infectionOf(const Subnet& s);
 	/// The colour of a rift's risk to a rig of grade `skill`: easy green, fair white, hard amber, deadly red.

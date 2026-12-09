@@ -757,9 +757,9 @@ bool Hud::subnetShown()
 
 Hud::Infection Hud::infectionOf(const Subnet& s)
 {
-	if (s.quarantined) return { Icon::Quarantined, ui::bad, "Quarantined" };
-	if (s.infection > 0.f) return { Icon::Infected, ui::warn, "Infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%" };
-	return { Icon::Clean, ui::good, "Clean" };
+	if (s.quarantined) return { Icon::Quarantined, ui::bad };
+	if (s.infection > 0.f) return { Icon::Infected, ui::warn };
+	return { Icon::Clean, ui::good };
 }
 
 glm::vec4 Hud::riskColor(int grade, int skill)
@@ -1038,7 +1038,9 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		}
 		if (shows(w.recover) && field)
 			tip(w.recover, "Pulls " + std::to_string(recoveryRate(me)) + " packets a cycle into the hold while you stay. A Data Siphon pulls more." + limit +
-				(w.recoverUndocks ? " The rig undocks first." : "") +
+				(w.recoverEngage == Engage::Sure ? " The rig undocks first, and the hostiles here will engage it: the fight stops the capture."
+				 : w.recoverEngage == Engage::Maybe ? " The rig undocks first, and the black-hats here may raid it: a fight stops the capture."
+				 : w.recoverUndocks ? " The rig undocks first." : "") +
 				(shows(w.packetsTop) || field->cycles < 0 ? std::string() : " The field disperses in " + count(field->cycles, "cycle", "cycles") + "."));
 		// from afar the note's own words carry a flag; the tip explains a plan
 		if (shows(w.packetsNote) && w.packetsAway >= 0 && plan.units > 0)
@@ -1137,7 +1139,7 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		const int index = findContract(m_w, r.contract);
 		if (index < 0) continue;
 		const Contract& c = m_w.contracts[size_t(index)];
-		const ContractOutlook o = contractOutlook(m_w, c);
+		const ContractOutlook& o = r.outlook;
 		// a contract that leads to the subnet in view stays lit; another lights under the
 		// cursor, and a click selects where it leads
 		const fx::Box lit{ r.row.x0 - 4.f, r.row.y0, r.row.x1 + 4.f, r.row.y1 };

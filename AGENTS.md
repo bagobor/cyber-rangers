@@ -31,7 +31,8 @@
 - A held contract's trip, time left and cycles to spare come from `contractOutlook()` in
   `src/sim/contracts.cpp`; the subnet panel's rows (`contractStatus()`, `contractTip()` in
   `src/game/hud_jobs.cpp`) and the JOBS tab's `contractLine()` read it, so keep the timing
-  rule there. The player's trip is the planner's (`findRoute()` + `routeTurns()`), with
+  rule there. The player's trip is the planner's (`findRoute()` + `routeTurns()`), the one
+  jump JUMP HERE flies to a linked subnet, with
   `charted == false` and `travelCycles()` when the charts show no way. Headless on the default
   seed: `dock 2; accept 1; accept 1; accept 1; undock` holds two deliveries and a bounty,
   `turns 7` makes one tight, `jump 15; turns 2` reaches a target, and `dock 25` is a darknet
@@ -121,7 +122,8 @@
   screenshots of a later war.
 - Who fights the player at a turn's end is `engageRisk()` in `src/sim/rules.cpp` (tests in
   `tests/battle_test.cpp`); `endTurn` and the scanner's "will engage" flag both read it, so
-  change the rule there. The scanner (`syncSubnet` in `src/game/subnet_screen.cpp`) puts
+  change the rule there. `engageRisk(w, true)` answers for a docked rig as if it had left:
+  CAPTURE from a dock reads it for its amber label and tip (`dock 1; packets 1 20`). The scanner (`syncSubnet` in `src/game/subnet_screen.cpp`) puts
   swarms of one strain and mark on one row; `dock 1; undock` on the default seed stands the
   rig beside a black-hat, and `spawn STRAIN N; dig -1 N` mixes marks.
 - Skills and experience live in `src/sim/skills.cpp` (`tests/skills_test.cpp`). Grant

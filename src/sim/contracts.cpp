@@ -348,9 +348,12 @@ ContractOutlook contractOutlook(const World& w, const Contract& c)
 		const bool plots = c.holder >= 0 && rig.kind == AgentKind::Player;
 		if (plots && from == o.subnet) trip = 0;
 		else if (plots) {
-			// a route under way that leads there is the one the rig flies
+			// a route under way that leads there is the one the rig flies; a linked subnet is one
+			// jump, as JUMP HERE flies it (with a Jump Lattice the planner may chain two shorter ones)
 			const auto stop = std::find(rig.route.begin(), rig.route.end(), o.subnet);
-			const std::vector<int> route = stop != rig.route.end() ? std::vector<int>(rig.route.begin(), stop + 1) : findRoute(w, rig.id, o.subnet, from);
+			const std::vector<int> route = stop != rig.route.end() ? std::vector<int>(rig.route.begin(), stop + 1)
+				: w.linked(from, o.subnet) && w.charted(o.subnet) ? std::vector<int>{ o.subnet }
+				: findRoute(w, rig.id, o.subnet, from);
 			if (!route.empty()) trip = routeTurns(w, rig.id, route, from);
 		}
 		if (trip < 0) {

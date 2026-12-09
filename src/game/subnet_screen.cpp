@@ -225,11 +225,13 @@ void GameApp::syncSubnet()
 			tint("Packets.Act.Status", ui::data);
 			find("Packets.Act.Stop")->setEnabled(!busy);
 		} else if (here) {
-			// from a dock the button undocks first: leaving costs nothing
+			// from a dock the button undocks first: leaving costs no cycle, but hostiles here
+			// engage a rig that ends the cycle outside, and the label and its tip say so
 			// (a docked rig that still could not names the obstacle undocking leaves)
 			std::string why;
 			const bool docked = me.docked >= 0;
 			out.recoverUndocks = docked && recoverNeedsUndock(w, w.player, &why);
+			out.recoverEngage = out.recoverUndocks ? engageRisk(w, true) : Engage::None;
 			const bool can = out.recoverUndocks || (!docked && canRecover(w, w.player, &why));
 			// the time it takes, as on the jump button; "12 of 18" when the rig cannot take them all
 			const std::string some = plan.units < field->total() ? std::to_string(plan.units) + " of " + std::to_string(field->total()) + ", " : std::string();
@@ -237,7 +239,7 @@ void GameApp::syncSubnet()
 			if (can && some.empty()) captureCounted = "CAPTURE  " + count(field->total(), "packet", "packets") + ", " + count(plan.cycles, "cycle", "cycles");
 			out.recoverOn = can && !busy;
 			find("Packets.Recover.Button")->setEnabled(out.recoverOn);
-			tint("Packets.Recover.Face.Text", out.recoverOn ? ui::text : ui::dim);
+			tint("Packets.Recover.Face.Text", !out.recoverOn ? ui::dim : out.recoverEngage != Engage::None ? ui::warn : ui::text);
 		} else {
 			// from afar: what the trip would bring, or the flag that says it brings nothing
 			std::string line = "Fly here to capture them.";
@@ -359,9 +361,16 @@ void GameApp::syncSubnet()
 
 	// the player's contracts, at the foot: the one with the least time to spare first, so a
 	// cut list keeps what presses; a console quest has no clock and comes last
-	std::vector<int> held = contractsOf(w, w.player);
-	std::stable_sort(held.begin(), held.end(), [&](int a, int b) {
-		const ContractOutlook x = contractOutlook(w, w.contracts[size_t(a)]), y = contractOutlook(w, w.contracts[size_t(b)]);
+	// one outlook each (it plots a route): the sort, the row and the HUD's tip read the same one
+	struct Held {
+		int index;
+		ContractOutlook outlook;
+	};
+	std::vector<Held> held;
+	for (int i : contractsOf(w, w.player)) held.push_back({ i, contractOutlook(w, w.contracts[size_t(i)]) });
+	std::stable_sort(held.begin(), held.end(), [](const Held& a, const Held& b) {
+		const ContractOutlook& x = a.outlook;
+		const ContractOutlook& y = b.outlook;
 		return x.timed != y.timed ? x.timed : x.timed && x.spare < y.spare;
 	});
 	const int contracts = std::min(int(held.size()), kContractRows);
@@ -371,10 +380,10 @@ void GameApp::syncSubnet()
 		const std::string row = kContracts + "C" + std::to_string(i);
 		m_gui.find(row)->setVisible(i < contracts);
 		if (i >= contracts) continue;
-		const Contract& c = w.contracts[size_t(held[size_t(i)])];
+		const Contract& c = w.contracts[size_t(held[size_t(i)].index)];
 		ContractLevel level = ContractLevel::Fine;
 		m_gui.setText(row + ".Title", contractTitle(w, c));
-		m_gui.setText(row + ".Line.Status", contractStatus(c, contractOutlook(w, c), level));
+		m_gui.setText(row + ".Line.Status", contractStatus(c, held[size_t(i)].outlook, level));
 		colour(m_gui.find(row + ".Line.Status"),
 			level == ContractLevel::Lost ? ui::bad : level == ContractLevel::Tight ? ui::warn : level == ContractLevel::Here ? ui::cyan : ui::dim);
 		m_gui.setText(row + ".Line.Pay.N", thousands(jobPay(w, me, c)));
@@ -619,7 +628,8 @@ void GameApp::syncSubnet()
 		out.rules.push_back(m_gui.area(kContracts + "Head.Rule"));
 		for (int i = 0; i < contractsShown; ++i) {
 			const std::string row = kContracts + "C" + std::to_string(i);
-			out.contracts.push_back({ w.contracts[size_t(held[size_t(i)])].id, m_gui.area(row), m_gui.area(row + ".Line.Pay"), m_gui.area(row + ".Line.Pay.Icon") });
+			out.contracts.push_back({ w.contracts[size_t(held[size_t(i)].index)].id, m_gui.area(row), m_gui.area(row + ".Line.Pay"),
+				m_gui.area(row + ".Line.Pay.Icon"), held[size_t(i)].outlook });
 		}
 	}
 }

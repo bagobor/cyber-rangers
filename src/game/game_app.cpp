@@ -1339,8 +1339,11 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 	} else if (op == "openrift") {	// openrift [GRADE] [carrier]: (debug) open a rift (F..SSS or 0..8) where the rig is, without diving in
 		std::string name, kind;
 		int grade = 0;
-		if (in >> name && (grade = parseGrade(name)) < 0) return false;
-		if (in >> kind && kind != "carrier") return false;
+		if (in >> name) {
+			if (name == "carrier") kind = name;	// no grade given
+			else if ((grade = parseGrade(name)) < 0) return false;
+		}
+		if (kind.empty() && in >> kind && kind != "carrier") return false;
 		if (m_battle || m_rift || m_quest) return false;
 		const Agent& me = m_world.me();
 		const int i = riftIn(m_world, me.subnet);
@@ -1540,7 +1543,13 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 	} else if (op == "packets") {	// packets SUBNET N [CYCLES]: (debug) a field of N units, a mix of every kind; it lasts, or disperses in CYCLES
 		int subnet = -1, n = 0, cycles = -1;
 		if (!(in >> subnet >> n) || subnet < 0 || subnet >= int(m_world.subnets.size()) || n <= 0) return false;
-		in >> cycles;
+		std::string left;
+		if (in >> left) {	// CYCLES: a count of 1 or more
+			char* end = nullptr;
+			const long v = std::strtol(left.c_str(), &end, 10);
+			if (end == left.c_str() || *end || v < 1 || v > 9999) return false;
+			cycles = int(v);
+		}
 		PacketField* f = fieldIn(m_world, subnet);
 		if (!f) {
 			m_world.fields.push_back({ subnet, {}, -1 });

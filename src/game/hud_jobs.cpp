@@ -60,7 +60,7 @@ std::string contractStatus(const Contract& c, const ContractOutlook& o, Contract
 {
 	level = ContractLevel::Fine;
 	if (!o.timed) return "console open";
-	const std::string left = o.left <= 0 ? std::string("this cycle is the last") : count(o.left, "cycle", "cycles") + " left";
+	const std::string left = o.left <= 0 ? std::string("last cycle") : count(o.left, "cycle", "cycles") + " left";
 	const bool carry = c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle;
 	if (!carry) {	// a bounty: the count, and the clock; its fights take time, so it presses a cycle sooner
 		level = o.spare < 0 ? ContractLevel::Lost : o.spare <= 2 ? ContractLevel::Tight : ContractLevel::Fine;

@@ -652,9 +652,11 @@ bool patch(World& w, int agent, std::string* why = nullptr);
 /// What the hostiles in the player's subnet would do if the turn ended now: Purgers and
 /// Vex Corrin engage an undocked rig (Sure), black-hats alone at kHatEngageChance (Maybe). A
 /// docked, travelling or patching rig is left alone. endTurn asks this once everyone has moved.
+/// `ifUndocked` answers for a docked rig as if it had left the dock: what an order that
+/// undocks first (packet capture) walks into.
 enum class Engage : uint8_t { None, Maybe, Sure };
 constexpr float kHatEngageChance = 0.6f;
-Engage engageRisk(const World& w);
+Engage engageRisk(const World& w, bool ifUndocked = false);
 /// One cycle for the whole network. Does nothing once the war has ended.
 void endTurn(World& w);
 

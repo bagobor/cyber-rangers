@@ -2151,8 +2151,11 @@ field's "cycles left" turns amber when it would disperse before the rig could ta
 hold has room for. While it runs, the line reads "Capturing, 3 cycles to go". A packet
 kind's tip names who pays most for it (`bestBuyer()`) and the price.
 
-The button works from a dock: leaving one costs nothing, so the click undocks and starts
-(`recoverNeedsUndock()`), and the tip says so. A docked rig that still could not recover reads
+The button works from a dock: leaving one costs no cycle, so the click undocks and starts
+(`recoverNeedsUndock()`), and the tip says so. Hostiles in the subnet engage a rig that ends
+the cycle outside, and that fight stops the capture: with any there the label turns amber and
+the tip says they will, or may, engage (`engageRisk(w, true)`, the forecast for a rig that has
+left its dock). A docked rig that still could not recover reads
 the obstacle undocking leaves ("the hold is full"), never "undock first". Seen from another
 subnet the box plans the trip: `recoveryPlan()` takes the cycles the jump or route needs, and a
 field that disperses loses them. The note then reads "Fly here to capture them in 8 cycles",
@@ -2175,10 +2178,13 @@ has two lines: the title beside the cyan diamond its subnet wears on the map, th
 stands and what it pays. The status answers "can the rig still make it": "4 cycles away, 5
 to spare" for a delivery, amber at one cycle to spare or none, red as "only 1 left" once
 the trip is longer than the time, cyan "dock to deliver" in the target's subnet, and "2 of 3
-deleted, 9 cycles left" for a bounty. The numbers come from `contractOutlook()` in
+deleted, 9 cycles left" for a bounty. In the deadline's own cycle the count reads "last cycle":
+the longer "this cycle is the last" ran past the pay chip. The numbers come from `contractOutlook()` in
 contracts.cpp, which counts a leg being flown and treats the deadline's own cycle as the last
 chance. The trip is the one PLOT ROUTE flies (`findRoute()`: charted subnets only, around
-swarms), or the route under way when it leads there, so the row and the button agree. With no
+swarms), or the route under way when it leads there, so the row and the button agree. A
+subnet linked to where the rig is or lands counts as the one jump JUMP HERE flies: with a Jump
+Lattice the planner would chain two shorter jumps and promise a cycle the button cannot keep. With no
 charted route the row reads "uncharted way, 5 to spare", counted by the network's shortest
 way, and the tip gives that way's length ("The shortest way is 4 cycles, across subnets you
 have yet to chart."); the JOBS tab's line counts the same trip. The due cycle, the sealed load, who posted the job and what a miss costs sit in the
