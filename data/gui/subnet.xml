@@ -317,7 +317,7 @@
 								</Button>
 								<Label name="Note" file="gui\cr\note.xml">
 									<Properties>
-										<Text>Jump here to jack in.</Text>
+										<Text>Fly here to jack in.</Text>
 										<Width>grow</Width>
 										<Height>26</Height>
 									</Properties>

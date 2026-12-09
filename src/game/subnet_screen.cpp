@@ -29,8 +29,10 @@ namespace {
 constexpr int kServerRows = 6;		///< rows Servers has in subnet.xml
 constexpr int kScanRows = 24;		///< and Scanner
 constexpr int kContractRows = 3;	///< and Contracts
+constexpr int kHaulCells = 4;		///< cells Packets.Haul has: K0..K3
 
 static_assert(kContractRows >= kMaxContracts, "subnet.xml needs a row for every contract the player can hold");
+static_assert(kHaulCells >= kSalvage, "subnet.xml needs a haul cell for every kind of salvage");
 
 const std::string kContent = "Subnet.Content.";
 const std::string kContracts = "Subnet.Contracts.";
@@ -47,7 +49,7 @@ bool onScreen(const gui::WindowBase* w)
 
 std::string cyclesLeft(int n) { return std::to_string(n) + (n == 1 ? " cycle left" : " cycles left"); }
 
-/// "Cache: relic 40%, else a Mk II module, 300 credits"
+/// Whether the server takes a dock: a market, a clinic, a sandbox, a Ranger node or an exchange.
 bool dockable(const Server& s)
 {
 	return s.trades || s.kind == ServerKind::Clinic || s.kind == ServerKind::RnD || s.kind == ServerKind::RangerNode ||
@@ -150,7 +152,9 @@ void GameApp::syncSubnet()
 	if (riftIndex >= 0) {
 		const Rift& rift = w.rifts[size_t(riftIndex)];
 		const bool carrier = rift.kind == RiftKind::Carrier;
-		text("Rift.Top.Title", carrier ? "Carrier rift" : "Zero-Day Rift");	// the grade is the ladder's filled cell
+		show("Rift.Risk", true);	// the fit below may shed these two rows
+		show("Rift.Pays", true);
+		text("Rift.Top.Title", riftKindName(rift.kind));	// the grade is the ladder's filled cell
 		tint("Rift.Top.Title", ui::gradeColor(rift.grade));
 		text("Rift.Top.Left", cyclesLeft(rift.cyclesLeft));
 		// the verdict in a word; the HUD draws the grades beside it
@@ -190,6 +194,7 @@ void GameApp::syncSubnet()
 	const bool packets = field && field->total() > 0;
 	show("Packets", packets);
 	if (packets) {
+		show("Packets.Haul", true);	// the fit below may shed it
 		text("Packets.Top.Title", "Lost packets");	// the haul below counts them
 		tint("Packets.Top.Title", ui::data);
 		// what the rig would pull out if it stayed: its hold and the field's time bound it,
@@ -385,7 +390,53 @@ void GameApp::syncSubnet()
 	content->updateLayout();
 	foot->updateLayout();
 	auto bottom = [&](const std::string& name) { return m_gui.area(kContent + name).y1; };
-	// a box that runs past the foot goes whole, and what lies below moves up into its place
+	// rows that only inform give way before a button drops: a hub's project line (for the
+	// servers under it), the packets' haul row, the rift's risk row, then its pay row. The
+	// haul and risk rows go before the pay row because a title keeps their headline. With
+	// the rig here the rift and packets boxes hold JACK IN and CAPTURE and a server row its
+	// Dock button; top down, each sheds what brings it inside the foot. Seen from another
+	// subnet those boxes hold no button, and the column fits as before.
+	if (here) {
+		std::vector<std::string> keep;
+		for (const char* name : { "Rift", "Packets" })
+			if (find(name)->getVisible()) keep.push_back(name);
+		if (find("Servers")->getVisible())
+			for (int i = 0; i < servers; ++i) {
+				// a quarantined subnet's servers are offline: only the one the rig sits in has a live button
+				const int id = s.servers[size_t(i)];
+				if (dockable(w.servers[size_t(id)]) && (!s.quarantined || me.docked == id)) keep.push_back("Servers.S" + std::to_string(i) + ".Line");
+			}
+		std::vector<std::string> spare;
+		for (int i = servers - 1; i >= 0; --i) spare.push_back("Servers.S" + std::to_string(i) + ".Dev");
+		spare.insert(spare.end(), { "Packets.Haul", "Rift.Risk", "Rift.Pays" });
+		for (const std::string& item : keep) {
+			std::vector<std::string> gone;
+			for (const std::string& row : spare) {
+				const float before = bottom(item);
+				if (before <= body.y1) break;
+				if (!onScreen(find(row))) continue;
+				show(row, false);
+				content->updateLayout();
+				if (bottom(item) < before) gone.push_back(row);
+				else show(row, true);	// it lies below the item: no room gained
+			}
+			content->updateLayout();
+			if (bottom(item) <= body.y1) continue;
+			// nothing brings it in: its rows come back, and what lies below has no chance
+			for (const std::string& row : gone) show(row, true);
+			content->updateLayout();
+			break;
+		}
+		// a title takes over what its shed row said, in the map label's words
+		if (riftIndex >= 0 && find("Rift")->getVisible() && !find("Rift.Risk")->getVisible()) {
+			const Rift& rift = w.rifts[size_t(riftIndex)];
+			text("Rift.Top.Title", std::string(riftKindName(rift.kind)) + " " + gradeName(rift.grade) + ", " + riskName(rift.grade, riftSkill(me)));
+		}
+		if (packets && find("Packets")->getVisible() && !find("Packets.Haul")->getVisible())
+			text("Packets.Top.Title", count(field->total(), "lost packet", "lost packets"));
+		content->updateLayout();
+	}
+	// a box that still runs past the foot goes whole, and what lies below moves up into its place
 	for (const char* name : { "Go", "Travel", "Route", "Rift", "Packets" }) {
 		if (!find(name)->getVisible() || bottom(name) <= body.y1) continue;
 		show(name, false);
@@ -486,14 +537,18 @@ void GameApp::syncSubnet()
 	if (visible("Route")) button("Route.Cancel");
 	if (visible("Rift")) {
 		out.rift = at("Rift");
-		out.riftRisk = at("Rift.Risk");
-		out.riftLadder = at("Rift.Risk.Ladder");
 		out.riftTop = at("Rift.Top");
-		out.riftCache = at("Rift.Pays.Cache");
-		const char* const pays[] = { "Credits", "Xp", "Cache.Relic", "Cache.Module", "Cache.Cores" };	// as Hud::RiftPay
-		for (int k = 0; k < 5; ++k) {
-			const std::string cell = std::string("Rift.Pays.") + pays[k];
-			if (visible(cell)) out.pays.push_back({ Hud::RiftPay(k), at(cell), at(cell + ".Icon") });
+		if (visible("Rift.Risk")) {
+			out.riftRisk = at("Rift.Risk");
+			out.riftLadder = at("Rift.Risk.Ladder");
+		}
+		if (visible("Rift.Pays")) {
+			out.riftCache = at("Rift.Pays.Cache");
+			const char* const pays[] = { "Credits", "Xp", "Cache.Relic", "Cache.Module", "Cache.Cores" };	// as Hud::RiftPay
+			for (int k = 0; k < 5; ++k) {
+				const std::string cell = std::string("Rift.Pays.") + pays[k];
+				if (visible(cell)) out.pays.push_back({ Hud::RiftPay(k), at(cell), at(cell + ".Icon") });
+			}
 		}
 		button("Rift.Dive");
 	}
@@ -501,12 +556,14 @@ void GameApp::syncSubnet()
 		out.packets = at("Packets");
 		out.packetsIcon = at("Packets.Top.Icon");
 		out.packetsTop = at("Packets.Top");
-		for (int k = 0; k < kSalvage; ++k) {
-			const std::string cell = "Packets.Haul.K" + std::to_string(k);
-			if (visible(cell)) out.haul.push_back({ k, at(cell), at(cell + ".Icon") });
+		if (visible("Packets.Haul")) {
+			for (int k = 0; k < kSalvage; ++k) {
+				const std::string cell = "Packets.Haul.K" + std::to_string(k);
+				if (visible(cell)) out.haul.push_back({ k, at(cell), at(cell + ".Icon") });
+			}
+			out.packetsWorth = at("Packets.Haul.Worth");
+			out.packetsWorthIcon = at("Packets.Haul.Worth.Icon");
 		}
-		out.packetsWorth = at("Packets.Haul.Worth");
-		out.packetsWorthIcon = at("Packets.Haul.Worth.Icon");
 		if (visible("Packets.Act")) out.recover = at("Packets.Act.Status");
 		if (visible("Packets.Recover")) out.recover = at("Packets.Recover");
 		if (visible("Packets.Note")) out.packetsNote = at("Packets.Note");

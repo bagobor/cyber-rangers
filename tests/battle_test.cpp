@@ -349,7 +349,7 @@ TEST_CASE("the engagement the turn's end would bring can be read ahead")
 	CHECK(engageRisk(w) == Engage::Sure);
 	endTurn(w);
 	CHECK(w.pendingBattle == w.me().subnet);
-	// docked, patching up or already jumping away: left alone
+	// docked, patching up or jumping away: left alone
 	World d = arena(1);
 	d.me().docked = d.subnets[size_t(d.me().subnet)].servers[0];
 	CHECK(engageRisk(d) == Engage::None);

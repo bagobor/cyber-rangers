@@ -816,12 +816,12 @@ bool shows(const fx::Box& b) { return b.w() > 0.f; }
 /// between the two tinted, so the gap reads as a distance.
 void gradeLadder(fx::Painter& p, const fx::Box& b, int grade, int skill, const glm::vec4& color)
 {
-	constexpr int kGrades = 9;
+	constexpr int kGrades = kRiftGrades;
 	grade = std::clamp(grade, 0, kGrades - 1);
 	skill = std::clamp(skill, 0, kGrades - 1);
 	const float gap = 2.f, slant = 3.f, h = 16.f;
 	const float y0 = b.y0 + 1.f, y1 = y0 + h;
-	// each cell as wide as its letters, and the room left shared out evenly
+	// each cell as wide as its letters, plus an equal share of the room left
 	float widths[kGrades], xs[kGrades], used = slant + gap * float(kGrades - 1);
 	for (int i = 0; i < kGrades; ++i) used += widths[i] = p.textWidth(gradeName(i), true) + 5.f;
 	const float extra = std::max(0.f, (b.w() - used) / float(kGrades));
@@ -850,9 +850,9 @@ void gradeLadder(fx::Painter& p, const fx::Box& b, int grade, int skill, const g
 	p.triangle({ cx, y1 + 2.f }, { cx + 3.5f, y1 + 6.5f }, { cx - 3.5f, y1 + 6.5f }, ui::cyan);
 }
 
-/// (Also a hub project's meter, with fewer cells.)
 /// How much of a subnet the Purgers hold: ten cells, one a tenth, leaning like a
-/// plate's cut corner. Empty cells are outlines in the plate's tone.
+/// plate's cut corner. Empty cells are outlines in the plate's tone. A hub project's
+/// meter draws the same way with fewer cells.
 void infectionCells(fx::Painter& p, const fx::Box& b, float frac, const glm::vec4& color, int kCells = 10)
 {
 	const float gap = 3.f, slant = 3.f, h = 8.f;
@@ -916,8 +916,10 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		drawIcon(p, inf.icon, { w.infectionIcon.x0 + 8.f, midY(w.infectionIcon) }, 14.f, inf.color);
 		if (shows(w.infectionBar)) {
 			infectionCells(p, w.infectionBar, s.infection, inf.color);
-			tip(w.infection, std::string(s.quarantined ? "Quarantined" : "Infected") + " " + std::to_string(int(s.infection * 100.f + 0.5f)) +
-								 "%. A full meter puts the subnet in quarantine.");
+			// a quarantine lasts until the meter is empty (detail::spreadAndHeal)
+			const std::string pct = std::to_string(int(s.infection * 100.f + 0.5f)) + "%";
+			tip(w.infection, s.quarantined ? "Quarantined, " + pct + " infected. Its servers stay offline until Rangers and security daemons clear the meter."
+										   : "Infected " + pct + ". A full meter puts the subnet in quarantine.");
 		}
 	}
 	// swarms left alone dig in (strain.h)
@@ -1074,10 +1076,7 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 				tierBadge(p, r.next.x1 - bw - 1.f, r.next.y0, server.tech + 1);
 			}
 		}
-		if (shows(r.act)) {
-			const bool docked = me.docked == r.server;
-			tip(r.act, docked ? "Undock" : s.quarantined ? "Quarantined: no docking" : "Dock at " + server.name);
-		}
+		if (shows(r.act)) tip(r.act, docked ? "Undock" : s.quarantined ? "Quarantined: no docking" : "Dock at " + server.name);
 		// a market: its price card on hover, over the name and the project line (the needed
 		// goods and the button have tips of their own). Other servers: what they offer.
 		const float cardEnd = shows(r.act) ? r.act.x0 - 4.f : r.line.x1;

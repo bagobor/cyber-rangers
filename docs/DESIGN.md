@@ -2090,7 +2090,7 @@ packet boxes, tier badges, rules) and the tips.
 
 The panel reads top down as the questions a player asks of a subnet: which one and whose (name
 and owner on one line), how far the Purgers hold it, how far its swarms have dug in (their mark,
-then what comes next), what the player can do (jump, dive, recover), its servers, and who is on
+then what comes next), what the player can do (jump, jack in, capture), its servers, and who is on
 the scanner. Those first rows sit in one `Status` block 4 px apart; the sections stand
 10 px apart. Inside a section the text of one row stays 6 to 10 px clear of the next: the
 rows of the rift and packets boxes stand 6 px apart, scanner rows come every 20 px and a
@@ -2187,7 +2187,16 @@ reads with its own title; at 16 and 19 px the list ran together.
   names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each; a rift's reward chips come
   from `chip.xml` the same way. A server row's Dock button
   sends its row's name (`fx.cmd("subnet.dock", this.parent.parent.name)`).
-- **Fitting.** A long dug-in note wraps onto a second line. A box that would
+- **Fitting.** A long dug-in note wraps onto a second line. With the rig in the subnet, rows
+  that inform give way before a button drops: a hub's project line (for the servers under
+  it), the packets' haul row, the rift's risk row, then its pay row. The rift and packets
+  boxes count for JACK IN and CAPTURE and a server row for its Dock button (a quarantined
+  subnet's dead buttons do not count). From the top down each sheds rows until it sits inside
+  the foot; when no row brings it in, the rows it shed come back. A title keeps the headline
+  of a row that went, in the map label's words: "Zero-Day Rift F, easy", "20 lost packets".
+  At 1240x572, the smallest screen, a subnet with a rift, a field and a hub shows all three
+  buttons; a second server has no room there. Seen from another subnet the boxes hold no
+  button and keep their rows. After that a box that would
   run past the panel's foot (the jump button, the route, the rift, the packets) drops out
   whole and what lies below moves up. Servers come first after that: a hub's project line
   goes before its row does, and once a server row is cut the scanner shows nothing. The
