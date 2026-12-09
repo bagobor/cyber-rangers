@@ -1553,6 +1553,10 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (!(in >> n) || n < 0) return false;
 		Agent& me = m_world.me();
 		me.salvage[0] = std::max(0, me.salvage[0] + me.capacity - me.cargoUsed() - n);
+	} else if (op == "cargo") {	// cargo GOOD N: (debug) N units of good GOOD (its number, 0 = bandwidth packs) in the hold
+		int good = -1, n = 0;
+		if (!(in >> good >> n) || good < 0 || good >= kGoods || n < 0) return false;
+		m_world.me().cargo[size_t(good)] = n;
 	} else if (op == "turns") {	// turns N: (debug) end N turns at once, skipping the player's battles
 		int n = 0;
 		if (!(in >> n) || n <= 0 || m_battle) return false;

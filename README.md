@@ -324,7 +324,8 @@ jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, 
 `dismiss`, for the exchanges `deposit`, `withdraw`, `borrow`, `repay`, `buytoken` and
 `selltoken`, and for lost packets `undock`, `recover`, `sellsalvage`, `analyse` and the debug
 steps `packets SUBNET N [CYCLES]`, a field that lasts or disperses in CYCLES, and `holdroom N`,
-which fills the hold until N units stay free).
+which fills the hold until N units stay free; `cargo GOOD N` puts N units of good number GOOD
+in the hold).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash

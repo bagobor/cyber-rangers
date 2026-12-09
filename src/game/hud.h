@@ -229,7 +229,8 @@ public:
 		struct ServerRow {
 			int server = -1;
 			int row = -1;	///< S0..S5 in the layout
-			fx::Box line, icon, badge, goods, dev, devText;	///< goods, dev and devText: a hub's project
+			fx::Box line, icon, badge;
+			fx::Box dev, goods, meter, next;	///< a hub's project line: the goods it needs, its meter, the tier it leads to
 			fx::Box act;	///< the Dock or Undock button
 			bool actOn = false;
 		};

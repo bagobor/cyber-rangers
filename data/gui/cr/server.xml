@@ -1,8 +1,9 @@
 <?xml version="1.0" ?>
-<!-- A server's row in the subnet panel (gui/subnet.xml): its kind's icon, name,
-     tier badge, the goods its hub's project needs and a Dock button, and under
-     a hub the project it builds. The HUD paints the icons, the badge, the goods
-     and the progress bar. -->
+<!-- A server's row in the subnet panel (gui/subnet.xml): its kind's icon and name
+     (the panel's title names the subnet), its tier badge and a Dock button, and
+     under a hub the project it builds on one line: the project's name, the goods
+     it needs, a meter and, when the project lifts the hub a tier, that tier's
+     badge. The HUD paints the icons, the badges, the goods and the meter. -->
 <WindowBase name="" file="">
 	<Properties>
 		<Width>grow</Width>
@@ -27,19 +28,13 @@
 				<Label name="Name" file="gui\cr\cell.xml">
 					<Properties>
 						<Text> </Text>
-						<Width>fit 0 150</Width>
+						<Width>fit</Width>
 						<Height>16</Height>
 					</Properties>
 				</Label>
 				<WindowBase name="Badge">
 					<Properties>
 						<Width>34</Width>
-						<Height>16</Height>
-					</Properties>
-				</WindowBase>
-				<WindowBase name="Goods">
-					<Properties>
-						<Width>44</Width>
 						<Height>16</Height>
 					</Properties>
 				</WindowBase>
@@ -62,21 +57,48 @@
 				</Button>
 			</Children>
 		</WindowBase>
+		<!-- the hub's project: what it is, what it needs, how far along, where it leads -->
 		<WindowBase name="Dev">
 			<Properties>
 				<Width>grow</Width>
 				<Height>22</Height>
 				<Layout>row</Layout>
-				<Padding>26 2 0 0</Padding>
+				<Gap>6</Gap>
+				<Padding>26 0 0 4</Padding>
+				<ChildAlign>left | vcenter</ChildAlign>
 			</Properties>
 			<Children>
 				<Label name="Text" file="gui\cr\note.xml">
 					<Properties>
 						<Text> </Text>
-						<Width>grow</Width>
+						<Width>fit</Width>
 						<Height>16</Height>
 					</Properties>
 				</Label>
+				<WindowBase name="Goods">
+					<Properties>
+						<Width>44</Width>
+						<Height>18</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Space">
+					<Properties>
+						<Width>grow</Width>
+						<Height>1</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Meter">
+					<Properties>
+						<Width>70</Width>
+						<Height>16</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Next">
+					<Properties>
+						<Width>26</Width>
+						<Height>16</Height>
+					</Properties>
+				</WindowBase>
 			</Children>
 		</WindowBase>
 	</Children>

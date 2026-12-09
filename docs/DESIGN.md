@@ -667,7 +667,7 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
   every 45 cycles or so. The tiers stay mixed: seed 1 runs 5/13/11 (tier 1/2/3) at cycle 0
   and 2/15/12 at cycle 300.
 - **What the player sees**: a tier badge on each market in the subnet panel, with the hub's
-  project, progress and needed goods under it. Hovering a market shows a price card: tier,
+  project, its needed goods and its progress on one line under it. Hovering a market shows a price card: tier,
   project, its builders' shares, and every good's buy and sell price, live where the rig stands, else from the
   price log (`Server::seenAt`, `seenBuy`, `seenSell`, written whenever the player stands in
   the subnet), with its age. The map's hover card lists each visited market's tier, what it
@@ -2143,6 +2143,14 @@ and "No room in your hold for them". The worth chip's tip adds the take's worth
 whether the field stays or disperses. The game's words for the action are CAPTURE and
 "capture" (button, status line, notes, tips, news); the code keeps its `recover` names.
 
+A server's row names its kind alone ("Hub", "Cyber-Clinic"): the panel's title has the subnet,
+and a full name ran past the row's end. A hub's project is one line under the hub: the
+project's name, the two goods it needs, a six-cell meter and, for a project that lifts the hub
+a tier, that tier's badge at the meter's end (meter and badge in the tier's colour). A cyan
+mark under a needed good, the ladder's "this is you" mark, says the rig carries some, and the
+goods' tip says how many. The price card on hover keeps the percent and what a finished project
+makes; a server without a market tips what it offers.
+
 - **Rows from templates.** A server row, a scanner contact and a contract each come from a
   template in `data/gui/cr/` (`server.xml`, `contact.xml`, `contract.xml`), so the layout
   names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each; a rift's reward chips come
@@ -2158,7 +2166,7 @@ whether the field stays or disperses. The game's words for the action are CAPTUR
   window whose `On_Draw` calls `Hud::subnetIcon`, and a label) over a plain button, so the
   button keeps its disabled skin and the label its own colour. A server's Dock button is an
   icon alone: its own `On_Draw` passes the row's path, and `Hud::subnetIcon` draws Dock or
-  Undock on it, with a tip naming the server. A hub's goods sit on its name line.
+  Undock on it, with a tip naming the server. A hub's goods sit on its project line.
 - **Disabled look.** `gui/cr/hudbutton.xml` and `hudaccent.xml` add a `Disabled` state that
   matches `Hud::button`: dark, with dim text (`.hud:disabled` in `gui/cr.styles`). The market and
   the menus keep the faded look of `button.xml` and `accent.xml`.

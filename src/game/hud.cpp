@@ -798,14 +798,14 @@ Icon serverIcon(ServerKind k)
 const char* serverServices(ServerKind k)
 {
 	switch (k) {
-	case ServerKind::Hub: return "market, shop, jobs";
-	case ServerKind::Darknet: return "black market, jobs";
-	case ServerKind::Clinic: return "patch bay, stims, recompiling";
-	case ServerKind::RnD: return "research, overclocking";
-	case ServerKind::RangerNode: return "wingmen for hire";
-	case ServerKind::Exchange: return "bank, loans, tokens";
+	case ServerKind::Hub: return "Market, shop and jobs.";
+	case ServerKind::Darknet: return "Black market and jobs.";
+	case ServerKind::Clinic: return "Patch bay, stims and recompiling.";
+	case ServerKind::RnD: return "Research and overclocking.";
+	case ServerKind::RangerNode: return "Wingmen for hire.";
+	case ServerKind::Exchange: return "Bank, loans and tokens.";
 	}
-	return "services come later";
+	return "Services come later.";
 }
 
 float midY(const fx::Box& b) { return (b.y0 + b.y1) * 0.5f; }
@@ -850,11 +850,11 @@ void gradeLadder(fx::Painter& p, const fx::Box& b, int grade, int skill, const g
 	p.triangle({ cx, y1 + 2.f }, { cx + 3.5f, y1 + 6.5f }, { cx - 3.5f, y1 + 6.5f }, ui::cyan);
 }
 
+/// (Also a hub project's meter, with fewer cells.)
 /// How much of a subnet the Purgers hold: ten cells, one a tenth, leaning like a
 /// plate's cut corner. Empty cells are outlines in the plate's tone.
-void infectionCells(fx::Painter& p, const fx::Box& b, float frac, const glm::vec4& color)
+void infectionCells(fx::Painter& p, const fx::Box& b, float frac, const glm::vec4& color, int kCells = 10)
 {
-	constexpr int kCells = 10;
 	const float gap = 3.f, slant = 3.f, h = 8.f;
 	const float y0 = std::round(midY(b) - h * 0.5f), y1 = y0 + h;
 	const float w = (b.w() - slant - gap * float(kCells - 1)) / float(kCells);
@@ -1047,40 +1047,47 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		const bool docked = me.docked == r.server;
 		drawIcon(p, serverIcon(server.kind), { r.icon.x0 + 10.f, midY(r.icon) }, 17.f, docked ? ui::cyan : ui::label);
 		if (server.trades) tierBadge(p, r.badge.x0 + 6.f, r.badge.y0, server.tech);
-		// a hub's project: the goods it needs, and how far along it is
-		float rowEnd = r.line.y1;
-		if (server.project >= 0) {
+		// a hub's project, on its own line: the goods it needs, how far along it is, and the
+		// tier it leads to. The price card says the rest (the percent, what a finished one makes).
+		bool onNeeds = false;
+		if (server.project >= 0 && shows(r.dev)) {
 			const ProjectSpec& pr = projectSpec(server.project);
-			const int done = int(std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f) * 100.f);
-			std::string t = std::string(pr.blurb) + " " + std::to_string(done) + "% built. Needs " + goodName(pr.needs[0]) + " and " +
-				goodName(pr.needs[1]) + ".";
-			if (server.starved >= kStarveCycles / 2) t += " Going short.";
-			if (shows(r.goods)) {	// the goods it needs, beside the name
-				float x = r.goods.x0 + 12.f;
-				for (Good g : pr.needs) {
-					drawGood(p, g, { x, midY(r.goods) }, 16.f);
-					x += 22.f;
+			const glm::vec4 col = pr.tierChange > 0 ? ui::tierColor(server.tech + 1) : ui::cyan;
+			std::string carried;
+			float x = r.goods.x0 + 10.f;
+			for (Good g : pr.needs) {
+				drawGood(p, g, { x, r.goods.y0 + 8.f }, 16.f);
+				// the cyan mark, as on the rift's ladder: the rig carries some of what the hub asks for
+				if (const int have = me.cargo[size_t(g)]; have > 0 && projectNeeds(server, g)) {
+					p.triangle({ x, r.goods.y0 + 17.f }, { x + 3.5f, r.goods.y0 + 21.f }, { x - 3.5f, r.goods.y0 + 21.f }, ui::cyan);
+					carried += std::string(carried.empty() ? " You carry " : " and ") + std::to_string(have) + " " + goodName(g);
 				}
-				tip(r.goods, t);
+				x += 22.f;
 			}
-			if (shows(r.dev)) {	// how far along it is
-				const float frac = std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f);
-				bar(p, { r.devText.x0, r.devText.y1 + 1.f, r.devText.x1, r.devText.y1 + 3.f }, frac,
-					pr.tierChange > 0 ? ui::tierColor(server.tech + 1) : ui::cyan);
-				rowEnd = r.dev.y1;	// the price card covers this row too, and it says how far along
+			if (!carried.empty()) carried += ".";
+			onNeeds = r.goods.contains(m_in->mouse);
+			tip(r.goods, std::string("Needs ") + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) + ". Sell them here to build it: the builders share "
+				"a payout when it is done." + (server.starved >= kStarveCycles / 2 ? " It is going short." : "") + carried);
+			infectionCells(p, r.meter, std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f), col, 6);
+			if (shows(r.next)) {	// flush with the row's right edge, where the Dock button ends
+				const float bw = p.textWidth("T" + std::to_string(server.tech + 1), true) + 10.f;
+				tierBadge(p, r.next.x1 - bw - 1.f, r.next.y0, server.tech + 1);
 			}
 		}
 		if (shows(r.act)) {
 			const bool docked = me.docked == r.server;
 			tip(r.act, docked ? "Undock" : s.quarantined ? "Quarantined: no docking" : "Dock at " + server.name);
 		}
-		// a market: its price card on hover, over the name (the goods and the button have tips of their own)
-		const float cardEnd = shows(r.goods) ? r.goods.x0 : shows(r.act) ? r.act.x0 - 4.f : r.line.x1;
-		if (server.trades && fx::Box{ r.line.x0, r.line.y0, cardEnd, rowEnd }.contains(m_in->mouse)) {
+		// a market: its price card on hover, over the name and the project line (the needed
+		// goods and the button have tips of their own). Other servers: what they offer.
+		const float cardEnd = shows(r.act) ? r.act.x0 - 4.f : r.line.x1;
+		const bool onLine = fx::Box{ r.line.x0, r.line.y0, cardEnd, r.line.y1 }.contains(m_in->mouse);
+		const bool onDev = shows(r.dev) && r.dev.contains(m_in->mouse) && !onNeeds;
+		if (server.trades && (onLine || onDev)) {
 			m_priceServer = r.server;
 			m_priceAt = { b.x1 + 8.f, r.line.y0 };
-		} else {
-			tip({ r.line.x0, r.line.y0, cardEnd, r.line.y1 }, std::string(serverKindName(server.kind)) + ": " + serverServices(server.kind));
+		} else if (!server.trades) {
+			tip({ r.line.x0, r.line.y0, cardEnd, r.line.y1 }, serverServices(server.kind));
 		}
 	}
 

@@ -600,7 +600,8 @@
 									<Properties>
 										<Text> </Text>
 										<Width>grow</Width>
-										<Height>18</Height>
+										<Height>fit 18 40</Height>
+										<Formatting>WordWrapLeftAligned</Formatting>
 									</Properties>
 								</Label>
 								<WindowBase name="S0" file="gui\cr\server.xml" />

@@ -260,17 +260,18 @@ void GameApp::syncSubnet()
 		if (i >= servers) continue;
 		const Server& server = w.servers[size_t(s.servers[size_t(i)])];
 		const bool docked = me.docked == s.servers[size_t(i)];
-		text(row + ".Line.Name", server.name);
+		text(row + ".Line.Name", serverKindName(server.kind));	// the panel's title names the subnet
 		tint(row + ".Line.Name", docked ? ui::cyan : ui::text);
 		show(row + ".Line.Badge", server.trades);
 		show(row + ".Line.Act", here && dockable(server));	// an icon: the HUD draws Dock or Undock on it
 		find(row + ".Line.Act")->setEnabled(!busy && (docked || !s.quarantined));
 		const bool project = server.kind == ServerKind::Hub && server.project >= 0;
-		show(row + ".Line.Goods", project);
 		show(row + ".Dev", project);
 		if (project) {
+			// one line: its name, the goods it needs, a meter and, for a project that lifts the hub, the next tier
 			const ProjectSpec& pr = projectSpec(server.project);
-			text(row + ".Dev.Text", pr.name);	// the bar under it says how far along, its tip the number
+			text(row + ".Dev.Text", pr.name);
+			show(row + ".Dev.Next", pr.tierChange > 0);
 			tint(row + ".Dev.Text", server.starved >= kStarveCycles / 2 ? ui::warn : ui::dim);
 		}
 	}
@@ -448,9 +449,10 @@ void GameApp::syncSubnet()
 		r.badge = at(row + ".Line.Badge");
 		if (visible(row + ".Dev")) {
 			r.dev = at(row + ".Dev");
-			r.devText = at(row + ".Dev.Text");
+			r.goods = at(row + ".Dev.Goods");
+			r.meter = at(row + ".Dev.Meter");
+			if (visible(row + ".Dev.Next")) r.next = at(row + ".Dev.Next");
 		}
-		if (visible(row + ".Line.Goods")) r.goods = at(row + ".Line.Goods");
 		if (visible(row + ".Line.Act")) {
 			r.act = at(row + ".Line.Act");
 			r.actOn = find(row + ".Line.Act")->getEnabled();
