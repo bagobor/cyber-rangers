@@ -1069,18 +1069,24 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		const bool docked = me.docked == r.server;
 		drawIcon(p, serverIcon(server.kind), { r.icon.x0 + 10.f, midY(r.icon) }, 17.f, docked ? ui::cyan : ui::label);
 		if (server.trades) tierBadge(p, r.badge.x0 + 6.f, r.badge.y0, server.tech);
-		// a hub's project, on its own line: the goods it needs, how far along it is, and the
+		// a hub's project, on its own line: the goods it asks for, how far along it is, and the
 		// tier it leads to. The price card says the rest (the percent, what a finished one makes).
 		bool onNeeds = false;
 		if (server.project >= 0 && shows(r.dev)) {
 			const ProjectSpec& pr = projectSpec(server.project);
 			const glm::vec4 col = pr.tierChange > 0 ? ui::tierColor(server.tech + 1) : ui::cyan;
-			std::string carried;
-			float x = r.goods.x0 + 10.f;
+			// a good the hub makes feeds the work from its own stock: the hub sells it, so the
+			// line and the tip leave it out of what to bring (projectWants)
+			std::string asked, made, carried;
 			for (Good g : pr.needs) {
+				std::string& to = projectNeeds(server, g) ? asked : made;
+				to += std::string(to.empty() ? "" : " and ") + goodName(g);
+			}
+			float x = r.goods.x0 + 10.f;
+			for (Good g : projectWants(server)) {
 				drawGood(p, g, { x, r.goods.y0 + 8.f }, 16.f);
 				// the cyan mark, as on the rift's ladder: the rig carries some of what the hub asks for
-				if (const int have = me.cargo[size_t(g)]; have > 0 && projectNeeds(server, g)) {
+				if (const int have = me.cargo[size_t(g)]; have > 0) {
 					p.triangle({ x, r.goods.y0 + 17.f }, { x + 3.5f, r.goods.y0 + 21.f }, { x - 3.5f, r.goods.y0 + 21.f }, ui::cyan);
 					carried += std::string(carried.empty() ? " You carry " : " and ") + std::to_string(have) + " " + goodName(g);
 				}
@@ -1088,8 +1094,11 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 			}
 			if (!carried.empty()) carried += ".";
 			onNeeds = r.goods.contains(m_in->mouse);
-			tip(r.goods, std::string("Needs ") + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) + ". Sell them here to build it: the builders share "
-				"a payout when it is done." + (server.starved >= kStarveCycles / 2 ? " It is going short." : "") + carried);
+			const std::string pay = " to build it: the builders share a payout when it is done.";
+			tip(r.goods, (made.empty() ? "Needs " + asked + ". Sell them here" + pay
+				: asked.empty() ? "The hub makes the " + made + " this takes itself: it builds without deliveries."
+				: "Needs " + asked + "; the hub makes the " + made + " itself. Sell some here" + pay) +
+				(server.starved >= kStarveCycles / 2 ? " It is going short." : "") + carried);
 			infectionCells(p, r.meter, std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f), col, 6);
 			if (shows(r.next)) {	// flush with the row's right edge, where the Dock button ends
 				const float bw = p.textWidth("T" + std::to_string(server.tech + 1), true) + 10.f;
@@ -1328,8 +1337,7 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 		if (s.project >= 0) {
 			const ProjectSpec& pr = projectSpec(s.project);
 			std::string wanted;	// what the hub cannot make for the work itself
-			for (Good g : pr.needs)
-				if (projectNeeds(s, g)) wanted += (wanted.empty() ? "" : " and ") + std::string(goodName(g));
+			for (Good g : projectWants(s)) wanted += (wanted.empty() ? "" : " and ") + std::string(goodName(g));
 			tip(w.title, std::string(pr.blurb) + (wanted.empty() ? std::string()
 				: " Sell it " + wanted + ": whoever supplies a quarter of the work, you or an AI Ranger, earns a bonus."));
 		}

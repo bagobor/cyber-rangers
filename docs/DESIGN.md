@@ -669,7 +669,7 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
   every 45 cycles or so. The tiers stay mixed: seed 1 runs 5/13/11 (tier 1/2/3) at cycle 0
   and 2/15/12 at cycle 300.
 - **What the player sees**: a tier badge on each market in the subnet panel, with the hub's
-  project, its needed goods and its progress on one line under it. Hovering a market shows a price card: tier,
+  project, the goods it asks for and its progress on one line under it. Hovering a market shows a price card: tier,
   project, its builders' shares, and every good's buy and sell price, live where the rig stands, else from the
   price log (`Server::seenAt`, `seenBuy`, `seenSell`, written whenever the player stands in
   the subnet), with its age. The map's hover card lists each visited market's tier, what it
@@ -2174,10 +2174,12 @@ whether the field stays or disperses. The game's words for the action are CAPTUR
 
 A server's row names its kind alone ("Hub", "Cyber-Clinic"): the panel's title has the subnet,
 and a full name ran past the row's end. A hub's project is one line under the hub: the
-project's name, the two goods it needs, a six-cell meter and, for a project that lifts the hub
+project's name, the goods it asks for, a six-cell meter and, for a project that lifts the hub
 a tier, that tier's badge at the meter's end (meter and badge in the tier's colour). A cyan
 mark under a needed good, the ladder's "this is you" mark, says the rig carries some, and the
-goods' tip says how many. The price card on hover keeps the percent and what a finished project
+goods' tip says how many. The line and the tip list `projectWants()`: a good the hub makes
+itself feeds the work from the hub's own stock, the hub sells it, and no sale of it counts, so
+the line leaves its icon out and the tip says the hub makes it. The price card on hover keeps the percent and what a finished project
 makes; a server without a market tips what it offers.
 
 The player's contracts close the panel, the one with the least time to spare first. A row

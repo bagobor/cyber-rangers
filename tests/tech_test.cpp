@@ -355,6 +355,32 @@ TEST_CASE("over a long war hubs climb and slip back, and the tiers stay mixed")
 	CHECK(tiers[3] > 0);
 }
 
+TEST_CASE("a hub asks for the goods its project takes, less the ones it makes itself")
+{
+	Server s;
+	s.kind = ServerKind::Hub;
+	s.trades = true;
+	s.tech = 2;
+	s.equilibrium.fill(60);
+	s.flow.fill(0.f);
+	s.flow[size_t(Good::MedAlgos)] = 2.f;	// something of its own to sell, so no fallback good
+	s.project = projectNamed("Clinic wing");
+	REQUIRE(s.project >= 0);
+	// it makes neither: both, in the project's order
+	CHECK(projectWants(s) == std::vector<Good>{ Good::Firmware, Good::Blueprints });
+	// it makes firmware: the work runs on its own, and it asks for the blueprints alone
+	s.flow[size_t(Good::Firmware)] = 2.f;
+	REQUIRE(produces(s, Good::Firmware));
+	CHECK(projectWants(s) == std::vector<Good>{ Good::Blueprints });
+	for (Good g : projectWants(s)) CHECK(projectNeeds(s, g));
+	// a core that makes both asks for nothing
+	s.tech = 3;
+	s.flow[size_t(Good::Blueprints)] = 2.f;
+	CHECK(projectWants(s).empty());
+	s.project = -1;
+	CHECK(projectWants(s).empty());
+}
+
 TEST_CASE("a market's trend follows its flow")
 {
 	Server s;
