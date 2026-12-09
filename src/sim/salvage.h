@@ -36,14 +36,31 @@ const PacketField* fieldIn(const World& w, int subnet);
 PacketField* fieldIn(World& w, int subnet);
 /// Units a rig recovers a cycle: 4, plus 2 (Mk I) to 5 (Mk III) with a Data Siphon.
 int recoveryRate(const Agent& a);
+/// What a field's packets are worth at base prices.
+int fieldValue(const PacketField& f);
+/// What a rig would pull out of a field if it stayed: the packets its free hold and the
+/// field's remaining cycles allow, the cycles that takes, and about what those packets are
+/// worth (the field's worth in proportion: the draw decides the kinds). `after` is the cycles
+/// the rig needs to get there; a field that disperses loses them.
+struct RecoveryPlan {
+	int units = 0;
+	int cycles = 0;
+	int worth = 0;
+};
+RecoveryPlan recoveryPlan(const Agent& a, const PacketField& f, int after = 0);
 /// Whether the agent can start recovering here now.
 bool canRecover(const World& w, int agent, std::string* why = nullptr);
+/// Whether the agent is docked and leaving the dock is all it takes to recover here.
+/// For a docked agent that still could not, `why` names what else stands in the way.
+bool recoverNeedsUndock(const World& w, int agent, std::string* why = nullptr);
 /// Starts or stops recovery; the work happens in endTurn.
 bool toggleRecover(World& w, int agent, std::string* why = nullptr);
 
 /// What the docked server pays a unit, 0 when it does not buy this salvage.
 int salvagePrice(const Server& s, Salvage k);
 int salvagePriceFor(const Agent& a, const Server& s, Salvage k);
+/// The kind of server that pays most for a salvage.
+ServerKind bestBuyer(Salvage k);
 /// Whether the server buys any salvage at all.
 bool salvageBought(const Server& s);
 /// What selling up to `qty` units here would move; nothing when the server does not buy it.

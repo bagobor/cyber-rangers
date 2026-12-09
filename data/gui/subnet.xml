@@ -335,7 +335,7 @@
 								<Height>fit</Height>
 								<Layout>column</Layout>
 								<Padding>8</Padding>
-								<Gap>2</Gap>
+								<Gap>6</Gap>
 							</Properties>
 							<Children>
 								<WindowBase name="Top">
@@ -470,12 +470,20 @@
 												</Label>
 											</Children>
 										</WindowBase>
+										<!-- then, at the right, what the field is worth -->
+										<WindowBase name="Space">
+											<Properties>
+												<Width>grow</Width>
+												<Height>20</Height>
+											</Properties>
+										</WindowBase>
+										<WindowBase name="Worth" file="gui\cr\chip.xml" />
 									</Children>
 								</WindowBase>
 								<WindowBase name="Act">
 									<Properties>
 										<Width>grow</Width>
-										<Height>24</Height>
+										<Height>26</Height>
 										<Layout>row</Layout>
 										<Gap>8</Gap>
 										<ChildAlign>left | vcenter</ChildAlign>
@@ -492,7 +500,7 @@
 											<Properties>
 												<Text>STOP</Text>
 												<Width>72</Width>
-												<Height>24</Height>
+												<Height>26</Height>
 											</Properties>
 											<Events>
 												<On_Clicked>fx.cmd("subnet.stop")</On_Clicked>
@@ -502,15 +510,15 @@
 								</WindowBase>
 								<WindowBase name="Recover">
 									<Properties>
-										<Area>0 0 290 24</Area>
+										<Area>0 0 290 26</Area>
 										<Width>grow</Width>
-										<Height>24</Height>
+										<Height>26</Height>
 									</Properties>
 									<Children>
 										<Button name="Button" file="gui\cr\hudaccent.xml">
 											<Properties>
 												<Text />
-												<Area>0 0 290 24</Area>
+												<Area>0 0 290 26</Area>
 											</Properties>
 											<Events>
 												<On_Clicked>fx.cmd("subnet.recover")</On_Clicked>
@@ -518,7 +526,7 @@
 										</Button>
 										<WindowBase name="Face">
 											<Properties>
-												<Area>0 0 290 24</Area>
+												<Area>0 0 290 26</Area>
 												<Layout>row</Layout>
 												<Gap>5</Gap>
 												<ChildAlign>hcenter | vcenter</ChildAlign>
@@ -549,7 +557,7 @@
 								</WindowBase>
 								<Label name="Note" file="gui\cr\note.xml">
 									<Properties>
-										<Text>Fly here to recover them.</Text>
+										<Text>Fly here to capture them.</Text>
 										<Width>grow</Width>
 										<Height>18</Height>
 									</Properties>

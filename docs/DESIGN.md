@@ -604,7 +604,7 @@ sell. The code is `src/sim/salvage.*` (tests in `tests/salvage_test.cpp`) and
   next to 150 credits for a deleted swarm. A 40-unit field lasts 10 cycles.
 - **The map**: each field is a cloud of up to 12 wire-frame cubes (one per 6 units) tumbling
   beside its subnet, coloured by kind; a recovering rig pulls one in on a beam. Subnet labels
-  and hover cards show the count; the subnet panel shows the mix and RECOVER; every server that
+  and hover cards show the count; the subnet panel shows the mix and CAPTURE; every server that
   buys salvage, or any server while the hold has some, opens a Salvage tab.
 - **Save version 6** adds `Agent::salvage` and `recovering` and `World::fields`. Older saves
   load with the fields a new network would hold.
@@ -2123,6 +2123,26 @@ since it would sell on the spot for half its price. Each chip's tip carries the 
 split into shards and keys, the boss's share, the missing slot. The line with the rift's name
 explains the kind of rift.
 
+The lost packets box follows the same grammar. Its haul row counts the packets by kind and
+ends, at the right, with what they are worth (`fieldValue()`, base prices). The button states
+the time, like the jump button: "CAPTURE 5 cycles", from `recoveryPlan()`, which bounds the
+haul by the rig's free hold and the field's remaining cycles. When the rig cannot take them all
+the button says how many ("CAPTURE 12 of 18, 3 cycles") and its tip says which limit it is. A
+field's "cycles left" turns amber when it would disperse before the rig could take what its
+hold has room for. While it runs, the line reads "Capturing, 3 cycles to go". A packet
+kind's tip names who pays most for it (`bestBuyer()`) and the price.
+
+The button works from a dock: leaving one costs nothing, so the click undocks and starts
+(`recoverNeedsUndock()`), and the tip says so. A docked rig that still could not recover reads
+the obstacle undocking leaves ("the hold is full"), never "undock first". Seen from another
+subnet the box plans the trip: `recoveryPlan()` takes the cycles the jump or route needs, and a
+field that disperses loses them. The note then reads "Fly here to capture them in 8 cycles",
+"Fly here to capture 12 of 30 in 3 cycles", or in amber "They disperse before you could arrive"
+and "No room in your hold for them". The worth chip's tip adds the take's worth
+(`RecoveryPlan::worth`) when the rig cannot take the whole field, and the title line's tip says
+whether the field stays or disperses. The game's words for the action are CAPTURE and
+"capture" (button, status line, notes, tips, news); the code keeps its `recover` names.
+
 - **Rows from templates.** A server row, a scanner contact and a contract each come from a
   template in `data/gui/cr/` (`server.xml`, `contact.xml`, `contract.xml`), so the layout
   names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each; a rift's reward chips come
@@ -2134,7 +2154,7 @@ explains the kind of rift.
   goes before its row does, and once a server row is cut the scanner shows nothing. The
   contracts follow the column when they fit above the screen's foot and drop out when they
   do not, and the scanner takes the rows the space before them holds.
-- **Buttons with icons.** JUMP HERE, PLOT ROUTE and RECOVER lay a click-through face (an icon
+- **Buttons with icons.** JUMP HERE, PLOT ROUTE and CAPTURE lay a click-through face (an icon
   window whose `On_Draw` calls `Hud::subnetIcon`, and a label) over a plain button, so the
   button keeps its disabled skin and the label its own colour. A server's Dock button is an
   icon alone: its own `On_Draw` passes the row's path, and `Hud::subnetIcon` draws Dock or

@@ -255,7 +255,11 @@ public:
 		};
 		std::vector<PayCell> pays;				///< what a clear pays, a chip each
 		fx::Box riftRisk, riftLadder;			///< the risk row, and the grades drawn in it
-		fx::Box packets, packetsIcon, recover, packetsNote;
+		fx::Box packets, packetsIcon, recover, packetsNote;	///< recover: the button, or the status line while it runs
+		fx::Box packetsWorth, packetsWorthIcon;				///< what the field is worth
+		fx::Box packetsTop;									///< the title line
+		int packetsAway = 0;								///< the cycles the rig needs to reach the field, -1 when nothing says
+		bool recoverUndocks = false;						///< the recover button leaves the dock first
 		std::vector<HaulCell> haul;
 		std::vector<ServerRow> servers;
 		std::vector<ScanRow> scan;

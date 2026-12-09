@@ -1537,15 +1537,22 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (!sellSalvage(m_world, m_world.player, Salvage(k), n)) return false;
 	} else if (op == "analyse") {	// analyse: salvage into research, at an R&D Sandbox
 		if (!analyseSalvage(m_world, m_world.player)) return false;
-	} else if (op == "packets") {	// packets SUBNET N: (debug) a lasting field of N units, a mix of every kind
-		int subnet = -1, n = 0;
+	} else if (op == "packets") {	// packets SUBNET N [CYCLES]: (debug) a field of N units, a mix of every kind; it lasts, or disperses in CYCLES
+		int subnet = -1, n = 0, cycles = -1;
 		if (!(in >> subnet >> n) || subnet < 0 || subnet >= int(m_world.subnets.size()) || n <= 0) return false;
+		in >> cycles;
 		PacketField* f = fieldIn(m_world, subnet);
 		if (!f) {
 			m_world.fields.push_back({ subnet, {}, -1 });
 			f = &m_world.fields.back();
 		}
 		for (int k = 0; k < n; ++k) ++f->units[size_t(k % kSalvage)];
+		f->cycles = cycles;
+	} else if (op == "holdroom") {	// holdroom N: (debug) header scrap fills the hold until N units stay free
+		int n = 0;
+		if (!(in >> n) || n < 0) return false;
+		Agent& me = m_world.me();
+		me.salvage[0] = std::max(0, me.salvage[0] + me.capacity - me.cargoUsed() - n);
 	} else if (op == "turns") {	// turns N: (debug) end N turns at once, skipping the player's battles
 		int n = 0;
 		if (!(in >> n) || n <= 0 || m_battle) return false;

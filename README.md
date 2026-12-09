@@ -37,9 +37,9 @@ Saves stay in the browser.
   market's tier and what it makes and wants; hover a market in the subnet panel for its
   prices from your last visit.
 - Lost packets: data cubes drift round some subnets, and deleted swarms and black-hats leave
-  debris. Undock there and press RECOVER to pull a few a cycle into the hold as raw salvage:
-  header scrap, orphan keys, firmware shards and ghost frames. Each kind of server pays for
-  different salvage, and R&D Sandboxes analyse shards and ghost frames into research.
+  debris. Press CAPTURE there (it undocks the rig) to pull a few a cycle into the hold as raw
+  salvage: header scrap, orphan keys, firmware shards and ghost frames. Each kind of server
+  pays for different salvage, and R&D Sandboxes analyse shards and ghost frames into research.
 - Jumps along links, one cycle per turn, and routes to any subnet: the rig flies the shortest
   open path jump by jump and stops when hostiles show up on a stop. AI Rangers trade and hunt;
   swarms infect and quarantine subnets; fleets and Rangers liberate them. The NetFeed reports it.
@@ -323,7 +323,8 @@ jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, 
 `terminate` and `newgame`, for skills `skills` and `learn`, for wingmen `hire` and
 `dismiss`, for the exchanges `deposit`, `withdraw`, `borrow`, `repay`, `buytoken` and
 `selltoken`, and for lost packets `undock`, `recover`, `sellsalvage`, `analyse` and the debug
-step `packets SUBNET N`).
+steps `packets SUBNET N [CYCLES]`, a field that lasts or disperses in CYCLES, and `holdroom N`,
+which fills the hold until N units stay free).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash

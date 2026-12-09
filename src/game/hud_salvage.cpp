@@ -47,7 +47,7 @@ void Hud::salvageTab(fx::Painter& p, const fx::Box& in, float y)
 		y += 30.f;
 	}
 	if (!any) {
-		y = paragraph(p, in, y + 2.f, "Recover lost packets drifting round a subnet: undock there and press RECOVER in the subnet panel.",
+		y = paragraph(p, in, y + 2.f, "Capture lost packets drifting round a subnet: press CAPTURE in the subnet panel.",
 			ui::dim, true, 15.f) + 6.f;
 	}
 

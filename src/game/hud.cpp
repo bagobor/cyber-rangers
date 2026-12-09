@@ -1003,12 +1003,41 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 	if (shows(w.packets)) {
 		p.roundRect(w.packets, glm::vec4(0.02f, 0.1f, 0.12f, 0.9f), 4.f, ui::withAlpha(ui::data, 0.6f), 1.f);
 		drawIcon(p, Icon::Packets, { w.packetsIcon.x0 + 8.f, midY(w.packetsIcon) }, 14.f, ui::data);
+		const PacketField* field = fieldIn(m_w, selected);
 		for (const SubnetWindows::HaulCell& h : w.haul) {
-			drawSalvage(p, Salvage(h.kind), { h.icon.x0 + 10.f, midY(h.icon) }, 20.f);
-			tip(h.cell, salvageName(Salvage(h.kind)));
+			// the kind, who pays most for it, and what else it is good for
+			const Salvage k = Salvage(h.kind);
+			drawSalvage(p, k, { h.icon.x0 + 10.f, midY(h.icon) }, 20.f);
+			Server buyer;
+			buyer.kind = bestBuyer(k);
+			std::string who = serverKindName(buyer.kind);
+			who += who.back() == 'x' ? "es" : "s";
+			std::string t = std::string(salvageName(k)) + ". " + who + " pay most: " + count(salvagePrice(buyer, k), "credit", "credits") + " each.";
+			if (k == Salvage::FirmwareShards) t += " An R&D Sandbox analyses " + std::to_string(kShardsPerPoint) + " into a research point.";
+			if (k == Salvage::GhostFrames) t += " An R&D Sandbox analyses " + std::to_string(kGhostsPerPoint) + " into a research point.";
+			tip(h.cell, t);
 		}
-		if (shows(w.recover)) tip(w.recover, "Pull packets into the hold each cycle you stay. A Data Siphon pulls more.");
-		if (shows(w.packetsNote)) tip(w.packetsNote, "Raw salvage, to sell or analyse.");
+		// the same plan the panel's lines came from: the hold, the field's time, the trip here
+		const RecoveryPlan plan = field ? recoveryPlan(me, *field, std::max(0, w.packetsAway)) : RecoveryPlan{};
+		const bool some = field && plan.units > 0 && plan.units < field->total();
+		// which of the two limits cut the plan short
+		const std::string limit = !some ? std::string()
+			: plan.units == me.capacity - me.cargoUsed() ? " Your hold has room for " + std::to_string(plan.units) + " of these " + std::to_string(field->total()) + "."
+			: " The field disperses before you could take more than " + std::to_string(plan.units) + ".";
+		if (shows(w.packetsTop) && field)
+			tip(w.packetsTop, field->cycles < 0 ? "Raw salvage, to sell or analyse. This field stays until someone captures it."
+												: "Raw salvage, to sell or analyse. Debris and crashed transfers disperse: capture them before the count runs out.");
+		if (shows(w.packetsWorth) && field) {
+			drawIcon(p, Icon::Credits, { w.packetsWorthIcon.x0 + 8.f, midY(w.packetsWorthIcon) }, 15.f, ui::warn);
+			tip(w.packetsWorth, "Worth about " + thousands(fieldValue(*field)) + " credits at base prices" +
+				(some ? "; your take, about " + thousands(plan.worth) : std::string()) + ". Some servers pay more for one kind.");
+		}
+		if (shows(w.recover) && field)
+			tip(w.recover, "Pulls " + std::to_string(recoveryRate(me)) + " packets a cycle into the hold while you stay. A Data Siphon pulls more." + limit +
+				(w.recoverUndocks ? " The rig undocks first." : ""));
+		// from afar the note's own words carry a flag; the tip explains a plan
+		if (shows(w.packetsNote) && w.packetsAway >= 0 && plan.units > 0)
+			tip(w.packetsNote, "Once there, the rig pulls " + std::to_string(recoveryRate(me)) + " packets a cycle into the hold. A Data Siphon pulls more." + limit);
 	}
 
 	for (const fx::Box& r : w.rules) p.rect({ r.x0, midY(r), r.x1, midY(r) + 1.f }, ui::withAlpha(ui::plate, 0.6f));
@@ -2049,7 +2078,7 @@ void Hud::victoryPanel(fx::Painter& p, const fx::Box& area)
 			(rep.standing > 0 ? "+" : "") + std::to_string(rep.standing), {} });
 	if (rep.packets > 0)
 		lines.push_back({ Icon::Packets, ui::dim, "Lost packets adrift", std::to_string(rep.packets),
-			"Not in your hold yet: recover them from the subnet panel before they disperse." });
+			"Not in your hold yet: capture them from the subnet panel before they disperse." });
 
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
 	m_panels.push_back(area);	// the arena behind takes no clicks

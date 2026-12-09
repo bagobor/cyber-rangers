@@ -106,8 +106,10 @@
 - Lost packets live in `src/sim/salvage.cpp` (`tests/salvage_test.cpp`): the fields, recovery
   in `endTurn`, debris from `detail::deleted()`, selling and R&D analysis. Every random choice
   there comes from its own stream (seed, cycle, place); never draw from `World::rng` in it, so
-  seeds play as they did before salvage. `undock; recover` and `packets SUBNET N` show it
-  headless. `turns N` (debug) ends N turns at once without the player's battles, for
+  seeds play as they did before salvage. `undock; recover` and `packets SUBNET N [CYCLES]` show
+  it headless, and `holdroom N` leaves N units of hold free. The subnet panel reads a field
+  through `fieldValue()`, `recoveryPlan()` (pass the trip's cycles for a field seen from afar),
+  `recoverNeedsUndock()` and `bestBuyer()`; keep its numbers coming from them. `turns N` (debug) ends N turns at once without the player's battles, for
   screenshots of a later war.
 - Skills and experience live in `src/sim/skills.cpp` (`tests/skills_test.cpp`). Grant
   experience through `detail::gainXp()` so the specialization and the level news stay right;

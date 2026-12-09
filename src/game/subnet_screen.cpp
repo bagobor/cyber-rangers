@@ -109,14 +109,17 @@ void GameApp::syncSubnet()
 
 	// where the player can go
 	std::string go, note;
+	int away = here ? 0 : -1;	// the cycles the rig needs to get here; -1 when nothing says
 	out.go = Icon::Jump;
 	if (!here) {
 		if (me.travelling()) {
 			note = "Rig in transit";
 		} else if (w.linked(me.subnet, sel)) {
-			go = "JUMP HERE  " + count(jumpTurns(w, me.subnet, sel, &me), "cycle", "cycles");
+			away = jumpTurns(w, me.subnet, sel, &me);
+			go = "JUMP HERE  " + count(away, "cycle", "cycles");
 		} else if (const std::vector<int> route = findRoute(w, w.player, sel); !route.empty()) {
-			go = "PLOT ROUTE  " + count(int(route.size()), "jump", "jumps") + ", " + count(routeTurns(w, w.player, route), "cycle", "cycles");
+			away = routeTurns(w, w.player, route);
+			go = "PLOT ROUTE  " + count(int(route.size()), "jump", "jumps") + ", " + count(away, "cycle", "cycles");
 			out.go = Icon::Route;
 		} else {
 			note = "No charted route: explore toward it";
@@ -186,8 +189,18 @@ void GameApp::syncSubnet()
 	if (packets) {
 		text("Packets.Top.Title", "Lost packets");	// the haul below counts them
 		tint("Packets.Top.Title", ui::data);
+		// what the rig would pull out if it stayed: its hold and the field's time bound it,
+		// and a field that disperses loses the cycles the trip here takes
+		const RecoveryPlan plan = recoveryPlan(me, *field, std::max(0, away));
+		const int room = me.capacity - me.cargoUsed();
+		out.packetsAway = away;
 		show("Packets.Top.Left", field->cycles >= 0);
-		if (field->cycles >= 0) text("Packets.Top.Left", cyclesLeft(field->cycles));
+		if (field->cycles >= 0) {
+			text("Packets.Top.Left", cyclesLeft(field->cycles));
+			// amber when the field disperses before the rig could take what its hold has room for
+			tint("Packets.Top.Left", plan.units < std::min(field->total(), room) ? ui::warn : ui::dim);
+		}
+		text("Packets.Haul.Worth.N", thousands(fieldValue(*field)));
 		for (int k = 0; k < kSalvage; ++k) {
 			const std::string cell = "Packets.Haul.K" + std::to_string(k);
 			show(cell, field->units[size_t(k)] > 0);
@@ -198,16 +211,38 @@ void GameApp::syncSubnet()
 		show("Packets.Recover", here && !me.recovering);
 		show("Packets.Note", !here);
 		if (recovering) {
-			text("Packets.Act.Status", "Recovering " + std::to_string(recoveryRate(me)) + " a cycle");
+			text("Packets.Act.Status", "Capturing, " + count(plan.cycles, "cycle", "cycles") + " to go");
 			tint("Packets.Act.Status", ui::data);
 			find("Packets.Act.Stop")->setEnabled(!busy);
 		} else if (here) {
+			// from a dock the button undocks first: leaving costs nothing
+			// (a docked rig that still could not names the obstacle undocking leaves)
 			std::string why;
-			const bool can = canRecover(w, w.player, &why);
-			m_gui.setText(kContent + "Packets.Recover.Face.Text", can ? "RECOVER  " + std::to_string(recoveryRate(me)) + " a cycle" : "RECOVER  (" + why + ")");
+			const bool docked = me.docked >= 0;
+			out.recoverUndocks = docked && recoverNeedsUndock(w, w.player, &why);
+			const bool can = out.recoverUndocks || (!docked && canRecover(w, w.player, &why));
+			// the time it takes, as on the jump button; "12 of 18" when the rig cannot take them all
+			const std::string some = plan.units < field->total() ? std::to_string(plan.units) + " of " + std::to_string(field->total()) + ", " : std::string();
+			m_gui.setText(kContent + "Packets.Recover.Face.Text", can ? "CAPTURE  " + some + count(plan.cycles, "cycle", "cycles") : "CAPTURE  (" + why + ")");
 			out.recoverOn = can && !busy;
 			find("Packets.Recover.Button")->setEnabled(out.recoverOn);
-		tint("Packets.Recover.Face.Text", out.recoverOn ? ui::text : ui::dim);
+			tint("Packets.Recover.Face.Text", out.recoverOn ? ui::text : ui::dim);
+		} else {
+			// from afar: what the trip would bring, or the flag that says it brings nothing
+			std::string line = "Fly here to capture them.";
+			bool flag = false;
+			if (away >= 0 && room <= 0) {
+				line = "No room in your hold for them.";
+				flag = true;
+			} else if (away >= 0 && plan.units <= 0) {
+				line = "They disperse before you could arrive.";
+				flag = true;
+			} else if (away >= 0) {
+				line = "Fly here to capture " + (plan.units < field->total() ? std::to_string(plan.units) + " of " + std::to_string(field->total()) : std::string("them")) +
+					" in " + count(plan.cycles, "cycle", "cycles") + ".";
+			}
+			text("Packets.Note", line);
+			tint("Packets.Note", flag ? ui::warn : ui::dim);
 		}
 	}
 
@@ -388,10 +423,14 @@ void GameApp::syncSubnet()
 	if (visible("Packets")) {
 		out.packets = at("Packets");
 		out.packetsIcon = at("Packets.Top.Icon");
+		out.packetsTop = at("Packets.Top");
 		for (int k = 0; k < kSalvage; ++k) {
 			const std::string cell = "Packets.Haul.K" + std::to_string(k);
 			if (visible(cell)) out.haul.push_back({ k, at(cell), at(cell + ".Icon") });
 		}
+		out.packetsWorth = at("Packets.Haul.Worth");
+		out.packetsWorthIcon = at("Packets.Haul.Worth.Icon");
+		if (visible("Packets.Act")) out.recover = at("Packets.Act.Status");
 		if (visible("Packets.Recover")) out.recover = at("Packets.Recover");
 		if (visible("Packets.Note")) out.packetsNote = at("Packets.Note");
 		button("Packets.Act.Stop");
@@ -452,7 +491,9 @@ void GameApp::subnetCommand(const std::string& name, const std::vector<std::stri
 	} else if (name == "subnet.dive") {
 		if (here && canDive(w, &why) && m_hud.onDive) m_hud.onDive();
 	} else if (name == "subnet.recover") {
-		if (here && !toggleRecover(w, w.player, &why)) m_hud.toast(why, true);
+		if (!here) return;
+		if (recoverNeedsUndock(w, w.player)) orderUndock(w, w.player);	// the button says so in its tip
+		if (!toggleRecover(w, w.player, &why)) m_hud.toast(why, true);
 	} else if (name == "subnet.stop") {
 		me.recovering = false;
 	} else if (name == "subnet.dock" && !args.empty() && args[0].size() > 1 && here) {
