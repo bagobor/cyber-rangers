@@ -193,8 +193,10 @@ void GameApp::syncSubnet()
 	const PacketField* field = fieldIn(w, sel);
 	const bool packets = field && field->total() > 0;
 	show("Packets", packets);
+	std::string captureCounted;	// the CAPTURE label with the field's count, for a box the fit leaves no title
 	if (packets) {
-		show("Packets.Haul", true);	// the fit below may shed it
+		show("Packets.Top", true);	// the fit below may shed these two rows
+		show("Packets.Haul", true);
 		text("Packets.Top.Title", "Lost packets");	// the haul below counts them
 		tint("Packets.Top.Title", ui::data);
 		// what the rig would pull out if it stayed: its hold and the field's time bound it,
@@ -232,6 +234,7 @@ void GameApp::syncSubnet()
 			// the time it takes, as on the jump button; "12 of 18" when the rig cannot take them all
 			const std::string some = plan.units < field->total() ? std::to_string(plan.units) + " of " + std::to_string(field->total()) + ", " : std::string();
 			m_gui.setText(kContent + "Packets.Recover.Face.Text", can ? "CAPTURE  " + some + count(plan.cycles, "cycle", "cycles") : "CAPTURE  (" + why + ")");
+			if (can && some.empty()) captureCounted = "CAPTURE  " + count(field->total(), "packet", "packets") + ", " + count(plan.cycles, "cycle", "cycles");
 			out.recoverOn = can && !busy;
 			find("Packets.Recover.Button")->setEnabled(out.recoverOn);
 			tint("Packets.Recover.Face.Text", out.recoverOn ? ui::text : ui::dim);
@@ -392,9 +395,11 @@ void GameApp::syncSubnet()
 	auto bottom = [&](const std::string& name) { return m_gui.area(kContent + name).y1; };
 	// rows that only inform give way before a button drops: a hub's project line (for the
 	// servers under it), the packets' haul row, the rift's risk row, then its pay row. The
-	// haul and risk rows go before the pay row because a title keeps their headline. With
-	// the rig here the rift and packets boxes hold JACK IN and CAPTURE and a server row its
-	// Dock button; top down, each sheds what brings it inside the foot. Seen from another
+	// haul and risk rows go before the pay row because a title keeps their headline. Last
+	// go the "Servers" heading and the packets' title, whose count moves onto CAPTURE: with
+	// those a 572 px screen holds a rift, a field and three servers, the most a subnet has.
+	// With the rig here the rift and packets boxes hold JACK IN and CAPTURE and a server row
+	// its Dock button; top down, each sheds what brings it inside the foot. Seen from another
 	// subnet those boxes hold no button, and the column fits as before.
 	if (here) {
 		std::vector<std::string> keep;
@@ -408,7 +413,7 @@ void GameApp::syncSubnet()
 			}
 		std::vector<std::string> spare;
 		for (int i = servers - 1; i >= 0; --i) spare.push_back("Servers.S" + std::to_string(i) + ".Dev");
-		spare.insert(spare.end(), { "Packets.Haul", "Rift.Risk", "Rift.Pays" });
+		spare.insert(spare.end(), { "Packets.Haul", "Rift.Risk", "Rift.Pays", "Servers.Head", "Packets.Top" });
 		for (const std::string& item : keep) {
 			std::vector<std::string> gone;
 			for (const std::string& row : spare) {
@@ -434,6 +439,7 @@ void GameApp::syncSubnet()
 		}
 		if (packets && find("Packets")->getVisible() && !find("Packets.Haul")->getVisible())
 			text("Packets.Top.Title", count(field->total(), "lost packet", "lost packets"));
+		if (!captureCounted.empty() && !find("Packets.Top")->getVisible()) m_gui.setText(kContent + "Packets.Recover.Face.Text", captureCounted);
 		content->updateLayout();
 	}
 	// a box that still runs past the foot goes whole, and what lies below moves up into its place
@@ -554,8 +560,10 @@ void GameApp::syncSubnet()
 	}
 	if (visible("Packets")) {
 		out.packets = at("Packets");
-		out.packetsIcon = at("Packets.Top.Icon");
-		out.packetsTop = at("Packets.Top");
+		if (visible("Packets.Top")) {
+			out.packetsIcon = at("Packets.Top.Icon");
+			out.packetsTop = at("Packets.Top");
+		}
 		if (visible("Packets.Haul")) {
 			for (int k = 0; k < kSalvage; ++k) {
 				const std::string cell = "Packets.Haul.K" + std::to_string(k);

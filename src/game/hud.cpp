@@ -1004,7 +1004,7 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 
 	if (shows(w.packets)) {
 		p.roundRect(w.packets, glm::vec4(0.02f, 0.1f, 0.12f, 0.9f), 4.f, ui::withAlpha(ui::data, 0.6f), 1.f);
-		drawIcon(p, Icon::Packets, { w.packetsIcon.x0 + 8.f, midY(w.packetsIcon) }, 14.f, ui::data);
+		if (shows(w.packetsIcon)) drawIcon(p, Icon::Packets, { w.packetsIcon.x0 + 8.f, midY(w.packetsIcon) }, 14.f, ui::data);
 		const PacketField* field = fieldIn(m_w, selected);
 		for (const SubnetWindows::HaulCell& h : w.haul) {
 			// the kind, who pays most for it, and what else it is good for
@@ -1026,9 +1026,11 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		const std::string limit = !some ? std::string()
 			: plan.units == me.capacity - me.cargoUsed() ? " Your hold has room for " + std::to_string(plan.units) + " of these " + std::to_string(field->total()) + "."
 			: " The field disperses before you could take more than " + std::to_string(plan.units) + ".";
+		// a row the small screen's fit left out hands its number to the tip above or below it
 		if (shows(w.packetsTop) && field)
-			tip(w.packetsTop, field->cycles < 0 ? "Raw salvage, to sell or analyse. This field stays until someone captures it."
-												: "Raw salvage, to sell or analyse. Debris and crashed transfers disperse: capture them before the count runs out.");
+			tip(w.packetsTop, std::string(field->cycles < 0 ? "Raw salvage, to sell or analyse. This field stays until someone captures it."
+															: "Raw salvage, to sell or analyse. Debris and crashed transfers disperse: capture them before the count runs out.") +
+				(shows(w.packetsWorth) ? std::string() : " Worth about " + thousands(fieldValue(*field)) + " credits at base prices."));
 		if (shows(w.packetsWorth) && field) {
 			drawIcon(p, Icon::Credits, { w.packetsWorthIcon.x0 + 8.f, midY(w.packetsWorthIcon) }, 15.f, ui::warn);
 			tip(w.packetsWorth, "Worth about " + thousands(fieldValue(*field)) + " credits at base prices" +
@@ -1036,7 +1038,8 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		}
 		if (shows(w.recover) && field)
 			tip(w.recover, "Pulls " + std::to_string(recoveryRate(me)) + " packets a cycle into the hold while you stay. A Data Siphon pulls more." + limit +
-				(w.recoverUndocks ? " The rig undocks first." : ""));
+				(w.recoverUndocks ? " The rig undocks first." : "") +
+				(shows(w.packetsTop) || field->cycles < 0 ? std::string() : " The field disperses in " + count(field->cycles, "cycle", "cycles") + "."));
 		// from afar the note's own words carry a flag; the tip explains a plan
 		if (shows(w.packetsNote) && w.packetsAway >= 0 && plan.units > 0)
 			tip(w.packetsNote, "Once there, the rig pulls " + std::to_string(recoveryRate(me)) + " packets a cycle into the hold. A Data Siphon pulls more." + limit);

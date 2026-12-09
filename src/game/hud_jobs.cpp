@@ -79,7 +79,10 @@ std::string contractStatus(const Contract& c, const ContractOutlook& o, Contract
 		return count(o.away, "cycle", "cycles") + " away, only " + std::to_string(std::max(0, o.left)) + " left";
 	}
 	level = o.spare <= 1 ? ContractLevel::Tight : ContractLevel::Fine;
-	return count(o.away, "cycle", "cycles") + " away, " + (o.spare == 0 ? std::string("none") : std::to_string(o.spare)) + " to spare";
+	// with no charted route PLOT ROUTE cannot fly there yet: the row keeps what is to spare by
+	// the network's shortest way, and the tip gives that way's length
+	return (o.charted ? count(o.away, "cycle", "cycles") + " away, " : std::string("uncharted way, ")) +
+		(o.spare == 0 ? std::string("none") : std::to_string(o.spare)) + " to spare";
 }
 
 std::string contractTip(const World& w, const Contract& c, const ContractOutlook& o)
@@ -97,13 +100,17 @@ std::string contractTip(const World& w, const Contract& c, const ContractOutlook
 	case ContractKind::Bounty:
 		t = "Delete " + count(c.amount, "Purger swarm", "Purger swarms") + (c.target >= 0 ? " in " + w.subnets[size_t(c.target)].name : std::string(" anywhere")) + due;
 		if (c.target >= 0)
-			t += o.away == 0 ? std::string(" Your rig is there.") : o.away < 0 ? std::string(" No route there is open.") : " It is " + count(o.away, "cycle", "cycles") + " away.";
+			t += o.away == 0 ? std::string(" Your rig is there.") : o.away < 0 ? std::string(" No route there is open.")
+				: " It is " + count(o.away, "cycle", "cycles") + (o.charted ? " away." : " away, across subnets you have yet to chart.");
 		break;
 	case ContractKind::Quest: {
 		const QuestOffer* q = questOffer(w, c.quest);
 		return q ? q->blurb : std::string();
 	}
 	}
+	// the row says "uncharted way": the tip gives its length
+	if (c.kind != ContractKind::Bounty && !o.charted && o.away > 0)
+		t += " The shortest way is " + count(o.away, "cycle", "cycles") + ", across subnets you have yet to chart.";
 	const Faction f = serverFaction(w, c.issuer);
 	t += " Posted by " + w.servers[size_t(c.issuer)].name;
 	t += f == Faction::None ? std::string(".") : std::string(": a miss costs standing with ") + factionName(f) + ".";

@@ -2177,7 +2177,11 @@ to spare" for a delivery, amber at one cycle to spare or none, red as "only 1 le
 the trip is longer than the time, cyan "dock to deliver" in the target's subnet, and "2 of 3
 deleted, 9 cycles left" for a bounty. The numbers come from `contractOutlook()` in
 contracts.cpp, which counts a leg being flown and treats the deadline's own cycle as the last
-chance. The due cycle, the sealed load, who posted the job and what a miss costs sit in the
+chance. The trip is the one PLOT ROUTE flies (`findRoute()`: charted subnets only, around
+swarms), or the route under way when it leads there, so the row and the button agree. With no
+charted route the row reads "uncharted way, 5 to spare", counted by the network's shortest
+way, and the tip gives that way's length ("The shortest way is 4 cycles, across subnets you
+have yet to chart."); the JOBS tab's line counts the same trip. The due cycle, the sealed load, who posted the job and what a miss costs sit in the
 row's tip. A click on a row selects the subnet it leads to, and the row of the subnet in view
 stays lit. A row's two lines sit 18 px apart and the next row's title 26 px on, so each status
 reads with its own title; at 16 and 19 px the list ran together.
@@ -2189,14 +2193,17 @@ reads with its own title; at 16 and 19 px the list ran together.
   sends its row's name (`fx.cmd("subnet.dock", this.parent.parent.name)`).
 - **Fitting.** A long dug-in note wraps onto a second line. With the rig in the subnet, rows
   that inform give way before a button drops: a hub's project line (for the servers under
-  it), the packets' haul row, the rift's risk row, then its pay row. The rift and packets
-  boxes count for JACK IN and CAPTURE and a server row for its Dock button (a quarantined
-  subnet's dead buttons do not count). From the top down each sheds rows until it sits inside
-  the foot; when no row brings it in, the rows it shed come back. A title keeps the headline
-  of a row that went, in the map label's words: "Zero-Day Rift F, easy", "20 lost packets".
-  At 1240x572, the smallest screen, a subnet with a rift, a field and a hub shows all three
-  buttons; a second server has no room there. Seen from another subnet the boxes hold no
-  button and keep their rows. After that a box that would
+  it), the packets' haul row, the rift's risk row, its pay row, then the "Servers" heading
+  and the packets' title. The rift and packets boxes count for JACK IN and CAPTURE and a
+  server row for its Dock button (a quarantined subnet's dead buttons do not count). From the
+  top down each sheds rows until it sits inside the foot; when no row brings it in, the rows
+  it shed come back. A title keeps the headline of a row that went, in the map label's words:
+  "Zero-Day Rift F, easy", "20 lost packets"; with its title gone the button reads "CAPTURE
+  20 packets, 5 cycles". Tips keep the rest: the title's tip gives the field's worth, the
+  button's the cycles until it disperses. At 1240x572, the smallest screen, a subnet with a
+  rift, a field and three servers (the most a subnet holds) shows every button: 268 of the
+  280 px. Seen from another subnet the boxes hold no button and keep their rows. After that
+  a box that would
   run past the panel's foot (the jump button, the route, the rift, the packets) drops out
   whole and what lies below moves up. Servers come first after that: a hub's project line
   goes before its row does, and once a server row is cut the scanner shows nothing. The

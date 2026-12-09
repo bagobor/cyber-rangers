@@ -46,17 +46,21 @@ std::vector<int> contractsOf(const World& w, int agent);
 
 /// "Delivery to Lumvex Hub"
 std::string contractTitle(const World& w, const Contract& c);
-/// What to do and how far along it is: "8 sealed units to Lumvex Hub (Lumvex), about 4 cycles away".
+/// What to do and how far along it is: "Carry 8 sealed units to Lumvex Hub (Lumvex), 4 cycles
+/// away. Due cycle 14." The trip is contractOutlook()'s.
 std::string contractLine(const World& w, const Contract& c);
 
 /// The subnet a contract leads to: a delivery's or smuggling run's server's, a bounty's own
 /// when it names one; -1 for a bounty anywhere and for a quest.
 int contractSubnet(const World& w, const Contract& c);
 /// How a contract stands for its holder, from where the rig is now (for an offer: for the
-/// player, from the server that posts it).
+/// player, from the server that posts it). The player's trip is the one PLOT ROUTE flies
+/// (findRoute: charted subnets, around swarms), or the route under way when it leads there.
+/// An offer's trip and an AI's are the network's shortest way (travelCycles).
 struct ContractOutlook {
 	int subnet = -1;	///< contractSubnet()
 	int away = -1;		///< cycles to get there, a leg being flown included: 0 there, -1 with no way in or nowhere to go
+	bool charted = true;	///< false: the player holds it and has no charted route there; `away` is then the network's shortest way
 	bool timed = true;	///< false for a quest, which has no deadline
 	int left = 0;		///< cycles until the deadline; its own cycle still counts, so 0 is the last chance
 	int spare = 0;		///< cycles left over once the trip is made; negative: the rig cannot make it

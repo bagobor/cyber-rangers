@@ -213,6 +213,130 @@ TEST_CASE("a delivery's outlook: the trip, the time left and what is to spare")
 	CHECK(o.spare == o.left);
 }
 
+TEST_CASE("the player's trip is the route PLOT ROUTE flies: charted subnets only")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	chartAll(w);
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) a.alive = false;	// no swarm to steer around
+	const int here = w.me().subnet;
+	// a destination whose quickest way has a first stop the charts can lose, for a longer way round
+	bool found = false;
+	for (int s = 0; s < int(w.servers.size()) && !found; ++s) {
+		const int target = w.servers[size_t(s)].subnet;
+		const std::vector<int> quickest = findRoute(w, w.player, target);
+		if (quickest.size() < 2) continue;
+		World x = w;
+		x.charts[size_t(quickest.front())] = Chart::Hidden;
+		const std::vector<int> around = findRoute(x, x.player, target);
+		const int shortest = travelCycles(x, here, target, &x.me());
+		if (around.empty() || routeTurns(x, x.player, around) <= shortest) continue;
+		found = true;
+		Contract& c = x.contracts[size_t(findContract(x, id))];
+		c.target = s;
+		const ContractOutlook o = contractOutlook(x, c);
+		CHECK(o.charted);
+		CHECK(o.away == routeTurns(x, x.player, around));
+		CHECK(o.away > shortest);
+		CHECK(o.spare == o.left - o.away);
+	}
+	REQUIRE(found);
+}
+
+TEST_CASE("the player's trip goes around swarms where the planner does")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	chartAll(w);
+	int swarm = -1;
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) {
+			if (swarm < 0 && a.id != w.wardenPrime) swarm = a.id;
+			a.alive = false;
+		}
+	REQUIRE(swarm >= 0);
+	const int here = w.me().subnet;
+	// a destination whose quickest way has a first stop a swarm can hold, for a longer way round
+	bool found = false;
+	for (int s = 0; s < int(w.servers.size()) && !found; ++s) {
+		const int target = w.servers[size_t(s)].subnet;
+		const std::vector<int> quickest = findRoute(w, w.player, target);
+		if (quickest.size() < 2) continue;
+		World x = w;
+		Agent& held = x.agents[size_t(swarm)];
+		held.alive = true;
+		held.subnet = quickest.front();
+		held.destination = -1;
+		const std::vector<int> around = findRoute(x, x.player, target);
+		const int shortest = travelCycles(x, here, target, &x.me());
+		if (around.empty() || routeTurns(x, x.player, around) <= shortest) continue;
+		found = true;
+		Contract& c = x.contracts[size_t(findContract(x, id))];
+		c.target = s;
+		const ContractOutlook o = contractOutlook(x, c);
+		CHECK(o.charted);
+		CHECK(o.away == routeTurns(x, x.player, around));
+		CHECK(o.away > shortest);
+	}
+	REQUIRE(found);
+}
+
+TEST_CASE("with no charted route the outlook gives the network's shortest way and says so")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	chartAll(w);
+	const int here = w.me().subnet;
+	int far = -1;
+	for (int s = 0; s < int(w.servers.size()) && far < 0; ++s)
+		if (findRoute(w, w.player, w.servers[size_t(s)].subnet).size() >= 2) far = s;
+	REQUIRE(far >= 0);
+	c.target = far;
+	const int target = w.servers[size_t(far)].subnet;
+	CHECK(contractOutlook(w, c).charted);
+	// the charts lose every subnet between the rig and the destination
+	for (int i = 0; i < int(w.subnets.size()); ++i)
+		if (i != here && i != target) w.charts[size_t(i)] = Chart::Hidden;
+	REQUIRE(findRoute(w, w.player, target).empty());
+	const ContractOutlook o = contractOutlook(w, c);
+	CHECK_FALSE(o.charted);
+	CHECK(o.away == travelCycles(w, here, target, &w.me()));
+	CHECK(o.spare == o.left - o.away);
+	// in the destination's subnet no chart is needed
+	w.me().subnet = target;
+	CHECK(contractOutlook(w, c).charted);
+	CHECK(contractOutlook(w, c).away == 0);
+}
+
+TEST_CASE("under way, the trip counts the leg being flown and the plotted route after it")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	chartAll(w);
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) a.alive = false;
+	int far = -1;
+	for (int s = 0; s < int(w.servers.size()) && far < 0; ++s)
+		if (findRoute(w, w.player, w.servers[size_t(s)].subnet).size() >= 3) far = s;
+	REQUIRE(far >= 0);
+	c.target = far;
+	const int target = w.servers[size_t(far)].subnet;
+	const int whole = contractOutlook(w, c).away;
+	REQUIRE(orderRoute(w, w.player, target));
+	const Agent& me = w.me();
+	REQUIRE(me.travelling());
+	CHECK(contractOutlook(w, c).away == whole);
+	// hide the stops ahead, so a fresh plot from the leg's end finds no way: the route under way still counts
+	for (int stop : me.route)
+		if (stop != target) w.charts[size_t(stop)] = Chart::Hidden;
+	const ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.charted);
+	CHECK(o.away == whole);
+}
+
 TEST_CASE("a bounty's outlook has a trip only when it names a subnet; a quest has no deadline")
 {
 	World w = generate(1);

@@ -598,10 +598,11 @@ bool orderJump(World& w, int agent, int subnet, std::string* why = nullptr);
 /// in order, the first one linked to where it is. It goes around quarantined
 /// subnets and the Deep Subnet (either may be the end) and pays 4 cycles
 /// extra for a subnet with Purgers on the way. The player's routes keep to
-/// charted subnets. Empty when there is none.
-std::vector<int> findRoute(const World& w, int agent, int subnet);
-/// Cycles a route takes, jump by jump, for this rig.
-int routeTurns(const World& w, int agent, const std::vector<int>& route);
+/// charted subnets. Empty when there is none. `from` starts it in another
+/// subnet than the agent's own: where the leg it is flying ends.
+std::vector<int> findRoute(const World& w, int agent, int subnet, int from = -1);
+/// Cycles a route takes, jump by jump, for this rig; `from` as in findRoute().
+int routeTurns(const World& w, int agent, const std::vector<int>& route, int from = -1);
 /// Orders the first jump of findRoute() and keeps the rest in Agent::route:
 /// each arrival orders the next jump, unless hostiles are on the scanner or
 /// the next subnet has fallen, which halts the route.

@@ -301,16 +301,15 @@ std::string contractTitle(const World& w, const Contract& c)
 
 std::string contractLine(const World& w, const Contract& c)
 {
-	const int at = c.holder >= 0 ? whereNow(w.agents[size_t(c.holder)]) : w.servers[size_t(c.issuer)].subnet;
-	const Agent* rig = c.holder >= 0 ? &w.agents[size_t(c.holder)] : &w.me();
 	std::string line;
 	switch (c.kind) {
 	case ContractKind::Delivery:
 	case ContractKind::Smuggle: {
-		const int cycles = travelCycles(w, at, w.servers[size_t(c.target)].subnet, rig);
+		const ContractOutlook o = contractOutlook(w, c);	// the trip the subnet panel's row counts
 		line = "Carry " + std::to_string(c.amount) + (c.kind == ContractKind::Smuggle ? " units of contraband to " : " sealed units to ") +
 			serverWhere(w, c.target);
-		line += cycles == 0 ? ", here." : cycles < 0 ? ", no route open." : ", " + std::to_string(cycles) + " cycle" + (cycles == 1 ? "" : "s") + " away.";
+		line += o.away == 0 ? ", here." : o.away < 0 ? ", no route open."
+			: ", " + std::to_string(o.away) + " cycle" + (o.away == 1 ? "" : "s") + (o.charted ? " away." : " away across uncharted subnets.");
 		break;
 	}
 	case ContractKind::Bounty:
@@ -343,7 +342,21 @@ ContractOutlook contractOutlook(const World& w, const Contract& c)
 	if (o.subnet >= 0) {
 		const Agent& rig = c.holder >= 0 ? w.agents[size_t(c.holder)] : w.me();
 		const int from = c.holder >= 0 ? whereNow(rig) : w.servers[size_t(c.issuer)].subnet;
-		const int trip = travelCycles(w, from, o.subnet, &rig);
+		int trip = -1;
+		// the player's rig flies what its planner plots: charted subnets only, around swarms
+		// (findRoute). An offer and an AI's contract count the network's shortest way.
+		const bool plots = c.holder >= 0 && rig.kind == AgentKind::Player;
+		if (plots && from == o.subnet) trip = 0;
+		else if (plots) {
+			// a route under way that leads there is the one the rig flies
+			const auto stop = std::find(rig.route.begin(), rig.route.end(), o.subnet);
+			const std::vector<int> route = stop != rig.route.end() ? std::vector<int>(rig.route.begin(), stop + 1) : findRoute(w, rig.id, o.subnet, from);
+			if (!route.empty()) trip = routeTurns(w, rig.id, route, from);
+		}
+		if (trip < 0) {
+			trip = travelCycles(w, from, o.subnet, &rig);
+			o.charted = !plots || trip < 0;	// a way the charts do not show
+		}
 		if (trip >= 0) o.away = trip + (c.holder >= 0 && rig.travelling() ? rig.travelLeft : 0);
 	}
 	o.spare = o.left - std::max(0, o.away);

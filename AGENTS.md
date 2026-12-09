@@ -30,7 +30,9 @@
   headless run.
 - A held contract's trip, time left and cycles to spare come from `contractOutlook()` in
   `src/sim/contracts.cpp`; the subnet panel's rows (`contractStatus()`, `contractTip()` in
-  `src/game/hud_jobs.cpp`) read it, so keep the timing rule there. Headless on the default
+  `src/game/hud_jobs.cpp`) and the JOBS tab's `contractLine()` read it, so keep the timing
+  rule there. The player's trip is the planner's (`findRoute()` + `routeTurns()`), with
+  `charted == false` and `travelCycles()` when the charts show no way. Headless on the default
   seed: `dock 2; accept 1; accept 1; accept 1; undock` holds two deliveries and a bounty,
   `turns 7` makes one tight, `jump 15; turns 2` reaches a target, and `dock 25` is a darknet
   relay with a smuggling run.

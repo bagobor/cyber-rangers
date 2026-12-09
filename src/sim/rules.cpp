@@ -320,16 +320,17 @@ void reveal(World& w, int subnet)
 
 void chartAll(World& w) { w.charts.assign(w.subnets.size(), Chart::Visited); }
 
-std::vector<int> findRoute(const World& w, int id, int target)
+std::vector<int> findRoute(const World& w, int id, int target, int from)
 {
 	const Agent& a = w.agents[size_t(id)];
 	const int n = int(w.subnets.size());
-	if (target < 0 || target >= n || target == a.subnet) return {};
+	if (from < 0) from = a.subnet;
+	if (target < 0 || target >= n || target == from) return {};
 	const bool charts = a.kind == AgentKind::Player;	// the player knows only what it has charted
 	if (charts && !w.charted(target)) return {};
 	std::vector<int> cost(size_t(n), INT32_MAX), prev(size_t(n), -1);
 	std::vector<bool> done(size_t(n), false);
-	cost[size_t(a.subnet)] = 0;
+	cost[size_t(from)] = 0;
 	for (;;) {
 		int u = -1;
 		for (int i = 0; i < n; ++i)
@@ -350,15 +351,16 @@ std::vector<int> findRoute(const World& w, int id, int target)
 	}
 	if (prev[size_t(target)] < 0) return {};
 	std::vector<int> route;
-	for (int v = target; v != a.subnet; v = prev[size_t(v)]) route.push_back(v);
+	for (int v = target; v != from; v = prev[size_t(v)]) route.push_back(v);
 	std::reverse(route.begin(), route.end());
 	return route;
 }
 
-int routeTurns(const World& w, int id, const std::vector<int>& route)
+int routeTurns(const World& w, int id, const std::vector<int>& route, int from)
 {
 	const Agent& a = w.agents[size_t(id)];
-	int turns = 0, from = a.subnet;
+	if (from < 0) from = a.subnet;
+	int turns = 0;
 	for (int s : route) {
 		turns += jumpTurns(w, from, s, &a);
 		from = s;
