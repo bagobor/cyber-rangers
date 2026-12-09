@@ -174,6 +174,28 @@ layout smaller, down to 1240 by 572 window units, and turns touches into the gam
 (`src/game/game_touch.cpp`). A GitHub workflow
 (`.github/workflows/pages.yml`) builds it on every push and publishes `main` to GitHub Pages.
 
+#### Cloud saves
+
+A player who signs in with Google on the title screen keeps a copy of every save slot in
+Firestore, at `users/{uid}/saves/{slot}`, and finds the campaign in any other browser where they
+sign in. `web/cloud.js` does the work: it sends a slot a few seconds after the game saves it (or
+at once when the page hides), and on sign-in it compares each slot's local copy with the cloud's
+and keeps the newer one on both sides. The game still plays from IndexedDB, so it runs the same
+signed out or offline. Two browsers that play the same slot apart end with the one saved last.
+
+The game uses the Firebase project `cyber-rangers`: `web/firebase-config.js` names it, and
+`firebase.json` holds its Firestore and Google sign-in setup. Empty the `apiKey` in the config
+to turn cloud saves off. `firestore.rules` lets each player read and write their own five slots
+and nothing else; deploy a change to it with `firebase deploy --only firestore`.
+
+Google sign-in shows `cyber-rangers-support@googlegroups.com` as the support address. Sign-in
+works on the domains listed in the Firebase console (Authentication, Settings, Authorized
+domains): `bagobor.github.io` and `localhost`. A LAN address such as `192.168.0.208` can't sign
+in, so test cloud saves on localhost.
+
+Sign in with Apple can join later through the same Authentication page; it needs an Apple
+Developer membership.
+
 ## Play
 
 ```bash

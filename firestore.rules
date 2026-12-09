@@ -1,0 +1,28 @@
+rules_version = '2';
+// Cloud saves (web/cloud.js): each player reads and writes only their own save
+// slots, at users/{uid}/saves/{slot}. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/saves/{slot} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      // the game's own slots only (kSlots in src/game/game_app.cpp), so one
+      // player can't fill the database with documents
+      function knownSlot() {
+        return slot.matches('autosave|quicksave|slot[1-9]');
+      }
+      function validSave() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['data', 'savedAt'])
+          && d.keys().hasOnly(['data', 'savedAt'])
+          && d.data is string
+          && d.data.size() < 900000
+          && d.savedAt is number
+          && d.savedAt > 0;
+      }
+      allow read, delete: if owner();
+      allow create, update: if owner() && knownSlot() && validSave();
+    }
+  }
+}

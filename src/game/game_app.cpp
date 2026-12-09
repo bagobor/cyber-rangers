@@ -442,6 +442,8 @@ bool GameApp::saveSlot(const std::string& slot, bool quiet)
 #ifdef __EMSCRIPTEN__
 	// from the page's memory to IndexedDB, so the save outlives the tab
 	EM_ASM({ FS.syncfs(false, function(e) { if (e) console.warn('saves:', e); }); });
+	// and to the player's cloud copy when they signed in (web/cloud.js)
+	EM_ASM({ if (Module.cloudSaved) Module.cloudSaved(); });
 #endif
 	if (!quiet) {
 		const auto s = std::find_if(std::begin(kSlots), std::end(kSlots), [&](const auto& k) { return slot == k.first; });
@@ -1830,6 +1832,20 @@ void GameApp::frame(float dt, bool capture)
 		--m_checkSave;
 		autosaveIfChanged();
 	}
+#ifdef __EMSCRIPTEN__
+	// the page shows the cloud-save sign-in over the title screen only
+	const bool title = m_hud.menu == Hud::Menu::Title;
+	if (title != m_webTitle) {
+		m_webTitle = title;
+		EM_ASM({ if (Module.titleShown) Module.titleShown($0); }, title ? 1 : 0);
+	}
+#endif
+}
+
+void GameApp::webSavesChanged()
+{
+	const auto m = m_hud.menu;
+	if (m == Hud::Menu::Title || m == Hud::Menu::Save || m == Hud::Menu::Load) refreshSlots();
 }
 
 std::string GameApp::snapshot() const
@@ -1851,6 +1867,11 @@ EMSCRIPTEN_KEEPALIVE void cr_web_char(unsigned codepoint)
 EMSCRIPTEN_KEEPALIVE void cr_web_key(int glfwKey)
 {
 	if (cr::g_webApp) cr::g_webApp->webKey(glfwKey);
+}
+// web/cloud.js wrote a save it fetched from the player's cloud copy
+EMSCRIPTEN_KEEPALIVE void cr_web_saves_changed()
+{
+	if (cr::g_webApp) cr::g_webApp->webSavesChanged();
 }
 }
 #endif

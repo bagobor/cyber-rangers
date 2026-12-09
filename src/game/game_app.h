@@ -167,6 +167,8 @@ public:
 	void touchUp(int id, glm::vec2 p);
 	/// The browser's keyboard for a text field: a character, or backspace and enter.
 	void webChar(unsigned codepoint) { if (m_liveInput) onChar(codepoint); }
+	/// The page replaced save files from the cloud: list them again if a menu shows them.
+	void webSavesChanged();
 	void webKey(int glfwKey)
 	{
 		if (!m_liveInput) return;
@@ -239,6 +241,7 @@ private:
 	bool m_timed = false;		///< a scripted or headless run: fixed seeds, no random reroll
 	bool m_playing = false;		///< a campaign is on (not the title screen's backdrop)
 	std::string m_autosaved;	///< snapshot() when the autosave was last written or loaded
+	bool m_webTitle = false;	///< the title screen showed last frame (the page's sign-in follows it)
 	int m_checkSave = 0;		///< frames left to look for a change after a click or a key
 	Meshes m_meshes;
 	MapView m_map{ m_meshes };
