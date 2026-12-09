@@ -1,5 +1,6 @@
-// Lost packets in the HUD: the field box in the subnet panel and the docked
-// Salvage tab (selling, and analysis at R&D Sandboxes).
+// Lost packets in the HUD: the docked Salvage tab (selling, and analysis at R&D
+// Sandboxes). A field's box in the subnet panel is subnet_screen.cpp's windows over
+// Hud::subnetPanel's art.
 
 #include "game/hud.h"
 #include "game/hud_icons.h"
@@ -11,57 +12,6 @@
 #include <cstdio>
 
 namespace cr {
-
-namespace {
-
-const glm::vec4 kData{ 0.45f, 0.88f, 0.92f, 1.f };	///< lost packets in labels and boxes
-
-} // namespace
-
-float Hud::packetsBox(fx::Painter& p, const fx::Box& in, float y)
-{
-	const PacketField* f = fieldIn(m_w, selected);
-	if (!f || f->total() <= 0) return y;
-	const Agent& me = m_w.me();
-	const bool here = !me.travelling() && me.subnet == selected;
-	const fx::Box box{ in.x0, y, in.x1, y + (here ? 84.f : 78.f) };
-	p.roundRect(box, glm::vec4(0.02f, 0.1f, 0.12f, 0.9f), 4.f, ui::withAlpha(kData, 0.6f), 1.f);
-	const fx::Box t = box.inset(8.f);
-	chip(p, t.x0, t.y0 - 1.f, 18.f, Icon::Packets, "Lost packets  " + std::to_string(f->total()), kData, kData);
-	if (f->cycles >= 0)
-		p.text({ t.x0, t.y0, t.x1, t.y0 + 16.f }, std::to_string(f->cycles) + (f->cycles == 1 ? " cycle left" : " cycles left"), ui::dim,
-			fx::Align::Right, true);
-	// what the field holds
-	float x = t.x0;
-	for (int k = 0; k < kSalvage; ++k) {
-		if (f->units[size_t(k)] <= 0) continue;
-		const Salvage s = Salvage(k);
-		drawSalvage(p, s, { x + 10.f, t.y0 + 31.f }, 20.f);
-		const std::string n = std::to_string(f->units[size_t(k)]);
-		p.text({ x + 24.f, t.y0 + 22.f, x + 60.f, t.y0 + 40.f }, n, ui::text, fx::Align::Left, true);
-		tip({ x, t.y0 + 20.f, x + 24.f + p.textWidth(n, true), t.y0 + 42.f }, salvageName(s));
-		x += 34.f + p.textWidth(n, true);
-	}
-	const fx::Box action{ t.x0, t.y1 - 24.f, t.x1, t.y1 };
-	if (here) {
-		std::string why;
-		if (me.recovering) {
-			p.text({ t.x0, action.y0, t.x1 - 80.f, action.y1 }, "Recovering " + std::to_string(recoveryRate(me)) + " a cycle", kData,
-				fx::Align::Left, true);
-			if (button(p, { t.x1 - 72.f, action.y0, t.x1, action.y1 }, "STOP", !busy)) m_w.me().recovering = false;
-		} else {
-			const bool can = canRecover(m_w, m_w.player, &why) && !busy;
-			const std::string label = can ? "RECOVER  " + std::to_string(recoveryRate(me)) + " a cycle" : "RECOVER  (" + why + ")";
-			if (button(p, action, Icon::Packets, label, can, true) && !toggleRecover(m_w, m_w.player, &why)) toast(why, true);
-			tip(action, "Pull packets into the hold each cycle you stay. A Data Siphon pulls more.");
-		}
-	} else {
-		const fx::Box line{ t.x0, t.y1 - 18.f, t.x1, t.y1 };
-		p.text(line, "Fly here to recover them.", ui::dim, fx::Align::Left, true);
-		tip(line, "Raw salvage, to sell or analyse.");
-	}
-	return box.y1 + 10.f;
-}
 
 void Hud::salvageTab(fx::Painter& p, const fx::Box& in, float y)
 {

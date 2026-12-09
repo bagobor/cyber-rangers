@@ -1,0 +1,32 @@
+<?xml version="1.0" ?>
+<!-- Who the subnet panel's scanner sees (gui/subnet.xml): an icon, a name and a
+     hull bar. The HUD paints the icon and the bar. -->
+<WindowBase name="" file="">
+	<Properties>
+		<Width>grow</Width>
+		<Height>18</Height>
+		<Layout>row</Layout>
+		<ChildAlign>left | vcenter</ChildAlign>
+	</Properties>
+	<Children>
+		<WindowBase name="Icon">
+			<Properties>
+				<Width>20</Width>
+				<Height>18</Height>
+			</Properties>
+		</WindowBase>
+		<Label name="Name" file="gui\cr\cell.xml">
+			<Properties>
+				<Text> </Text>
+				<Width>grow</Width>
+				<Height>18</Height>
+			</Properties>
+		</Label>
+		<WindowBase name="Hull">
+			<Properties>
+				<Width>56</Width>
+				<Height>18</Height>
+			</Properties>
+		</WindowBase>
+	</Children>
+</WindowBase>

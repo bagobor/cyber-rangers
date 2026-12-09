@@ -30,6 +30,7 @@ inline const glm::vec4 warn{ 1.f, 0.75f, 0.25f, 1.f };
 inline const glm::vec4 energy{ 0.92f, 1.f, 0.45f, 1.f };	///< the energy core and its store
 inline const glm::vec4 bad{ 1.f, 0.3f, 0.35f, 1.f };
 inline const glm::vec4 carrierCore{ 1.f, 0.5f, 0.85f, 1.f };	///< carrier cores and the prototype lab
+inline const glm::vec4 data{ 0.45f, 0.88f, 0.92f, 1.f };	///< lost packets in labels and boxes
 /// The Carrier's shield layers, on its bars and in the arena: the outer deflector, the inner barrier.
 inline const glm::vec4 shieldLayer[2]{ { 0.3f, 0.85f, 1.f, 1.f }, { 0.62f, 0.5f, 1.f, 1.f } };
 inline const glm::vec4 corrupt{ 1.f, 0.2f, 0.62f, 1.f };	///< Purger corruption in the player's rig
@@ -50,6 +51,15 @@ inline glm::vec4 strainColor(int strain)
 		{ 1.f, 0.45f, 0.1f, 1.f }, { 0.55f, 1.f, 0.2f, 1.f }, { 0.75f, 0.25f, 1.f, 1.f }, { 1.f, 0.8f, 0.18f, 1.f },
 		{ 0.45f, 0.42f, 1.f, 1.f } };
 	return c[strain < 0 ? 0 : strain > 7 ? 7 : strain];
+}
+/// A hub's tech tier: grey T1, blue T2, violet T3.
+inline glm::vec4 tierColor(int tier)
+{
+	switch (tier) {
+	case 1: return { 0.62f, 0.7f, 0.76f, 1.f };
+	case 3: return { 0.78f, 0.55f, 1.f, 1.f };
+	default: return { 0.35f, 0.8f, 1.f, 1.f };
+	}
 }
 inline const glm::vec4 button{ 0.06f, 0.2f, 0.27f, 1.f };
 inline const glm::vec4 buttonHot{ 0.1f, 0.33f, 0.43f, 1.f };

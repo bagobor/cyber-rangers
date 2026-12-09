@@ -1,0 +1,716 @@
+<?xml version="1.0" ?>
+<!-- The subnet panel on the map's left: the subnet the player picked, who holds it,
+     how to get there, its rift and lost packets, its servers, who is on the scanner
+     and, at the foot, the player's contracts. subnet_screen.cpp fills the windows
+     and handles their buttons; the HUD paints the plate round them and the art
+     under them (icons, bars, boxes, tier badges) and the tips. Rows come from
+     gui/cr/server.xml, contact.xml and contract.xml. -->
+<root>
+	<Children>
+		<Panel name="Subnet" file="editor\view.xml">
+			<Properties>
+				<Area>0 0 290 600</Area>
+				<Visible>false</Visible>
+			</Properties>
+			<Children>
+				<WindowBase name="Content">
+					<Properties>
+						<Area>0 0 290 600</Area>
+						<Layout>column</Layout>
+						<Height>fit</Height>
+						<Gap>8</Gap>
+					</Properties>
+					<Children>
+						<WindowBase name="Head">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+							</Properties>
+							<Children>
+								<Label name="Name" file="gui\cr\line.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>22</Height>
+									</Properties>
+								</Label>
+								<Label name="Owner" file="gui\cr\cell.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Infection">
+							<Properties>
+								<Width>grow</Width>
+								<Height>18</Height>
+								<Layout>row</Layout>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="Icon">
+									<Properties>
+										<Width>20</Width>
+										<Height>18</Height>
+									</Properties>
+								</WindowBase>
+								<Label name="State" file="gui\cr\cell.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>110</Width>
+										<Height>18</Height>
+									</Properties>
+								</Label>
+								<WindowBase name="Bar">
+									<Properties>
+										<Width>grow</Width>
+										<Height>18</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<Label name="DugIn" file="gui\cr\note.xml">
+							<Properties>
+								<Text> </Text>
+								<Width>grow</Width>
+								<Height>fit 18 60</Height>
+								<Formatting>WordWrapLeftAligned</Formatting>
+							</Properties>
+						</Label>
+						<WindowBase name="Counts">
+							<Properties>
+								<Width>grow</Width>
+								<Height>26</Height>
+								<Layout>row</Layout>
+								<Gap>20</Gap>
+								<ChildAlign>left | top</ChildAlign>
+							</Properties>
+							<Children>
+								<WindowBase name="C0">
+									<Properties>
+										<Width>fit</Width>
+										<Height>18</Height>
+										<Layout>row</Layout>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<WindowBase name="Icon">
+											<Properties>
+												<Width>20</Width>
+												<Height>18</Height>
+											</Properties>
+										</WindowBase>
+										<Label name="N" file="gui\cr\cell.xml">
+											<Properties>
+												<Text>0</Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="C1">
+									<Properties>
+										<Width>fit</Width>
+										<Height>18</Height>
+										<Layout>row</Layout>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<WindowBase name="Icon">
+											<Properties>
+												<Width>20</Width>
+												<Height>18</Height>
+											</Properties>
+										</WindowBase>
+										<Label name="N" file="gui\cr\cell.xml">
+											<Properties>
+												<Text>0</Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="C2">
+									<Properties>
+										<Width>fit</Width>
+										<Height>18</Height>
+										<Layout>row</Layout>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<WindowBase name="Icon">
+											<Properties>
+												<Width>20</Width>
+												<Height>18</Height>
+											</Properties>
+										</WindowBase>
+										<Label name="N" file="gui\cr\cell.xml">
+											<Properties>
+												<Text>0</Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="C3">
+									<Properties>
+										<Width>fit</Width>
+										<Height>18</Height>
+										<Layout>row</Layout>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<WindowBase name="Icon">
+											<Properties>
+												<Width>20</Width>
+												<Height>18</Height>
+											</Properties>
+										</WindowBase>
+										<Label name="N" file="gui\cr\cell.xml">
+											<Properties>
+												<Text>0</Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Go">
+							<Properties>
+								<Area>0 0 290 28</Area>
+								<Width>grow</Width>
+								<Height>28</Height>
+							</Properties>
+							<Children>
+								<Button name="Button" file="gui\cr\hudaccent.xml">
+									<Properties>
+										<Text />
+										<Area>0 0 290 28</Area>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("subnet.go")</On_Clicked>
+									</Events>
+								</Button>
+								<WindowBase name="Face">
+									<Properties>
+										<Area>0 0 290 28</Area>
+										<Layout>row</Layout>
+										<Gap>5</Gap>
+										<ChildAlign>hcenter | vcenter</ChildAlign>
+										<IgnoreInputEvents>true</IgnoreInputEvents>
+									</Properties>
+									<Children>
+										<WindowBase name="Icon">
+											<Properties>
+												<Width>20</Width>
+												<Height>20</Height>
+												<IgnoreInputEvents>true</IgnoreInputEvents>
+											</Properties>
+											<Events>
+												<On_Draw>fx.draw("Subnet.Content.Go.Face.Icon")</On_Draw>
+											</Events>
+										</WindowBase>
+										<Label name="Text" file="gui\cr\line.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>fit</Width>
+												<Height>20</Height>
+												<IgnoreInputEvents>true</IgnoreInputEvents>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<Label name="Travel" file="gui\cr\note.xml">
+							<Properties>
+								<Text> </Text>
+								<Width>grow</Width>
+								<Height>18</Height>
+							</Properties>
+						</Label>
+						<WindowBase name="Route">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+								<Gap>4</Gap>
+							</Properties>
+							<Children>
+								<Label name="Line" file="gui\cr\slot.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>16</Height>
+										<Font>editorsmall</Font>
+									</Properties>
+								</Label>
+								<Button name="Cancel" file="gui\cr\hudbutton.xml">
+									<Properties>
+										<Text>CANCEL ROUTE</Text>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("subnet.cancel")</On_Clicked>
+									</Events>
+								</Button>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Rift">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+								<Padding>8</Padding>
+								<Gap>2</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="Top">
+									<Properties>
+										<Width>grow</Width>
+										<Height>16</Height>
+										<Layout>row</Layout>
+									</Properties>
+									<Children>
+										<Label name="Title" file="gui\cr\cell.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+										<Label name="Left" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+												<Formatting>RightAligned</Formatting>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<Label name="Risk" file="gui\cr\cell.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+								<Label name="Cache" file="gui\cr\note.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>fit 16 60</Height>
+										<Formatting>WordWrapLeftAligned</Formatting>
+									</Properties>
+								</Label>
+								<WindowBase name="Space">
+									<Properties>
+										<Width>grow</Width>
+										<Height>2</Height>
+									</Properties>
+								</WindowBase>
+								<Button name="Dive" file="gui\cr\hudaccent.xml">
+									<Properties>
+										<Text>DIVE INTO THE RIFT</Text>
+										<Width>grow</Width>
+										<Height>26</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("subnet.dive")</On_Clicked>
+									</Events>
+								</Button>
+								<Label name="Note" file="gui\cr\note.xml">
+									<Properties>
+										<Text>Jump here to dive in.</Text>
+										<Width>grow</Width>
+										<Height>26</Height>
+									</Properties>
+								</Label>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Packets">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+								<Padding>8</Padding>
+								<Gap>2</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="Top">
+									<Properties>
+										<Width>grow</Width>
+										<Height>18</Height>
+										<Layout>row</Layout>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<WindowBase name="Icon">
+											<Properties>
+												<Width>20</Width>
+												<Height>18</Height>
+											</Properties>
+										</WindowBase>
+										<Label name="Title" file="gui\cr\cell.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+										<Label name="Left" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+												<Formatting>RightAligned</Formatting>
+											</Properties>
+										</Label>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Haul">
+									<Properties>
+										<Width>grow</Width>
+										<Height>22</Height>
+										<Layout>row</Layout>
+										<Gap>10</Gap>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<WindowBase name="K0">
+											<Properties>
+												<Width>fit</Width>
+												<Height>22</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>24</Width>
+														<Height>22</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="N" file="gui\cr\cell.xml">
+													<Properties>
+														<Text>0</Text>
+														<Width>fit</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+											</Children>
+										</WindowBase>
+										<WindowBase name="K1">
+											<Properties>
+												<Width>fit</Width>
+												<Height>22</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>24</Width>
+														<Height>22</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="N" file="gui\cr\cell.xml">
+													<Properties>
+														<Text>0</Text>
+														<Width>fit</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+											</Children>
+										</WindowBase>
+										<WindowBase name="K2">
+											<Properties>
+												<Width>fit</Width>
+												<Height>22</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>24</Width>
+														<Height>22</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="N" file="gui\cr\cell.xml">
+													<Properties>
+														<Text>0</Text>
+														<Width>fit</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+											</Children>
+										</WindowBase>
+										<WindowBase name="K3">
+											<Properties>
+												<Width>fit</Width>
+												<Height>22</Height>
+												<Layout>row</Layout>
+												<ChildAlign>left | vcenter</ChildAlign>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>24</Width>
+														<Height>22</Height>
+													</Properties>
+												</WindowBase>
+												<Label name="N" file="gui\cr\cell.xml">
+													<Properties>
+														<Text>0</Text>
+														<Width>fit</Width>
+														<Height>16</Height>
+													</Properties>
+												</Label>
+											</Children>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Act">
+									<Properties>
+										<Width>grow</Width>
+										<Height>24</Height>
+										<Layout>row</Layout>
+										<Gap>8</Gap>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<Label name="Status" file="gui\cr\cell.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+										<Button name="Stop" file="gui\cr\hudbutton.xml">
+											<Properties>
+												<Text>STOP</Text>
+												<Width>72</Width>
+												<Height>24</Height>
+											</Properties>
+											<Events>
+												<On_Clicked>fx.cmd("subnet.stop")</On_Clicked>
+											</Events>
+										</Button>
+									</Children>
+								</WindowBase>
+								<WindowBase name="Recover">
+									<Properties>
+										<Area>0 0 290 24</Area>
+										<Width>grow</Width>
+										<Height>24</Height>
+									</Properties>
+									<Children>
+										<Button name="Button" file="gui\cr\hudaccent.xml">
+											<Properties>
+												<Text />
+												<Area>0 0 290 24</Area>
+											</Properties>
+											<Events>
+												<On_Clicked>fx.cmd("subnet.recover")</On_Clicked>
+											</Events>
+										</Button>
+										<WindowBase name="Face">
+											<Properties>
+												<Area>0 0 290 24</Area>
+												<Layout>row</Layout>
+												<Gap>5</Gap>
+												<ChildAlign>hcenter | vcenter</ChildAlign>
+												<IgnoreInputEvents>true</IgnoreInputEvents>
+											</Properties>
+											<Children>
+												<WindowBase name="Icon">
+													<Properties>
+														<Width>20</Width>
+														<Height>20</Height>
+														<IgnoreInputEvents>true</IgnoreInputEvents>
+													</Properties>
+													<Events>
+														<On_Draw>fx.draw("Subnet.Content.Packets.Recover.Face.Icon")</On_Draw>
+													</Events>
+												</WindowBase>
+												<Label name="Text" file="gui\cr\cell.xml">
+													<Properties>
+														<Text> </Text>
+														<Width>fit</Width>
+														<Height>16</Height>
+														<IgnoreInputEvents>true</IgnoreInputEvents>
+													</Properties>
+												</Label>
+											</Children>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<Label name="Note" file="gui\cr\note.xml">
+									<Properties>
+										<Text>Fly here to recover them.</Text>
+										<Width>grow</Width>
+										<Height>18</Height>
+									</Properties>
+								</Label>
+							</Children>
+						</WindowBase>
+						<WindowBase name="Servers">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+								<Gap>4</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="Head">
+									<Properties>
+										<Width>grow</Width>
+										<Height>16</Height>
+										<Layout>row</Layout>
+										<Gap>8</Gap>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<Label name="Label" file="gui\cr\heading.xml">
+											<Properties>
+												<Text>Servers</Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+										<WindowBase name="Rule">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<Label name="Note" file="gui\cr\note.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>18</Height>
+									</Properties>
+								</Label>
+								<WindowBase name="S0" file="gui\cr\server.xml" />
+								<WindowBase name="S1" file="gui\cr\server.xml" />
+								<WindowBase name="S2" file="gui\cr\server.xml" />
+								<WindowBase name="S3" file="gui\cr\server.xml" />
+								<WindowBase name="S4" file="gui\cr\server.xml" />
+								<WindowBase name="S5" file="gui\cr\server.xml" />
+							</Children>
+						</WindowBase>
+						<WindowBase name="Scanner">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>column</Layout>
+								<Gap>2</Gap>
+							</Properties>
+							<Children>
+								<WindowBase name="Head">
+									<Properties>
+										<Width>grow</Width>
+										<Height>18</Height>
+										<Layout>row</Layout>
+										<Gap>8</Gap>
+										<ChildAlign>left | vcenter</ChildAlign>
+									</Properties>
+									<Children>
+										<Label name="Label" file="gui\cr\heading.xml">
+											<Properties>
+												<Text>On the scanner</Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
+										<WindowBase name="Rule">
+											<Properties>
+												<Width>grow</Width>
+												<Height>16</Height>
+											</Properties>
+										</WindowBase>
+									</Children>
+								</WindowBase>
+								<WindowBase name="R0" file="gui\cr\contact.xml" />
+								<WindowBase name="R1" file="gui\cr\contact.xml" />
+								<WindowBase name="R2" file="gui\cr\contact.xml" />
+								<WindowBase name="R3" file="gui\cr\contact.xml" />
+								<WindowBase name="R4" file="gui\cr\contact.xml" />
+								<WindowBase name="R5" file="gui\cr\contact.xml" />
+								<WindowBase name="R6" file="gui\cr\contact.xml" />
+								<WindowBase name="R7" file="gui\cr\contact.xml" />
+								<WindowBase name="R8" file="gui\cr\contact.xml" />
+								<WindowBase name="R9" file="gui\cr\contact.xml" />
+								<WindowBase name="R10" file="gui\cr\contact.xml" />
+								<WindowBase name="R11" file="gui\cr\contact.xml" />
+								<WindowBase name="R12" file="gui\cr\contact.xml" />
+								<WindowBase name="R13" file="gui\cr\contact.xml" />
+								<WindowBase name="R14" file="gui\cr\contact.xml" />
+								<WindowBase name="R15" file="gui\cr\contact.xml" />
+								<WindowBase name="R16" file="gui\cr\contact.xml" />
+								<WindowBase name="R17" file="gui\cr\contact.xml" />
+								<WindowBase name="R18" file="gui\cr\contact.xml" />
+								<WindowBase name="R19" file="gui\cr\contact.xml" />
+								<WindowBase name="R20" file="gui\cr\contact.xml" />
+								<WindowBase name="R21" file="gui\cr\contact.xml" />
+								<WindowBase name="R22" file="gui\cr\contact.xml" />
+								<WindowBase name="R23" file="gui\cr\contact.xml" />
+							</Children>
+						</WindowBase>
+					</Children>
+				</WindowBase>
+				<WindowBase name="Contracts">
+					<Properties>
+						<Area>0 0 290 200</Area>
+						<Layout>column</Layout>
+						<Height>fit</Height>
+						<Gap>2</Gap>
+					</Properties>
+					<Children>
+						<WindowBase name="Head">
+							<Properties>
+								<Width>grow</Width>
+								<Height>16</Height>
+								<Layout>row</Layout>
+								<Gap>8</Gap>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<Label name="Label" file="gui\cr\heading.xml">
+									<Properties>
+										<Text>Your contracts</Text>
+										<Width>fit</Width>
+										<Height>16</Height>
+									</Properties>
+								</Label>
+								<WindowBase name="Rule">
+									<Properties>
+										<Width>grow</Width>
+										<Height>16</Height>
+									</Properties>
+								</WindowBase>
+							</Children>
+						</WindowBase>
+						<WindowBase name="C0" file="gui\cr\contract.xml" />
+						<WindowBase name="C1" file="gui\cr\contract.xml" />
+						<WindowBase name="C2" file="gui\cr\contract.xml" />
+					</Children>
+				</WindowBase>
+			</Children>
+		</Panel>
+	</Children>
+</root>

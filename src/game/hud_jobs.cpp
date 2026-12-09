@@ -24,30 +24,9 @@ std::string cycleName(int c)
 	return buf;
 }
 
-/// "2 of 3 deleted, due C031" or "3 cycles away, due C031"
-std::string shortStatus(const World& w, const Contract& c)
-{
-	std::string s;
-	if (c.kind == ContractKind::Bounty) s = std::to_string(c.progress) + " of " + std::to_string(c.amount) + " deleted";
-	else if (c.kind == ContractKind::Quest) return "console open";
-	else {
-		const Agent& me = w.me();
-		const int at = me.travelling() ? me.destination : me.subnet;
-		const int cycles = travelCycles(w, at, w.servers[size_t(c.target)].subnet, &me);
-		s = cycles == 0 ? "dock to deliver" : cycles < 0 ? "no route open" : std::to_string(cycles) + (cycles == 1 ? " cycle away" : " cycles away");
-	}
-	const int left = c.deadline - w.cycle;
-	return s + ", due " + cycleName(c.deadline) + (left <= 2 ? "!" : "");
-}
+} // namespace
 
-/// The subnet a held contract leads to, or -1.
-int contractSubnet(const World& w, const Contract& c)
-{
-	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) return w.servers[size_t(c.target)].subnet;
-	if (c.kind == ContractKind::Bounty) return c.target;
-	return -1;
-}
-
+/// Lines of `text` no wider than `width`; a newline starts a new paragraph.
 std::vector<std::string> wrapLines(const fx::Painter& p, const std::string& text, float width, bool small)
 {
 	std::vector<std::string> out;
@@ -76,6 +55,33 @@ std::vector<std::string> wrapLines(const fx::Painter& p, const std::string& text
 	}
 	return out;
 }
+
+/// "2 of 3 deleted, due C031" or "3 cycles away, due C031"
+std::string shortStatus(const World& w, const Contract& c)
+{
+	std::string s;
+	if (c.kind == ContractKind::Bounty) s = std::to_string(c.progress) + " of " + std::to_string(c.amount) + " deleted";
+	else if (c.kind == ContractKind::Quest) return "console open";
+	else {
+		const Agent& me = w.me();
+		const int at = me.travelling() ? me.destination : me.subnet;
+		const int cycles = travelCycles(w, at, w.servers[size_t(c.target)].subnet, &me);
+		s = cycles == 0 ? "dock to deliver" : cycles < 0 ? "no route open" : std::to_string(cycles) + (cycles == 1 ? " cycle away" : " cycles away");
+	}
+	const int left = c.deadline - w.cycle;
+	return s + ", due " + cycleName(c.deadline) + (left <= 2 ? "!" : "");
+}
+
+namespace {
+
+/// The subnet a held contract leads to, or -1.
+int contractSubnet(const World& w, const Contract& c)
+{
+	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) return w.servers[size_t(c.target)].subnet;
+	if (c.kind == ContractKind::Bounty) return c.target;
+	return -1;
+}
+
 
 } // namespace
 
@@ -156,24 +162,6 @@ void Hud::jobsTab(fx::Painter& p, const fx::Box& in, float y)
 		paragraph(p, in, y, "Smuggled cargo is contraband: Coalition security may scan your hold in any subnet it guards, unless you sit docked at a relay.",
 			ui::warn, true, 15.f);
 	}
-}
-
-float Hud::contractsBox(fx::Painter& p, const fx::Box& in)
-{
-	const std::vector<int> held = contractsOf(m_w, m_w.player);
-	if (held.empty()) return in.y1;
-	float y = in.y1 - 20.f - 32.f * float(held.size());
-	const float top = y;
-	y = section(p, in, y, "Your contracts") - 2.f;
-	for (int index : held) {
-		const Contract& c = m_w.contracts[size_t(index)];
-		const bool urgent = c.kind != ContractKind::Quest && c.deadline - m_w.cycle <= 2;
-		p.diamond({ in.x0 + 4.f, y + 8.f }, 4.f, ui::cyan);
-		p.text({ in.x0 + 14.f, y, in.x1, y + 15.f }, contractTitle(m_w, c), ui::text, fx::Align::Left, true);
-		p.text({ in.x0 + 14.f, y + 14.f, in.x1, y + 29.f }, shortStatus(m_w, c), urgent ? ui::warn : ui::dim, fx::Align::Left, true);
-		y += 32.f;
-	}
-	return top - 12.f;
 }
 
 void Hud::jobMarkers(fx::Painter& p, const fx::Box& area)

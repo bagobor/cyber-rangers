@@ -84,6 +84,9 @@ private:
 	void frameMap(bool glide = false, bool onPlayer = false);
 	void draw(const std::string& panel, const fx::Box& area);
 	// the docked panel's market (market_screen.cpp)
+	/// The subnet panel's windows (subnet_screen.cpp): filled, fitted and read into Hud::subnetWindows.
+	void syncSubnet();
+	void subnetCommand(const std::string& name, const std::vector<std::string>& args);
 	void syncMarket();
 	void syncShop();
 	void marketCommand(const std::string& name, int row, int count);

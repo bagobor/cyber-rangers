@@ -1,0 +1,27 @@
+<?xml version="1.0" ?>
+<!-- One of the player's contracts at the foot of the subnet panel
+     (gui/subnet.xml): what it is and how it stands. The HUD paints the diamond. -->
+<WindowBase name="" file="">
+	<Properties>
+		<Width>grow</Width>
+		<Height>fit</Height>
+		<Layout>column</Layout>
+		<Padding>14 0 0 0</Padding>
+	</Properties>
+	<Children>
+		<Label name="Title" file="gui\cr\cell.xml">
+			<Properties>
+				<Text> </Text>
+				<Width>grow</Width>
+				<Height>15</Height>
+			</Properties>
+		</Label>
+		<Label name="Status" file="gui\cr\note.xml">
+			<Properties>
+				<Text> </Text>
+				<Width>grow</Width>
+				<Height>15</Height>
+			</Properties>
+		</Label>
+	</Children>
+</WindowBase>

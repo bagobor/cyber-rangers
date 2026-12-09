@@ -133,8 +133,8 @@
   with `Hud::panel()` and its sections with `Hud::section()` (sentence case), not with ad hoc
   caps labels. `move X Y` places the cursor headless, so a picture can show the hover card.
 - HUD icons live in `src/game/hud_icons.cpp`: vector shapes drawn with the painter, one colour,
-  on a 16-unit square. Prefer an icon and a number with a `tip()` naming it over a text label;
-  `chip()` draws one inline, `Hud::stats()` a row of them, and `button()` takes an icon.
+  on a 16-unit square. Prefer an icon and a number with a `tip()` naming it over a text label (a tip wraps past
+  `Hud::kTipWidth`); `chip()` draws one inline, `Hud::stats()` a row of them, and `button()` takes an icon.
 - A player's crash goes through `crashPlayer()` in `src/sim/rules.cpp` (tests in
   `tests/battle_test.cpp`): it restores the newest clean `DockSnapshot`, which
   `detail::leaveDock()` writes. Move the player out of a dock only through `leaveDock()`.

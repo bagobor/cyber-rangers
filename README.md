@@ -477,4 +477,5 @@ script never touches your own:
   with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across. Keep trim
 parts on the body's surface: a neon part that floats free of the hull reads as debris once the
 model moves.
-- **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`.
+- **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`. The subnet
+  panel, the market and the shop, and the menus are gamegui layouts in `data/gui` (docs/DESIGN.md).

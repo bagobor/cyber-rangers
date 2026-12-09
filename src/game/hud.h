@@ -29,6 +29,12 @@
 
 namespace cr {
 
+/// A held contract's state in a few words: "2 of 3 deleted, due C031" (hud_jobs.cpp).
+std::string shortStatus(const World& w, const Contract& c);
+
+/// `text` broken at spaces into lines no wider than `width` in the painter's font (hud_jobs.cpp).
+std::vector<std::string> wrapLines(const fx::Painter& p, const std::string& text, float width, bool small);
+
 /// The notes under the new-game choices (the second pressure line is empty on Standard).
 std::string sizeNote(NetworkSize n);
 std::pair<std::string, std::string> pressureNote(Pressure p);
@@ -215,6 +221,58 @@ public:
 		std::vector<fx::Box> rows;		///< the save slots' backgrounds
 		std::vector<fx::Box> buttons;
 	} menuWindows;
+	/// Where the subnet panel's windows sit (subnet_screen.cpp), for the art under them.
+	/// A box left empty is a part the panel does not show.
+	struct SubnetWindows {
+		struct ServerRow {
+			int server = -1;
+			int row = -1;	///< S0..S5 in the layout
+			fx::Box line, icon, badge, goods, dev, devText;	///< goods, dev and devText: a hub's project
+			fx::Box act;	///< the Dock or Undock button
+			bool actOn = false;
+		};
+		struct ScanRow {
+			int agent = -1;
+			fx::Box row, icon, hull;
+		};
+		struct HaulCell {
+			int kind = 0;	///< a Salvage
+			fx::Box cell, icon;
+		};
+		bool shown = false;
+		fx::Box infection, infectionIcon, infectionBar, dugIn;
+		fx::Box counts[4], countIcons[4];		///< daemons, Rangers, swarms, black-hats
+		Icon go = Icon::Jump;					///< the travel button's icon
+		bool goOn = false, recoverOn = false;	///< whether those buttons take a click
+		fx::Box rift, riftOdds;					///< the rift's box, and its risk and cache lines
+		fx::Box packets, packetsIcon, recover, packetsNote;
+		std::vector<HaulCell> haul;
+		std::vector<ServerRow> servers;
+		std::vector<ScanRow> scan;
+		std::vector<fx::Box> contracts;			///< a row each
+		std::vector<fx::Box> rules, buttons;	///< rules: the lines beside the section names
+	} subnetWindows;
+	/// Whether the subnet panel is up: the map, with no battle, rift or title screen over it.
+	/// Picks a subnet first when none is selected.
+	bool subnetShown();
+	static fx::Box subnetBox(const fx::Box& area);
+	static fx::Box subnetBody(const fx::Box& box);	///< under the title tab, inside the plate's margin
+	/// The icon on a subnet panel button, from that icon window's On_Draw.
+	void subnetIcon(fx::Painter& p, const std::string& window, const fx::Box& area);
+	/// A subnet's infection as an icon, a colour and a word ("Infected 40%").
+	struct Infection {
+		Icon icon;
+		glm::vec4 color;
+		std::string text;
+	};
+	static Infection infectionOf(const Subnet& s);
+	/// An agent as the scanner shows it: its icon, its colour and what it is.
+	struct Contact {
+		Icon icon;
+		glm::vec4 color;
+		std::string what;
+	};
+	Contact contactOf(const Agent& a) const;
 	/// Whether a point is on a button drawn last frame.
 	bool overButton(glm::vec2 p) const;
 	/// The part of the window the panels leave for the map.
@@ -264,12 +322,14 @@ private:
 	void youTag(fx::Painter& p, const fx::Box& area);
 	/// A small card by the cursor for the subnet under it: who holds it, what is there, how far it is.
 	void hoverCard(fx::Painter& p, const fx::Box& area);
+	/// The subnet panel's plate and the art under its windows (subnetWindows).
 	void subnetPanel(fx::Painter& p, const fx::Box& b);
 	void dockPanel(fx::Painter& p, const fx::Box& b);
 	void marketArt(fx::Painter& p, const fx::Box& body);
 	std::vector<std::pair<std::string, std::string>> dockTabs();	///< id, label
 	void drawOverScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	static constexpr float kFeedHeight = 178.f;
+	static constexpr float kTipWidth = 300.f;	///< a hover tip's widest line; a longer tip wraps
 	const UiInput* m_frameIn = nullptr;
 	UiInput m_blocked;
 	bool m_over = false, m_ended = false, m_deciding = false, m_restoring = false, m_reporting = false, m_confirming = false;
@@ -293,8 +353,6 @@ private:
 	void rigTab(fx::Painter& p, const fx::Box& in, float y);
 	void clinicTab(fx::Painter& p, const fx::Box& in, float y);
 	void jobsTab(fx::Painter& p, const fx::Box& in, float y);
-	/// The contracts the player holds, at the foot of the subnet panel; returns its top.
-	float contractsBox(fx::Painter& p, const fx::Box& in);
 	/// Diamonds on the map where held contracts lead.
 	void jobMarkers(fx::Painter& p, const fx::Box& area);
 	void consolePanel(fx::Painter& p, const fx::Box& area);
@@ -321,8 +379,6 @@ private:
 	float tierBadge(fx::Painter& p, float x, float y, int tier);
 	/// Arrows and goods: what the market makes, then what it wants; returns the x after them.
 	float trendRow(fx::Painter& p, float x, float y, const Server& s, float tile);
-	/// A hub's project, its progress and the goods it needs, under its row; returns the y below.
-	float hubDevLine(fx::Painter& p, const fx::Box& r, const Server& s);
 	/// The card for the market under the cursor in the subnet panel (set m_priceServer and m_priceAt).
 	void priceCard(fx::Painter& p, const fx::Box& area);
 
@@ -370,10 +426,6 @@ private:
 	void drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
 	void drawSticks(fx::Painter& p, const fx::Box& area);
-	/// The rift in the selected subnet, in the subnet panel; returns the y below it.
-	float riftBox(fx::Painter& p, const fx::Box& in, float y);
-	/// The lost-packet field in the selected subnet, with RECOVER (hud_salvage.cpp).
-	float packetsBox(fx::Painter& p, const fx::Box& in, float y);
 
 	World& m_w;
 	MapView& m_map;

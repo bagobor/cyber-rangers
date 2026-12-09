@@ -142,12 +142,22 @@ void Hud::drawTip(fx::Painter& p, const fx::Box& area)
 {
 	if (m_tip.empty() || !m_in) return;
 	const glm::vec2 m = m_in->mouse;
-	const float w = p.textWidth(m_tip, true) + 16.f, h = 22.f;
+	// a long tip wraps at kTipWidth (or the screen's width, if that is less)
+	const float most = std::min(kTipWidth, area.w() - 28.f);
+	const std::vector<std::string> lines = wrapLines(p, m_tip, most, true);
+	float wide = 0.f;
+	for (const std::string& line : lines) wide = std::max(wide, p.textWidth(line, true));
+	const float lineH = 16.f;
+	const float w = wide + 16.f, h = float(lines.size()) * lineH + 6.f;
 	fx::Box b{ m.x + 14.f, m.y + 18.f, m.x + 14.f + w, m.y + 18.f + h };
-	if (b.x1 > area.x1 - 6.f) { b.x0 = area.x1 - 6.f - w; b.x1 = area.x1 - 6.f; }
+	if (b.x1 > area.x1 - 6.f) { b.x0 = std::max(area.x0 + 6.f, area.x1 - 6.f - w); b.x1 = b.x0 + w; }
 	if (b.y1 > area.y1 - 6.f) { b.y0 = m.y - 10.f - h; b.y1 = m.y - 10.f; }
 	p.roundRect(b, glm::vec4(0.01f, 0.03f, 0.05f, 0.97f), 2.f, ui::plateHot, 1.f);
-	p.text(b, m_tip, ui::text, fx::Align::Center, true);
+	float y = b.y0 + 3.f;
+	for (const std::string& line : lines) {
+		p.text({ b.x0 + 8.f, y, b.x1 - 8.f, y + lineH }, line, ui::text, fx::Align::Left, true);
+		y += lineH;
+	}
 	m_tip.clear();
 }
 
@@ -291,7 +301,7 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	const float top = area.y0 + 52.f;
 	const float feedH = kFeedHeight;
 	const float bottom = area.y1 - feedH - 22.f;
-	subnetPanel(p, { area.x0 + 12.f, top, area.x0 + 322.f, bottom });
+	subnetPanel(p, subnetBox(area));
 	if (m_w.me().docked >= 0)
 		dockPanel(p, dockBox(area));
 	else {
@@ -727,179 +737,228 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 	}
 }
 
+fx::Box Hud::subnetBox(const fx::Box& area)
+{
+	return { area.x0 + 12.f, area.y0 + 52.f, area.x0 + 322.f, area.y1 - kFeedHeight - 22.f };
+}
+
+fx::Box Hud::subnetBody(const fx::Box& box)
+{
+	return { box.x0 + 10.f, box.y0 + 30.f, box.x1 - 10.f, box.y1 - 10.f };
+}
+
+bool Hud::subnetShown()
+{
+	if (battle || rift) return false;
+	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) return false;
+	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
+	return selected >= 0 && selected < int(m_w.subnets.size());
+}
+
+Hud::Infection Hud::infectionOf(const Subnet& s)
+{
+	if (s.quarantined) return { Icon::Quarantined, ui::bad, "Quarantined" };
+	if (s.infection > 0.f) return { Icon::Infected, ui::warn, "Infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%" };
+	return { Icon::Clean, ui::good, "Clean" };
+}
+
+Hud::Contact Hud::contactOf(const Agent& a) const
+{
+	switch (a.kind) {
+	case AgentKind::Player: return { Icon::Player, ui::cyan, "Your rig" };
+	case AgentKind::Ranger: return { Icon::Ranger, ui::good, "Ranger" };
+	case AgentKind::Pirate: return { Icon::BlackHat, ui::warn, "Black-hat" };
+	case AgentKind::Wingman: return { Icon::Wing, ui::wing, "Your wingman" };
+	case AgentKind::Purger: break;
+	}
+	return { Icon::Swarm, ui::bad, a.id == m_w.wardenPrime ? std::string("Warden Prime") : std::string(strainSpec(a.strain).role) };
+}
+
+namespace {
+
+Icon serverIcon(ServerKind k)
+{
+	switch (k) {
+	case ServerKind::Hub: return Icon::Hub;
+	case ServerKind::Darknet: return Icon::Darknet;
+	case ServerKind::Clinic: return Icon::Clinic;
+	case ServerKind::RnD: return Icon::RnD;
+	case ServerKind::RangerNode: return Icon::RangerNode;
+	case ServerKind::Exchange: return Icon::Exchange;
+	}
+	return Icon::Hub;
+}
+
+const char* serverServices(ServerKind k)
+{
+	switch (k) {
+	case ServerKind::Hub: return "market, shop, jobs";
+	case ServerKind::Darknet: return "black market, jobs";
+	case ServerKind::Clinic: return "patch bay, stims, recompiling";
+	case ServerKind::RnD: return "research, overclocking";
+	case ServerKind::RangerNode: return "wingmen for hire";
+	case ServerKind::Exchange: return "bank, loans, tokens";
+	}
+	return "services come later";
+}
+
+float midY(const fx::Box& b) { return (b.y0 + b.y1) * 0.5f; }
+bool shows(const fx::Box& b) { return b.w() > 0.f; }
+
+} // namespace
+
+void Hud::subnetIcon(fx::Painter& p, const std::string& window, const fx::Box& area)
+{
+	const SubnetWindows& w = subnetWindows;
+	// a server row's Dock or Undock button: Subnet.Content.Servers.S<i>.Line.Act
+	const size_t at = window.find(".Servers.S");
+	if (at != std::string::npos) {
+		const int row = std::atoi(window.c_str() + at + 10);
+		for (const SubnetWindows::ServerRow& r : w.servers) {
+			if (r.row != row) continue;
+			const bool docked = m_w.me().docked == r.server;
+			drawIcon(p, docked ? Icon::Undock : Icon::Dock, { (area.x0 + area.x1) * 0.5f, midY(area) }, 16.f, r.actOn ? ui::text : ui::dim);
+		}
+		return;
+	}
+	const bool recover = window.find(".Recover.") != std::string::npos;
+	const bool on = recover ? w.recoverOn : w.goOn;
+	// sized as Hud::button sizes an icon: smaller on a short button
+	drawIcon(p, recover ? Icon::Packets : w.go, { (area.x0 + area.x1) * 0.5f, midY(area) }, recover ? 13.f : 16.f, on ? ui::text : ui::dim);
+}
+
+// under the panel's windows (subnet_screen.cpp): the icons, bars and boxes, and the tips
 void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
 {
-	if (selected < 0 || selected >= int(m_w.subnets.size())) return;
+	const SubnetWindows& w = subnetWindows;
+	if (!w.shown || selected < 0 || selected >= int(m_w.subnets.size())) return;
 	const Subnet& s = m_w.subnets[size_t(selected)];
 	const Agent& me = m_w.me();
 	panel(p, b, "Subnet");
-	float y = b.y0 + 30.f;
-	const fx::Box in = b.inset(10.f);
-	p.text(row(in, y, 22.f), s.name, s.deep ? ui::bad : glm::vec4(1.f));
-	y += 22.f;
-	p.text(row(in, y, 16.f), s.deep ? "Purger territory" : factionName(s.owner), s.deep ? ui::bad : factionColor(s.owner), fx::Align::Left, true);
-	y += 22.f;
+	// the windows stop at the plate's inside edge, and so does the art under them;
+	// what lies past it shows no tips
+	const fx::Box body = subnetBody(b);
+	p.pushClip(body);
+	const UiInput* in = m_in;
+	if (!body.contains(m_in->mouse)) m_in = &m_blocked;
 
-	// infection bar
-	if (!s.deep) {
-		const glm::vec4 c = s.quarantined ? ui::bad : s.infection > 0.f ? ui::warn : ui::good;
-		const std::string state = s.quarantined ? "Quarantined" : s.infection > 0.f ? "Infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%" : "Clean";
-		chip(p, in.x0, y, 18.f, s.quarantined ? Icon::Quarantined : s.infection > 0.f ? Icon::Infected : Icon::Clean, state, c, c);
-		const fx::Box bar{ in.x0 + 130.f, y + 6.f, in.x1, y + 12.f };
+	if (shows(w.infection)) {
+		const Infection inf = infectionOf(s);
+		drawIcon(p, inf.icon, { w.infectionIcon.x0 + 8.f, midY(w.infectionIcon) }, 14.f, inf.color);
+		const fx::Box bar{ w.infectionBar.x0, midY(w.infectionBar) - 3.f, w.infectionBar.x1, midY(w.infectionBar) + 3.f };
 		p.roundRect(bar, glm::vec4(0.1f, 0.12f, 0.15f, 1.f), 3.f);
-		if (s.infection > 0.f)
-			p.roundRect({ bar.x0, bar.y0, bar.x0 + bar.w() * s.infection, bar.y1 }, c, 3.f);
-		y += 28.f;
-		// swarms left alone dig in (strain.h)
-		if (m_w.countIn(selected, AgentKind::Purger) > 0) {
-			const int next = digInIn(m_w, selected);
-			std::string line = s.dug > 0 ? std::string("Dug in: ") + tierName(1 + s.dug) : std::string("Not dug in");
-			if (next > 0) line += ", next mark in " + count(next, "cycle", "cycles");
-			else if (s.dug < kDigMax && detail::defended(m_w, selected)) line += ", held back while defenders are here";
-			const fx::Box r = row(in, y, 18.f);
-			p.text(r, line, s.dug > 0 ? ui::bad : ui::dim, fx::Align::Left, true);
-			tip(r, "Swarms left alone dig in: every " + std::to_string(kDigEvery) + " cycles with no Ranger, wingman or security daemon here, every "
-					   "swarm goes up a mark (to Mk IV), and more compile here. The marks stay on the swarms that earned them.");
-			y += 22.f;
-		}
+		if (s.infection > 0.f) p.roundRect({ bar.x0, bar.y0, bar.x0 + bar.w() * s.infection, bar.y1 }, inf.color, 3.f);
 	}
+	// swarms left alone dig in (strain.h)
+	if (shows(w.dugIn))
+		tip(w.dugIn, "Swarms left alone dig in: every " + std::to_string(kDigEvery) + " cycles with no Ranger, wingman or security daemon here, every "
+				   "swarm goes up a mark (to Mk IV), and more compile here. The marks stay on the swarms that earned them.");
+
 	// who is here, as counts; the scanner below names them
-	{
-		float x = in.x0;
-		auto stat = [&](Icon icon, int n, glm::vec4 c, const std::string& what) {
-			const float x1 = chip(p, x, y, 18.f, icon, std::to_string(n), n ? c : ui::withAlpha(ui::dim, 0.6f), n ? ui::text : ui::dim);
-			tip({ x - 4.f, y - 2.f, x1 + 4.f, y + 20.f }, what);
-			x = x1 + 20.f;
-		};
-		stat(Icon::Daemon, s.fleet, ui::good, "Coalition security daemons");
-		stat(Icon::Ranger, m_w.countIn(selected, AgentKind::Ranger), ui::good, "Rangers");
-		stat(Icon::Swarm, m_w.countIn(selected, AgentKind::Purger), ui::bad, "Purger swarms");
-		stat(Icon::BlackHat, m_w.countIn(selected, AgentKind::Pirate), ui::warn, "Black-hats");
-		y += 34.f;
+	const struct {
+		Icon icon;
+		int n;
+		glm::vec4 color;
+		const char* what;
+	} counts[4] = { { Icon::Daemon, s.fleet, ui::good, "Coalition security daemons" },
+		{ Icon::Ranger, m_w.countIn(selected, AgentKind::Ranger), ui::good, "Rangers" },
+		{ Icon::Swarm, m_w.countIn(selected, AgentKind::Purger), ui::bad, "Purger swarms" },
+		{ Icon::BlackHat, m_w.countIn(selected, AgentKind::Pirate), ui::warn, "Black-hats" } };
+	for (int i = 0; i < 4; ++i) {
+		const fx::Box& icon = w.countIcons[i];
+		if (!shows(icon)) continue;
+		drawIcon(p, counts[i].icon, { icon.x0 + 8.f, midY(icon) }, 14.f, counts[i].n ? counts[i].color : ui::withAlpha(ui::dim, 0.6f));
+		const fx::Box& c = w.counts[i];
+		tip({ c.x0 - 4.f, c.y0 - 2.f, c.x1 + 4.f, c.y1 + 2.f }, counts[i].what);
 	}
-	char buf[160];
 
-	// where the player can go
-	const bool here = !me.travelling() && me.subnet == selected;
-	if (!here) {
-		if (me.travelling()) {
-			p.text(row(in, y, 18.f), "Rig in transit", ui::dim, fx::Align::Left, true);
-		} else if (m_w.linked(me.subnet, selected)) {
-			const int turns = jumpTurns(m_w, me.subnet, selected, &me);
-			const std::string label = "JUMP HERE  " + count(turns, "cycle", "cycles");
-			if (button(p, row(in, y, 28.f), Icon::Jump, label, !busy && me.downTurns == 0, true) && onJump) onJump(selected);
-			y += 6.f;
-		} else if (const std::vector<int> route = findRoute(m_w, m_w.player, selected); !route.empty()) {
-			const int turns = routeTurns(m_w, m_w.player, route);
-			const std::string label = "PLOT ROUTE  " + count(int(route.size()), "jump", "jumps") + ", " + count(turns, "cycle", "cycles");
-			if (button(p, row(in, y, 28.f), Icon::Route, label, !busy && me.downTurns == 0, true) && onJump) onJump(selected);
-			y += 6.f;
-		} else {
-			p.text(row(in, y, 18.f), "No charted route: explore toward it", ui::dim, fx::Align::Left, true);
+	if (const int index = riftIn(m_w, selected); shows(w.rift) && index >= 0) {
+		const Rift& rift = m_w.rifts[size_t(index)];
+		const glm::vec4 gc = ui::gradeColor(rift.grade);
+		p.roundRect(w.rift, glm::vec4(0.12f, 0.03f, 0.18f, 0.9f), 4.f, ui::withAlpha(gc, 0.7f), 1.f);
+		if (rift.kind == RiftKind::Carrier)
+			tip(w.riftOdds,
+				"A Carrier daemon waits behind its escorts: a mothership behind two shield layers that reboot after a break. In turn "
+				"it launches drones, fires a ring of shots, sends out a shockwave with gaps in it and looses homing rockets. Logic-bombs "
+				"hit its shields twice as hard. It pays half the shards of a standard rift, and its bay holds carrier cores for an R&D "
+				"Sandbox's prototype lab.");
+		else
+			tip(w.riftOdds,
+				"Grades run F to SSS. Higher grades hold tougher daemons and more waves, and pay more shards and a richer cache. "
+				"Your rig grade comes from your guns, hull and firewall; new rifts open near it, and the war pushes them up over time.");
+	}
+
+	if (shows(w.packets)) {
+		p.roundRect(w.packets, glm::vec4(0.02f, 0.1f, 0.12f, 0.9f), 4.f, ui::withAlpha(ui::data, 0.6f), 1.f);
+		drawIcon(p, Icon::Packets, { w.packetsIcon.x0 + 8.f, midY(w.packetsIcon) }, 14.f, ui::data);
+		for (const SubnetWindows::HaulCell& h : w.haul) {
+			drawSalvage(p, Salvage(h.kind), { h.icon.x0 + 10.f, midY(h.icon) }, 20.f);
+			tip(h.cell, salvageName(Salvage(h.kind)));
 		}
-		y += 30.f;
-	}
-	if (me.travelling() && !me.route.empty() && (selected == me.destination || selected == me.route.back())) {
-		const std::string where = m_w.subnets[size_t(me.route.back())].name;
-		p.text(row(in, y, 16.f), "Route to " + where + ": " + count(int(me.route.size()), "jump", "jumps") + " after this",
-			ui::cyan, fx::Align::Left, true);
-		y += 20.f;
-		if (button(p, row(in, y, 24.f), "CANCEL ROUTE", !busy)) {
-			m_w.me().route.clear();
-			toast("Route cancelled. The jump in progress still lands.");
-		}
-		y += 32.f;
+		if (shows(w.recover)) tip(w.recover, "Pull packets into the hold each cycle you stay. A Data Siphon pulls more.");
+		if (shows(w.packetsNote)) tip(w.packetsNote, "Raw salvage, to sell or analyse.");
 	}
 
-	y = riftBox(p, in, y);
-	y = packetsBox(p, in, y);
+	for (const fx::Box& r : w.rules) p.rect({ r.x0, midY(r), r.x1, midY(r) + 1.f }, ui::withAlpha(ui::plate, 0.6f));
 
-	// servers: known once the rig has been here
-	if (!s.deep && m_w.chart(selected) != Chart::Visited) {
-		y = section(p, in, y, "Servers");
-		p.text(row(in, y, 18.f), "Uncharted. Fly here to map its servers.", ui::dim, fx::Align::Left, true);
-		y += 22.f;
-	} else if (!s.servers.empty()) {
-		y = section(p, in, y, "Servers");
-		for (int sv : s.servers) {
-			if (y + 26.f > in.y1) break;
-			const Server& server = m_w.servers[size_t(sv)];
-			const fx::Box r = row(in, y, 26.f);
-			Icon kindIcon = Icon::Hub;
-			switch (server.kind) {
-			case ServerKind::Hub: kindIcon = Icon::Hub; break;
-			case ServerKind::Darknet: kindIcon = Icon::Darknet; break;
-			case ServerKind::Clinic: kindIcon = Icon::Clinic; break;
-			case ServerKind::RnD: kindIcon = Icon::RnD; break;
-			case ServerKind::RangerNode: kindIcon = Icon::RangerNode; break;
-			case ServerKind::Exchange: kindIcon = Icon::Exchange; break;
-			}
-			const bool docked = me.docked == sv;
-			drawIcon(p, kindIcon, { r.x0 + 10.f, r.y0 + 13.f }, 17.f, docked ? ui::cyan : ui::label);
-			const float nameW = std::min(p.textWidth(server.name, true), r.w() - 126.f);
-			p.text({ r.x0 + 26.f, r.y0, r.x0 + 26.f + nameW, r.y1 }, server.name, docked ? ui::cyan : ui::text, fx::Align::Left, true);
-			if (server.trades) tierBadge(p, r.x0 + 32.f + nameW, r.y0 + 5.f, server.tech);
-			const char* what = "services come later";
-			switch (server.kind) {
-			case ServerKind::Hub: what = "market, shop, jobs"; break;
-			case ServerKind::Darknet: what = "black market, jobs"; break;
-			case ServerKind::Clinic: what = "patch bay, stims, recompiling"; break;
-			case ServerKind::RnD: what = "research, overclocking"; break;
-			case ServerKind::RangerNode: what = "wingmen for hire"; break;
-			case ServerKind::Exchange: what = "bank, loans, tokens"; break;
-			default: break;
-			}
-			const bool dockable = server.trades || server.kind == ServerKind::Clinic || server.kind == ServerKind::RnD ||
-				server.kind == ServerKind::RangerNode || server.kind == ServerKind::Exchange;
-			// a market: its project under it, and its price card on hover
-			float rowEnd = r.y1;
-			if (server.kind == ServerKind::Hub && server.project >= 0 && y + 52.f < in.y1)
-				rowEnd = hubDevLine(p, { r.x0 + 26.f, r.y1 + 1.f, r.x1, r.y1 + 21.f }, server);
-			if (server.trades && fx::Box{ r.x0, r.y0, r.x1 - 70.f, rowEnd }.contains(m_in->mouse)) {
-				m_priceServer = sv;
-				m_priceAt = { b.x1 + 8.f, r.y0 };
-			} else {
-				tip({ r.x0, r.y0, r.x1 - 70.f, r.y1 }, std::string(serverKindName(server.kind)) + ": " + what);
-			}
-			if (here && dockable) {
-				if (me.docked == sv) {
-					if (button(p, { r.x1 - 64.f, r.y0, r.x1, r.y1 }, "Undock", !busy)) orderUndock(m_w, m_w.player);
-				} else {
-					std::string why;
-					if (button(p, { r.x1 - 64.f, r.y0, r.x1, r.y1 }, "Dock", !busy && !s.quarantined) && !orderDock(m_w, m_w.player, sv, &why))
-						toast(why, true);
+	for (const SubnetWindows::ServerRow& r : w.servers) {
+		const Server& server = m_w.servers[size_t(r.server)];
+		const bool docked = me.docked == r.server;
+		drawIcon(p, serverIcon(server.kind), { r.icon.x0 + 10.f, midY(r.icon) }, 17.f, docked ? ui::cyan : ui::label);
+		if (server.trades) tierBadge(p, r.badge.x0 + 6.f, r.badge.y0, server.tech);
+		// a hub's project: the goods it needs, and how far along it is
+		float rowEnd = r.line.y1;
+		if (server.project >= 0) {
+			const ProjectSpec& pr = projectSpec(server.project);
+			std::string t = std::string(pr.blurb) + " Needs " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) + ".";
+			if (server.starved >= kStarveCycles / 2) t += " Going short.";
+			if (shows(r.goods)) {	// the goods it needs, beside the name
+				float x = r.goods.x0 + 12.f;
+				for (Good g : pr.needs) {
+					drawGood(p, g, { x, midY(r.goods) }, 16.f);
+					x += 22.f;
 				}
+				tip(r.goods, t);
 			}
-			y = std::max(y + 30.f, rowEnd + 6.f);
+			if (shows(r.dev)) {	// how far along it is
+				const float frac = std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f);
+				bar(p, { r.devText.x0, r.devText.y1 + 1.f, r.devText.x1, r.devText.y1 + 3.f }, frac,
+					pr.tierChange > 0 ? ui::tierColor(server.tech + 1) : ui::cyan);
+				tip({ r.devText.x0, r.devText.y0, r.devText.x1, r.devText.y0 + 20.f }, t);
+				rowEnd = r.dev.y1;
+			}
 		}
-	} else if (s.deep) {
-		p.text(row(in, y, 16.f), "No servers. Something vast answers instead.", ui::bad, fx::Align::Left, true);
-		y += 20.f;
+		if (shows(r.act)) {
+			const bool docked = me.docked == r.server;
+			tip(r.act, docked ? "Undock" : s.quarantined ? "Quarantined: no docking" : "Dock at " + server.name);
+		}
+		// a market: its price card on hover, over the name (the goods and the button have tips of their own)
+		const float cardEnd = shows(r.goods) ? r.goods.x0 : shows(r.act) ? r.act.x0 - 4.f : r.line.x1;
+		if (server.trades && fx::Box{ r.line.x0, r.line.y0, cardEnd, rowEnd }.contains(m_in->mouse)) {
+			m_priceServer = r.server;
+			m_priceAt = { b.x1 + 8.f, r.line.y0 };
+		} else {
+			tip({ r.line.x0, r.line.y0, cardEnd, r.line.y1 }, std::string(serverKindName(server.kind)) + ": " + serverServices(server.kind));
+		}
 	}
 
-	// who is here, above the player's contracts
-	const float limit = contractsBox(p, in);
-	y += 6.f;
-	if (y + 40.f < limit) {
-		y = section(p, in, y, "On the scanner");
-		for (int id : m_w.agentsIn(selected)) {
-			if (y + 16.f > limit) break;
-			const Agent& a = m_w.agents[size_t(id)];
-			glm::vec4 c = a.kind == AgentKind::Purger ? ui::bad : a.kind == AgentKind::Pirate ? ui::warn : a.kind == AgentKind::Player ? ui::cyan :
-				a.kind == AgentKind::Wingman ? ui::wing : ui::good;
-			std::string what = a.kind == AgentKind::Player ? "Your rig" : a.kind == AgentKind::Ranger ? "Ranger" : a.kind == AgentKind::Pirate ? "Black-hat" :
-				a.kind == AgentKind::Wingman ? "Your wingman" : a.id == m_w.wardenPrime ? "Warden Prime" : strainSpec(a.strain).role;
-			const Icon icon = a.kind == AgentKind::Purger ? Icon::Swarm : a.kind == AgentKind::Pirate ? Icon::BlackHat :
-				a.kind == AgentKind::Player ? Icon::Player : a.kind == AgentKind::Wingman ? Icon::Wing : Icon::Ranger;
-			const fx::Box r = row(in, y, 18.f);
-			chip(p, r.x0, r.y0, 18.f, icon, a.name, c, c);
-			const float hp = float(std::max(0, a.hull)) / float(std::max(1, a.maxHull));
-			bar(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 11.f }, hp, hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad);
-			std::snprintf(buf, sizeof buf, " Hull %d of %d.", std::max(0, a.hull), a.maxHull);
-			tip(r, (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime ? what : what + ".") + buf);
-			y += 20.f;
-		}
+	for (const SubnetWindows::ScanRow& r : w.scan) {
+		if (r.agent < 0 || r.agent >= int(m_w.agents.size())) continue;
+		const Agent& a = m_w.agents[size_t(r.agent)];
+		const Contact c = contactOf(a);
+		drawIcon(p, c.icon, { r.icon.x0 + 8.f, midY(r.icon) }, 14.f, c.color);
+		const float hp = float(std::max(0, a.hull)) / float(std::max(1, a.maxHull));
+		bar(p, { r.hull.x0, r.hull.y0 + 8.f, r.hull.x1, r.hull.y0 + 11.f }, hp, hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad);
+		char buf[48];
+		std::snprintf(buf, sizeof buf, " Hull %d of %d.", std::max(0, a.hull), a.maxHull);
+		tip(r.row, (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime ? c.what : c.what + ".") + buf);
 	}
+
+	for (const fx::Box& r : w.contracts) p.diamond({ r.x0 + 4.f, r.y0 + 8.f }, 4.f, ui::cyan);
+	p.popClip();
+	m_in = in;
+
+	if (!m_in->blocked) m_buttons.insert(m_buttons.end(), w.buttons.begin(), w.buttons.end());
 }
 
 bool Hud::openTab(const std::string& name)

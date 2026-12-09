@@ -390,6 +390,14 @@ void GameApp::draw(const std::string& panel, const fx::Box& area)
 		fx::Painter p = m_gui.painter(area);
 		m_hud.drawOver(p, area);
 	}
+	if (panel.rfind("Subnet.", 0) == 0) {	// an icon on one of the subnet panel's buttons, cut where the panel ends
+		const fx::Box body = m_gui.area("Subnet");
+		const fx::Box clip{ std::max(area.x0, body.x0), std::max(area.y0, body.y0), std::min(area.x1, body.x1), std::min(area.y1, body.y1) };
+		if (clip.w() <= 0.f || clip.h() <= 0.f) return;
+		fx::Painter p = m_gui.painter(clip);
+		m_hud.subnetIcon(p, panel, area);
+		return;
+	}
 	if (panel != "Hud") return;
 	fx::Painter p = m_gui.painter(area);
 	m_hud.draw(p, area, m_ui);
@@ -1817,6 +1825,7 @@ void GameApp::frame(float dt, bool capture)
 	sf.width = m_web->width();
 	sf.height = m_web->height();
 	m_web->prepareScene(sf);
+	syncSubnet();
 	syncMarket();
 	syncShop();
 	syncMenus();
@@ -1839,6 +1848,7 @@ void GameApp::frame(float dt, bool capture)
 	vf.fxaa = m_antialias;
 	m_renderer->prepare(vf);
 	m_ctx.beginPass(glm::vec4(vf.background, 1.f));
+	syncSubnet();
 	syncMarket();
 	syncShop();
 	syncMenus();

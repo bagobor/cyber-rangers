@@ -2078,3 +2078,29 @@ The shop is one view of the rig and one kind of gear at a time.
 - **Layout.** `data/gui/shop.xml` holds the geometry, `shop_screen.cpp` measures it and
   `hud_shop.cpp` paints and hit-tests. Unlike the market, its text and buttons are not gamegui
   widgets.
+
+## After milestone 8: the subnet panel as windows
+
+The panel on the map's left follows the market: `data/gui/subnet.xml` lays out its column,
+`src/game/subnet_screen.cpp` fills it, fits it to the screen and handles its buttons, and
+`Hud::subnetPanel` paints the plate plus the art under the windows (icons, bars, the rift and
+packet boxes, tier badges, rules) and the tips.
+
+- **Rows from templates.** A server row, a scanner contact and a contract each come from a
+  template in `data/gui/cr/` (`server.xml`, `contact.xml`, `contract.xml`), so the layout
+  names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each. A server row's Dock button
+  sends its row's name (`fx.cmd("subnet.dock", this.parent.parent.name)`).
+- **Fitting.** Long notes (dug in, a rift's cache) wrap onto a second line. A box that would
+  run past the panel's foot (the jump button, the route, the rift, the packets) drops out
+  whole and what lies below moves up. Servers come first after that: a hub's project line
+  goes before its row does, and once a server row is cut the scanner shows nothing. The
+  contracts sit at the foot when they fit below the lowest section and drop out when they do
+  not, and the scanner takes the rows the space between them holds.
+- **Buttons with icons.** JUMP HERE, PLOT ROUTE and RECOVER lay a click-through face (an icon
+  window whose `On_Draw` calls `Hud::subnetIcon`, and a label) over a plain button, so the
+  button keeps its disabled skin and the label its own colour. A server's Dock button is an
+  icon alone: its own `On_Draw` passes the row's path, and `Hud::subnetIcon` draws Dock or
+  Undock on it, with a tip naming the server. A hub's goods sit on its name line.
+- **Disabled look.** `gui/cr/hudbutton.xml` and `hudaccent.xml` add a `Disabled` state that
+  matches `Hud::button`: dark, with dim text (`.hud:disabled` in `gui/cr.styles`). The market and
+  the menus keep the faded look of `button.xml` and `accent.xml`.
