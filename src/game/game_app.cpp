@@ -55,10 +55,33 @@ GameApp* g_webApp = nullptr;	///< the page's keyboard and touches reach the game
 EM_BOOL onWebTouch(int type, const EmscriptenTouchEvent* e, void* user)
 {
 	GameApp& app = *static_cast<GameApp*>(user);
-	app.noteTouch();
+	// fingers that land on the page's own controls (the cloud-save panel) belong to the page:
+	// the game leaves them alone and lets the browser turn them into clicks
+	static std::vector<int> pageTouches;
+	std::vector<int> skip;	// this event's page fingers, kept from the game below
+	bool ours = false;
 	for (int i = 0; i < e->numTouches; ++i) {
 		const EmscriptenTouchPoint& t = e->touches[i];
 		if (!t.isChanged) continue;
+		const int id = int(t.identifier);
+		const auto it = std::find(pageTouches.begin(), pageTouches.end(), id);
+		bool page = it != pageTouches.end();
+		if (type == EMSCRIPTEN_EVENT_TOUCHSTART && !page
+			&& EM_ASM_INT({ const el = document.elementFromPoint($0, $1); return el && el.closest('#account') ? 1 : 0; },
+				t.clientX, t.clientY)) {
+			pageTouches.push_back(id);
+			page = true;
+		}
+		if (page && (type == EMSCRIPTEN_EVENT_TOUCHEND || type == EMSCRIPTEN_EVENT_TOUCHCANCEL))
+			pageTouches.erase(std::find(pageTouches.begin(), pageTouches.end(), id));
+		if (page) skip.push_back(id);
+		else ours = true;
+	}
+	if (!ours) return EM_FALSE;
+	app.noteTouch();
+	for (int i = 0; i < e->numTouches; ++i) {
+		const EmscriptenTouchPoint& t = e->touches[i];
+		if (!t.isChanged || std::find(skip.begin(), skip.end(), int(t.identifier)) != skip.end()) continue;
 		// the canvas fills the page from its corner, so page and canvas coordinates agree
 		const glm::vec2 p = glm::vec2(float(t.clientX), float(t.clientY)) / app.uiScale();
 		const int id = int(t.identifier);

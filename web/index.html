@@ -26,6 +26,9 @@
 		-webkit-touch-callout: none;
 		-webkit-tap-highlight-color: transparent;
 		overscroll-behavior: none;
+		/* iOS Safari enlarges text in landscape; the account panel would spill off the screen */
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
 	}
 	#canvas {
 		display: block;
@@ -169,6 +172,7 @@
 	}
 	#account-note {
 		margin: 0;
+		overflow-wrap: anywhere;
 		color: #7fa9b8;
 		font-size: 12px;
 	}
