@@ -63,7 +63,7 @@
 				<Width>grow</Width>
 				<Height>22</Height>
 				<Layout>row</Layout>
-				<Gap>6</Gap>
+				<Gap>5</Gap>
 				<Padding>26 0 0 4</Padding>
 				<ChildAlign>left | vcenter</ChildAlign>
 			</Properties>
@@ -77,7 +77,7 @@
 				</Label>
 				<WindowBase name="Goods">
 					<Properties>
-						<Width>44</Width>
+						<Width>42</Width>
 						<Height>18</Height>
 					</Properties>
 				</WindowBase>
@@ -89,7 +89,7 @@
 				</WindowBase>
 				<WindowBase name="Meter">
 					<Properties>
-						<Width>70</Width>
+						<Width>60</Width>
 						<Height>16</Height>
 					</Properties>
 				</WindowBase>

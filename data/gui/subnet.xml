@@ -642,9 +642,16 @@
 												<Height>16</Height>
 											</Properties>
 										</WindowBase>
+										<!-- "will engage": the hostiles here fight the rig when the cycle ends -->
+										<Label name="Flag" file="gui\cr\note.xml">
+											<Properties>
+												<Text> </Text>
+												<Width>fit</Width>
+												<Height>16</Height>
+											</Properties>
+										</Label>
 									</Children>
 								</WindowBase>
-								<WindowBase name="Daemons" file="gui\cr\contact.xml" />
 								<WindowBase name="R0" file="gui\cr\contact.xml" />
 								<WindowBase name="R1" file="gui\cr\contact.xml" />
 								<WindowBase name="R2" file="gui\cr\contact.xml" />

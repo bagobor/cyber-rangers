@@ -1095,18 +1095,40 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		drawIcon(p, Icon::Daemon, { w.daemonsIcon.x0 + 8.f, midY(w.daemonsIcon) }, 14.f, ui::good);
 		tip(w.daemons, "Coalition security daemons guard this subnet. While any defender is here, swarms cannot dig in further.");
 	}
+	if (shows(w.scanFlag))
+		tip(w.scanFlag, engageRisk(m_w) == Engage::Sure
+			? std::string("The hostiles here fight a rig that ends a cycle undocked beside them. Dock, or jump away, to stay out of it.")
+			: "The black-hats here raid a rig that ends a cycle undocked beside them: a " + std::to_string(int(kHatEngageChance * 100.f + 0.5f))
+				+ "% chance each cycle. Dock, or jump away, to stay out of it.");
 	for (const SubnetWindows::ScanRow& r : w.scan) {
-		if (r.agent < 0 || r.agent >= int(m_w.agents.size())) continue;
-		const Agent& a = m_w.agents[size_t(r.agent)];
+		// one rig, or every swarm of a strain and mark: their hulls as one bar
+		int hull = 0, maxHull = 0;
+		const Agent* first = nullptr;
+		for (int id : r.agents) {
+			if (id < 0 || id >= int(m_w.agents.size())) continue;
+			const Agent& a = m_w.agents[size_t(id)];
+			if (!first) first = &a;
+			hull += std::max(0, a.hull);
+			maxHull += a.maxHull;
+		}
+		if (!first) continue;
+		const Agent& a = *first;
 		const Contact c = contactOf(a);
-		drawIcon(p, c.icon, { r.icon.x0 + 8.f, midY(r.icon) }, 14.f, c.color);
+		// a swarm's icon takes its strain's neon, as its dot on the map and its units in a battle do
+		const bool strain = a.kind == AgentKind::Purger && a.id != m_w.wardenPrime;
+		drawIcon(p, c.icon, { r.icon.x0 + 8.f, midY(r.icon) }, 14.f, strain ? ui::strainColor(int(a.strain)) : c.color);
 		// a whole hull stays quiet; a hurt one lights up
-		const float hp = float(std::max(0, a.hull)) / float(std::max(1, a.maxHull));
+		const float hp = float(hull) / float(std::max(1, maxHull));
 		const glm::vec4 hc = hp >= 0.999f ? ui::withAlpha(ui::good, 0.3f) : hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad;
 		bar(p, { r.hull.x0, r.hull.y0 + 8.f, r.hull.x1, r.hull.y0 + 11.f }, hp, hc);
-		char buf[48];
-		std::snprintf(buf, sizeof buf, " Hull %d of %d.", std::max(0, a.hull), a.maxHull);
-		tip(r.row, (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime ? c.what : c.what + ".") + buf);
+		const bool many = r.agents.size() > 1;
+		// a swarm's tip opens with its mark, which the row shows only when it differs from the subnet's
+		std::string t = a.kind != AgentKind::Purger ? c.what + "." : std::string(tierName(purgerMark(a))) + ". " + (a.id != m_w.wardenPrime ? c.what : c.what + ".");
+		t += " Hull " + std::to_string(hull) + " of " + std::to_string(maxHull) + (many ? " between them." : ".");
+		// what deleting a swarm pays (strain.h)
+		if (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime)
+			t += std::string(" Deleting ") + (many ? "each" : "it") + " pays " + count(purgerBounty(a), "credit", "credits") + ".";
+		tip(r.row, t);
 	}
 
 	for (const fx::Box& r : w.contracts) p.diamond({ r.x0 + 4.f, r.y0 + 8.f }, 4.f, ui::cyan);

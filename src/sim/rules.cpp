@@ -1255,6 +1255,15 @@ bool patch(World& w, int id, std::string* why)
 	return fixed || fail(why, "not enough credits");
 }
 
+Engage engageRisk(const World& w)
+{
+	const Agent& me = w.me();
+	if (!me.alive || me.travelling() || me.docked >= 0 || me.downTurns > 0) return Engage::None;
+	const bool vex = w.vexCorrin >= 0 && w.agents[size_t(w.vexCorrin)].alive && w.agents[size_t(w.vexCorrin)].subnet == me.subnet;
+	if (w.countIn(me.subnet, AgentKind::Purger) > 0 || vex) return Engage::Sure;
+	return w.countIn(me.subnet, AgentKind::Pirate) > 0 ? Engage::Maybe : Engage::None;
+}
+
 void endTurn(World& w)
 {
 	if (w.ending != Ending::None) return;
@@ -1307,14 +1316,7 @@ void endTurn(World& w)
 	// hostiles in the player's subnet engage: that fight is a Battle the
 	// player plays out before the next turn
 	w.pendingBattle = -1;
-	{
-		const Agent& me = w.me();
-		if (me.alive && !me.travelling() && me.docked < 0 && me.downTurns == 0) {
-			const bool vex = w.vexCorrin >= 0 && w.agents[size_t(w.vexCorrin)].alive && w.agents[size_t(w.vexCorrin)].subnet == me.subnet;
-			if (w.countIn(me.subnet, AgentKind::Purger) > 0 || vex) w.pendingBattle = me.subnet;
-			else if (w.countIn(me.subnet, AgentKind::Pirate) > 0 && w.rng.chance(0.6f)) w.pendingBattle = me.subnet;
-		}
-	}
+	if (const Engage e = engageRisk(w); e == Engage::Sure || (e == Engage::Maybe && w.rng.chance(kHatEngageChance))) w.pendingBattle = w.me().subnet;
 	// fights
 	for (int i = 0; i < int(w.subnets.size()); ++i)
 		if (i != w.pendingBattle) fight(w, i);

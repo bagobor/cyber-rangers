@@ -648,6 +648,12 @@ int patchCost(const Agent& a);
 int patchCost(const World& w, const Agent& a);
 bool patch(World& w, int agent, std::string* why = nullptr);
 
+/// What the hostiles in the player's subnet would do if the turn ended now: Purgers and
+/// Vex Corrin engage an undocked rig (Sure), black-hats alone at kHatEngageChance (Maybe). A
+/// docked, travelling or patching rig is left alone. endTurn asks this once everyone has moved.
+enum class Engage : uint8_t { None, Maybe, Sure };
+constexpr float kHatEngageChance = 0.6f;
+Engage engageRisk(const World& w);
 /// One cycle for the whole network. Does nothing once the war has ended.
 void endTurn(World& w);
 

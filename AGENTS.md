@@ -111,6 +111,11 @@
   through `fieldValue()`, `recoveryPlan()` (pass the trip's cycles for a field seen from afar),
   `recoverNeedsUndock()` and `bestBuyer()`; keep its numbers coming from them. `turns N` (debug) ends N turns at once without the player's battles, for
   screenshots of a later war.
+- Who fights the player at a turn's end is `engageRisk()` in `src/sim/rules.cpp` (tests in
+  `tests/battle_test.cpp`); `endTurn` and the scanner's "will engage" flag both read it, so
+  change the rule there. The scanner (`syncSubnet` in `src/game/subnet_screen.cpp`) puts
+  swarms of one strain and mark on one row; `dock 1; undock` on the default seed stands the
+  rig beside a black-hat, and `spawn STRAIN N; dig -1 N` mixes marks.
 - Skills and experience live in `src/sim/skills.cpp` (`tests/skills_test.cpp`). Grant
   experience through `detail::gainXp()` so the specialization and the level news stay right;
   apply a skill through its factor function (`wearFactor()`, `rewardFactor()`, ...), never by

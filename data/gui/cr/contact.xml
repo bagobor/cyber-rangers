@@ -1,6 +1,7 @@
 <?xml version="1.0" ?>
-<!-- Who the subnet panel's scanner sees (gui/subnet.xml): an icon, a name and a
-     hull bar. The HUD paints the icon and the bar. -->
+<!-- Who the subnet panel's scanner sees (gui/subnet.xml): an icon, a name, a
+     swarm's mark and a hull bar. One row stands for every swarm of a strain and
+     mark. The HUD paints the icon and the bar. -->
 <WindowBase name="" file="">
 	<Properties>
 		<Width>grow</Width>
@@ -22,6 +23,19 @@
 				<Height>18</Height>
 			</Properties>
 		</Label>
+		<Label name="Mark" file="gui\cr\note.xml">
+			<Properties>
+				<Text> </Text>
+				<Width>fit</Width>
+				<Height>16</Height>
+			</Properties>
+		</Label>
+		<WindowBase name="Pad">
+			<Properties>
+				<Width>10</Width>
+				<Height>1</Height>
+			</Properties>
+		</WindowBase>
 		<WindowBase name="Hull">
 			<Properties>
 				<Width>56</Width>

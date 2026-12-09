@@ -19,6 +19,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <tuple>
 
 namespace cr {
 
@@ -95,7 +96,8 @@ void GameApp::syncSubnet()
 	const bool swarms = !s.deep && w.countIn(sel, AgentKind::Purger) > 0;
 	show("Status.DugIn", swarms);
 	if (swarms) {
-		// the mark the swarms here have dug in to, then what comes next; the scanner names them
+		// the mark the swarms here have dug in to, then what comes next; the scanner names
+		// them, and marks only a swarm whose own mark differs
 		const int next = digInIn(w, sel);
 		text("Status.DugIn.Mark", tierName(1 + s.dug));
 		tint("Status.DugIn.Mark", s.dug > 0 ? ui::bad : ui::dim);
@@ -276,27 +278,74 @@ void GameApp::syncSubnet()
 		}
 	}
 
-	// who is here
-	// who is here: the subnet's security daemons, then every rig but the player's (the top bar has it)
-	std::vector<int> agents;
-	for (int a : w.agentsIn(sel))
-		if (a != w.player) agents.push_back(a);
-	const int contacts = std::min(int(agents.size()), kScanRows);
-	const bool daemons = !s.deep && s.fleet > 0;
-	show("Scanner.Daemons", daemons);
-	if (daemons) {
-		text("Scanner.Daemons.Name", count(s.fleet, "security daemon", "security daemons"));
-		tint("Scanner.Daemons.Name", ui::good);
+	// who is here, threats first: Warden Prime, the swarms (one row for every swarm of a strain
+	// and mark: their numbers say nothing), black-hats; then who defends: the security
+	// daemons, wingmen, Rangers. The player's own rig stays out (the top bar has it).
+	struct ScanEntry {
+		bool daemons = false;
+		std::vector<int> ids;
+	};
+	std::vector<ScanEntry> entries;
+	{
+		std::vector<int> purgers, hats, wing, rangers;
+		for (int id : w.agentsIn(sel)) {
+			if (id == w.player) continue;
+			const Agent& a = w.agents[size_t(id)];
+			(a.kind == AgentKind::Purger ? purgers : a.kind == AgentKind::Pirate ? hats : a.kind == AgentKind::Wingman ? wing : rangers).push_back(id);
+		}
+		// the Warden, then the highest marks
+		auto rank = [&](int id) {
+			const Agent& a = w.agents[size_t(id)];
+			return std::make_tuple(id != w.wardenPrime, -purgerMark(a), int(a.strain));
+		};
+		std::stable_sort(purgers.begin(), purgers.end(), [&](int a, int b) { return rank(a) < rank(b); });
+		for (int id : purgers) {
+			const int last = entries.empty() ? -1 : entries.back().ids[0];
+			if (last >= 0 && last != w.wardenPrime && id != w.wardenPrime && rank(last) == rank(id)) entries.back().ids.push_back(id);
+			else entries.push_back({ false, { id } });
+		}
+		for (int id : hats) entries.push_back({ false, { id } });
+		if (!s.deep && s.fleet > 0) entries.push_back({ true, {} });
+		for (int id : wing) entries.push_back({ false, { id } });
+		for (int id : rangers) entries.push_back({ false, { id } });
 	}
+	const int contacts = std::min(int(entries.size()), kScanRows);
 	m_gui.setText(kContent + "Scanner.Head.Label", "On the scanner");
-	show("Scanner", contacts > 0 || daemons);
+	show("Scanner", contacts > 0);
+	// hostiles beside an undocked rig fight it when the cycle ends: the heading flags it
+	const Engage engage = here ? engageRisk(w) : Engage::None;
+	show("Scanner.Head.Flag", engage != Engage::None);
+	text("Scanner.Head.Flag", engage == Engage::Sure ? "will engage" : "may engage");
+	tint("Scanner.Head.Flag", ui::warn);
 	for (int i = 0; i < kScanRows; ++i) {
 		const std::string row = "Scanner.R" + std::to_string(i);
 		show(row, i < contacts);
 		if (i >= contacts) continue;
-		const Agent& a = w.agents[size_t(agents[size_t(i)])];
-		text(row + ".Name", a.name);
+		const ScanEntry& e = entries[size_t(i)];
+		show(row + ".Mark", false);
+		show(row + ".Pad", false);
+		if (e.daemons) {
+			text(row + ".Name", count(s.fleet, "security daemon", "security daemons"));
+			tint(row + ".Name", ui::good);
+			continue;
+		}
+		const Agent& a = w.agents[size_t(e.ids[0])];
+		std::string name = a.name;
+		if (a.kind == AgentKind::Purger && a.id != w.wardenPrime) {
+			// "Lancer", "3 Lancers", "2 Hexes": the strain, and how many
+			name = strainName(a.strain);
+			if (e.ids.size() > 1) name = std::to_string(e.ids.size()) + " " + name + (name.back() == 'x' || name.back() == 'h' ? "es" : "s");
+		}
+		text(row + ".Name", name);
 		tint(row + ".Name", m_hud.contactOf(a).color);
+		// a swarm keeps the mark it earned, wherever it goes: the row says so when it is not
+		// the mark the status line gives for the swarms here
+		if (const int mark = a.kind == AgentKind::Purger ? purgerMark(a) : 0; mark > 0 && mark != (swarms ? 1 + s.dug : 0)) {
+			show(row + ".Mark", true);
+			show(row + ".Pad", true);
+			text(row + ".Mark", tierName(mark));
+			tint(row + ".Mark", mark > 1 ? ui::bad : ui::dim);
+		}
 	}
 
 	// the player's contracts, at the foot
@@ -359,11 +408,10 @@ void GameApp::syncSubnet()
 		int fit = trimmed ? 0 : contacts;
 		while (fit > 0 && bottom("Scanner.R" + std::to_string(fit - 1)) > limit) --fit;
 		for (int i = fit; i < contacts; ++i) show("Scanner.R" + std::to_string(i), false);
-		const bool rows = fit > 0 || (daemons && bottom("Scanner.Daemons") <= limit);
-		show("Scanner", !trimmed && rows);
+		show("Scanner", !trimmed && fit > 0);
 		// with rows cut, the heading keeps the count
-		if (fit < int(agents.size()) && fit > 0)
-			m_gui.setText(kContent + "Scanner.Head.Label", "On the scanner, " + std::to_string(fit) + " of " + std::to_string(agents.size()));
+		if (fit < int(entries.size()) && fit > 0)
+			m_gui.setText(kContent + "Scanner.Head.Label", "On the scanner, " + std::to_string(fit) + " of " + std::to_string(entries.size()));
 		content->updateLayout();
 	}
 	// the contracts follow the column, and the plate ends with whichever comes last
@@ -462,13 +510,16 @@ void GameApp::syncSubnet()
 	}
 	if (visible("Scanner")) {
 		out.rules.push_back(at("Scanner.Head.Rule"));
-		if (visible("Scanner.Daemons")) {
-			out.daemons = at("Scanner.Daemons");
-			out.daemonsIcon = at("Scanner.Daemons.Icon");
-		}
+		if (visible("Scanner.Head.Flag")) out.scanFlag = at("Scanner.Head.Flag");
 		for (int i = 0; i < contacts; ++i) {
 			const std::string row = "Scanner.R" + std::to_string(i);
-			if (visible(row)) out.scan.push_back({ agents[size_t(i)], at(row), at(row + ".Icon"), at(row + ".Hull") });
+			if (!visible(row)) continue;
+			if (entries[size_t(i)].daemons) {
+				out.daemons = at(row);
+				out.daemonsIcon = at(row + ".Icon");
+			} else {
+				out.scan.push_back({ entries[size_t(i)].ids, at(row), at(row + ".Icon"), at(row + ".Hull") });
+			}
 		}
 	}
 	if (foot->getVisible()) {

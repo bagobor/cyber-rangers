@@ -236,9 +236,10 @@ public:
 		};
 		float bottom = 0.f;	///< where the column ends: the plate stops just under it
 		struct ScanRow {
-			int agent = -1;
+			std::vector<int> agents;	///< one rig, or every swarm of a strain and mark
 			fx::Box row, icon, hull;
 		};
+		fx::Box scanFlag;	///< the heading's "will engage": the hostiles here fight the rig when the cycle ends
 		struct HaulCell {
 			int kind = 0;	///< a Salvage
 			fx::Box cell, icon;

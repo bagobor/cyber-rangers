@@ -57,7 +57,9 @@ the others).
 ## Milestone 2: battles inside a subnet
 
 When Purgers (or raiding black-hats) share an open subnet with the player at the end of a turn,
-`endTurn` skips the off-screen fight there and sets `World::pendingBattle`. The game then opens
+`endTurn` skips the off-screen fight there and sets `World::pendingBattle`. `engageRisk()`
+holds that rule (Purgers and Vex Corrin for sure, black-hats alone at `kHatEngageChance`), and
+the subnet panel's scanner flags it before the turn ends. The game then opens
 a battle (`src/sim/battle.h`) and the network clock waits until it ends.
 
 - **The arena.** A circle of radius 12 battle units. The Coalition lines up on the left: the
@@ -2089,10 +2091,24 @@ packet boxes, tier badges, rules) and the tips.
 The panel reads top down as the questions a player asks of a subnet: which one and whose (name
 and owner on one line), how far the Purgers hold it, how far its swarms have dug in (their mark,
 then what comes next), what the player can do (jump, dive, recover), its servers, and who is on
-the scanner: the subnet's security daemons first, then every rig but the player's, whose hull
-the top bar shows. Those first rows sit in one `Status` block 4 px apart; the sections stand
+the scanner. Those first rows sit in one `Status` block 4 px apart; the sections stand
 10 px apart. The
-plate ends with the column, so the map shows below it. Colour marks trouble: a whole hull's bar
+plate ends with the column, so the map shows below it.
+
+The scanner lists threats first (Warden Prime, the swarms from the highest mark down,
+black-hats), then the defenders (the security daemons, wingmen, Rangers). The player's rig
+stays out: the top bar has its hull. Swarms of one strain and mark share a row ("3 Swarms",
+"2 Leeches") with their hulls as one bar, since "Swarm #4" told the player nothing. The
+row's icon takes the strain's neon (`ui::strainColor()`), the colour of its dot on the map and
+its units in a battle; the name stays hostile red. A row gives a swarm's mark only when it
+differs from the mark the status line gives for the subnet (a swarm keeps the mark it earned
+wherever it goes), and in the Deep Subnet, which has no such line. The tip opens with the
+mark, then the strain's part, the hull numbers and what deleting one pays. When the hostiles
+here would fight the rig at the cycle's end the heading carries an amber flag, "will engage"
+or, for black-hats alone, "may engage". It reads `engageRisk()` (rules.cpp), the rule
+`endTurn` itself asks, and its tip says how to stay out of the fight.
+
+Colour marks trouble: a whole hull's bar
 stays faint, a hurt one lights up, and the infection meter's empty cells are outlines in the
 plate's tone. The meter is ten cells, one a tenth, leaning like the plate's cut corner
 (`infectionCells()` in hud.cpp).
