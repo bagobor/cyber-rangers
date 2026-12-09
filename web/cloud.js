@@ -6,6 +6,8 @@
 import config from './firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+// Google Identity Services: Google's own sign-in button
+const GIS = 'https://accounts.google.com/gsi/client';
 // a copy within this many milliseconds of the other counts as the same save
 const SAME = 2000;
 // saves come in bursts (a turn's autosave, then the player's own): send once
@@ -23,6 +25,7 @@ let uploaded = {};	// slot -> the local file time last sent or fetched
 let timer = 0;
 let busy = Promise.resolve();
 let onTitle = false;
+let renderButton = null;	// draws Google's button the first time the panel shows
 
 // the game says when the title screen shows
 Module.titleShown = (on) => {
@@ -35,6 +38,21 @@ function show() {
 	signIn.hidden = !!user;
 	who.hidden = signOut.hidden = !user;
 	if (user) who.textContent = user.displayName || user.email || 'Signed in';
+	if (renderButton && !account.hidden && !signIn.hidden) {
+		renderButton();
+		renderButton = null;
+	}
+}
+
+function loadScript(src) {
+	return new Promise((resolve, reject) => {
+		const s = document.createElement('script');
+		s.src = src;
+		s.async = true;
+		s.onload = resolve;
+		s.onerror = reject;
+		document.head.appendChild(s);
+	});
 }
 
 function say(text, error) {
@@ -159,22 +177,49 @@ async function start() {
 		getDocs: store.getDocs,
 		setDoc: store.setDoc,
 	};
-	// the popup must open inside the click itself, or browsers block it
-	signIn.addEventListener('click', () => {
-		Module.canvas.focus();	// so Enter and Space go on to the game, not this button
-		const provider = new auth.GoogleAuthProvider();
-		provider.setCustomParameters({ prompt: 'select_account' });
-		say('');
-		auth.signInWithPopup(a, provider).catch((e) => {
-			if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
-			say(e.code === 'auth/popup-blocked'
-				? 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.'
-				: 'Sign-in failed: ' + (e.code || e.message), true);
+	const failed = (e) => say('Sign-in failed: ' + (e.code || e.message), true);
+	// Sign-in goes through Google's own button (Google Identity Services): it hands
+	// over an ID token, and Firebase signs in with that. Firebase's popup runs on the
+	// project's firebaseapp.com domain, and phones keep that domain's storage apart
+	// from this page's, so there it fails with "missing initial state".
+	const gis = config.googleClientId
+		? await loadScript(GIS).then(() => window.google.accounts.id).catch(() => null)
+		: null;
+	if (gis) {
+		gis.initialize({
+			client_id: config.googleClientId,
+			callback: (response) => {
+				Module.canvas.focus();	// so the keys go on to the game, not Google's button
+				say('');
+				auth.signInWithCredential(a, auth.GoogleAuthProvider.credential(response.credential)).catch(failed);
+			},
+			auto_select: false,
+			use_fedcm_for_button: true,	// the browser's own account picker where it has one
+			itp_support: true,
 		});
-	});
+		renderButton = () => {
+			signIn.replaceChildren();
+			gis.renderButton(signIn, { type: 'standard', theme: 'filled_black', size: 'medium', text: 'signin_with', shape: 'rectangular', logo_alignment: 'left' });
+		};
+	} else {
+		// Google's script didn't load (blocked, offline): Firebase's popup, which works on computers.
+		// The popup must open inside the click itself, or browsers block it.
+		document.getElementById('sign-in-popup').addEventListener('click', () => {
+			Module.canvas.focus();	// so Enter and Space go on to the game, not this button
+			const provider = new auth.GoogleAuthProvider();
+			provider.setCustomParameters({ prompt: 'select_account' });
+			say('');
+			auth.signInWithPopup(a, provider).catch((e) => {
+				if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+				if (e.code === 'auth/popup-blocked') say('The browser blocked the sign-in window. Allow pop-ups for this page and try again.', true);
+				else failed(e);
+			});
+		});
+	}
 	signOut.addEventListener('click', () => {
 		Module.canvas.focus();
 		if (timer) queue(upload);
+		if (gis) gis.disableAutoSelect();
 		queue(() => auth.signOut(a));
 	});
 	auth.onAuthStateChanged(a, (u) => {

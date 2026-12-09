@@ -191,6 +191,14 @@ The game uses the Firebase project `cyber-rangers`: `web/firebase-config.js` nam
 to turn cloud saves off. `firestore.rules` lets each player read and write their own five slots
 and nothing else; deploy a change to it with `firebase deploy --only firestore`.
 
+The sign-in button is Google's own (Google Identity Services), drawn from the project's OAuth web
+client (`googleClientId` in the config); `web/cloud.js` hands its ID token to Firebase with
+`signInWithCredential`. Firebase's own popup runs on `cyber-rangers.firebaseapp.com`, and phones
+keep that site's storage apart from the game's, so there it failed with "missing initial state";
+the page falls back to it only when Google's script doesn't load. The OAuth client's authorized
+JavaScript origins (Google Cloud console, Google Auth Platform, Clients) must list every site the
+game runs on: `https://bagobor.github.io` and `http://localhost:8745` today.
+
 Google sign-in shows `cyber-rangers-support@googlegroups.com` as the support address. Sign-in
 works on the domains listed in the Firebase console (Authentication, Settings, Authorized
 domains): `bagobor.github.io` and `localhost`. A LAN address such as `192.168.0.208` can't sign

@@ -6,4 +6,7 @@ export default {
 	authDomain: 'cyber-rangers.firebaseapp.com',
 	projectId: 'cyber-rangers',
 	appId: '1:899217341554:web:4fcf995db59336195a96eb',
+	// the project's OAuth web client, for Google's sign-in button (web/cloud.js); its
+	// authorized JavaScript origins in Google Cloud list the sites the game runs on
+	googleClientId: '899217341554-79lfmod6t312v3to4ukgdr096hprsajq.apps.googleusercontent.com',
 };
