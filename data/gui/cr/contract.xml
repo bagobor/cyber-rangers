@@ -1,27 +1,42 @@
 <?xml version="1.0" ?>
 <!-- One of the player's contracts at the foot of the subnet panel
-     (gui/subnet.xml): what it is and how it stands. The HUD paints the diamond. -->
+     (gui/subnet.xml): what it is, how it stands and what it pays. The HUD paints
+     the diamond, the credits icon and the fill of a row the cursor is on. The two
+     lines sit 18 px apart and the next row's title 26 px on, so each status reads
+     with its own title. -->
 <WindowBase name="" file="">
 	<Properties>
 		<Width>grow</Width>
 		<Height>fit</Height>
 		<Layout>column</Layout>
-		<Padding>14 0 0 0</Padding>
+		<Padding>14 3 0 3</Padding>
 	</Properties>
 	<Children>
 		<Label name="Title" file="gui\cr\cell.xml">
 			<Properties>
 				<Text> </Text>
 				<Width>grow</Width>
-				<Height>15</Height>
+				<Height>18</Height>
 			</Properties>
 		</Label>
-		<Label name="Status" file="gui\cr\note.xml">
+		<WindowBase name="Line">
 			<Properties>
-				<Text> </Text>
 				<Width>grow</Width>
-				<Height>15</Height>
+				<Height>18</Height>
+				<Layout>row</Layout>
+				<Gap>6</Gap>
+				<ChildAlign>left | vcenter</ChildAlign>
 			</Properties>
-		</Label>
+			<Children>
+				<Label name="Status" file="gui\cr\note.xml">
+					<Properties>
+						<Text> </Text>
+						<Width>grow</Width>
+						<Height>15</Height>
+					</Properties>
+				</Label>
+				<WindowBase name="Pay" file="gui\cr\chip.xml" />
+			</Children>
+		</WindowBase>
 	</Children>
 </WindowBase>

@@ -28,6 +28,12 @@
   (`powered()` in battle.cpp); `fireRate()` is the share of the guns' full rate the core keeps
   up, which rifts use. `dock SERVER`, `tab NAME` and `credits N` open a shop screen in a
   headless run.
+- A held contract's trip, time left and cycles to spare come from `contractOutlook()` in
+  `src/sim/contracts.cpp`; the subnet panel's rows (`contractStatus()`, `contractTip()` in
+  `src/game/hud_jobs.cpp`) read it, so keep the timing rule there. Headless on the default
+  seed: `dock 2; accept 1; accept 1; accept 1; undock` holds two deliveries and a bounty,
+  `turns 7` makes one tight, `jump 15; turns 2` reaches a target, and `dock 25` is a darknet
+  relay with a smuggling run.
 - Contracts live in `src/sim/contracts.cpp` (tests in `tests/contracts_test.cpp`), the text
   quest engine in `src/sim/quest.cpp` (`tests/quest_test.cpp`). Write quests as `.quest` files
   in `data/quests`; run the tests after editing one, since they check every file and play it at

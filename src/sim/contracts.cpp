@@ -327,6 +327,29 @@ std::string contractLine(const World& w, const Contract& c)
 	return line + " Due " + cycleName(c.deadline) + ".";
 }
 
+int contractSubnet(const World& w, const Contract& c)
+{
+	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) return w.servers[size_t(c.target)].subnet;
+	if (c.kind == ContractKind::Bounty) return c.target;
+	return -1;
+}
+
+ContractOutlook contractOutlook(const World& w, const Contract& c)
+{
+	ContractOutlook o;
+	o.subnet = contractSubnet(w, c);
+	o.timed = c.kind != ContractKind::Quest;
+	o.left = o.timed ? c.deadline - w.cycle : 0;
+	if (o.subnet >= 0) {
+		const Agent& rig = c.holder >= 0 ? w.agents[size_t(c.holder)] : w.me();
+		const int from = c.holder >= 0 ? whereNow(rig) : w.servers[size_t(c.issuer)].subnet;
+		const int trip = travelCycles(w, from, o.subnet, &rig);
+		if (trip >= 0) o.away = trip + (c.holder >= 0 && rig.travelling() ? rig.travelLeft : 0);
+	}
+	o.spare = o.left - std::max(0, o.away);
+	return o;
+}
+
 bool acceptContract(World& w, int agent, int id, std::string* why)
 {
 	Agent& a = w.agents[size_t(agent)];

@@ -200,7 +200,7 @@ pay rise. Contracts and quests count toward the leaderboard (15 and
 30 points) and the score (50 and 300).
 
 The screens: a JOBS tab in the docked panel lists the board and your contracts; the subnet
-panel lists what you hold with travel time and deadline; a cyan diamond marks each contract's
+panel lists what you hold with travel time, cycles to spare and pay; a cyan diamond marks each contract's
 subnet on the map. RUN opens the console over the map: click a choice or press its number,
 Esc jacks out (a loss), Enter closes it when the run is over.
 
@@ -2092,7 +2092,10 @@ The panel reads top down as the questions a player asks of a subnet: which one a
 and owner on one line), how far the Purgers hold it, how far its swarms have dug in (their mark,
 then what comes next), what the player can do (jump, dive, recover), its servers, and who is on
 the scanner. Those first rows sit in one `Status` block 4 px apart; the sections stand
-10 px apart. The
+10 px apart. Inside a section the text of one row stays 6 to 10 px clear of the next: the
+rows of the rift and packets boxes stand 6 px apart, scanner rows come every 20 px and a
+hub's two lines sit 22 px apart. Measure a new row against these in a zoomed render; at a
+2 px gap two rows read as one cramped block. The
 plate ends with the column, so the map shows below it.
 
 The scanner lists threats first (Warden Prime, the swarms from the highest mark down,
@@ -2167,6 +2170,18 @@ mark under a needed good, the ladder's "this is you" mark, says the rig carries 
 goods' tip says how many. The price card on hover keeps the percent and what a finished project
 makes; a server without a market tips what it offers.
 
+The player's contracts close the panel, the one with the least time to spare first. A row
+has two lines: the title beside the cyan diamond its subnet wears on the map, then how it
+stands and what it pays. The status answers "can the rig still make it": "4 cycles away, 5
+to spare" for a delivery, amber at one cycle to spare or none, red as "only 1 left" once
+the trip is longer than the time, cyan "dock to deliver" in the target's subnet, and "2 of 3
+deleted, 9 cycles left" for a bounty. The numbers come from `contractOutlook()` in
+contracts.cpp, which counts a leg being flown and treats the deadline's own cycle as the last
+chance. The due cycle, the sealed load, who posted the job and what a miss costs sit in the
+row's tip. A click on a row selects the subnet it leads to, and the row of the subnet in view
+stays lit. A row's two lines sit 18 px apart and the next row's title 26 px on, so each status
+reads with its own title; at 16 and 19 px the list ran together.
+
 - **Rows from templates.** A server row, a scanner contact and a contract each come from a
   template in `data/gui/cr/` (`server.xml`, `contact.xml`, `contract.xml`), so the layout
   names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each; a rift's reward chips come
@@ -2176,8 +2191,10 @@ makes; a server without a market tips what it offers.
   run past the panel's foot (the jump button, the route, the rift, the packets) drops out
   whole and what lies below moves up. Servers come first after that: a hub's project line
   goes before its row does, and once a server row is cut the scanner shows nothing. The
-  contracts follow the column when they fit above the screen's foot and drop out when they
-  do not, and the scanner takes the rows the space before them holds.
+  scanner keeps its heading and first row, since it tells of the subnet in view. The
+  contracts follow the column in the room that leaves, the last of them (the least pressing)
+  dropping first and the heading keeping the count ("Your contracts, 2 of 3"); with no room
+  for one row they drop out. The scanner then takes the rows the space before them holds.
 - **Buttons with icons.** JUMP HERE, PLOT ROUTE and CAPTURE lay a click-through face (an icon
   window whose `On_Draw` calls `Hud::subnetIcon`, and a label) over a plain button, so the
   button keeps its disabled skin and the label its own colour. A server's Dock button is an

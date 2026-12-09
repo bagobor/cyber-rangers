@@ -1131,7 +1131,28 @@ void Hud::subnetPanel(fx::Painter& p, fx::Box b)
 		tip(r.row, t);
 	}
 
-	for (const fx::Box& r : w.contracts) p.diamond({ r.x0 + 4.f, r.y0 + 8.f }, 4.f, ui::cyan);
+	for (const SubnetWindows::ContractRow& r : w.contracts) {
+		const int index = findContract(m_w, r.contract);
+		if (index < 0) continue;
+		const Contract& c = m_w.contracts[size_t(index)];
+		const ContractOutlook o = contractOutlook(m_w, c);
+		// a contract that leads to the subnet in view stays lit; another lights under the
+		// cursor, and a click selects where it leads
+		const fx::Box lit{ r.row.x0 - 4.f, r.row.y0, r.row.x1 + 4.f, r.row.y1 };
+		const bool there = o.subnet >= 0 && o.subnet == selected;
+		const bool hot = o.subnet >= 0 && !there && !m_in->blocked && r.row.contains(m_in->mouse);
+		if (there) p.rect(lit, glm::vec4(0.1f, 0.35f, 0.4f, 0.4f));
+		else if (hot) p.rect(lit, ui::withAlpha(ui::cyan, m_in->down && r.row.contains(m_in->pressAt) ? 0.16f : 0.1f));
+		p.diamond({ r.row.x0 + 4.f, r.row.y0 + 12.f }, 4.f, ui::cyan);	// the mark its subnet wears on the map, beside the title
+		drawIcon(p, Icon::Credits, { r.payIcon.x0 + 8.f, midY(r.payIcon) }, 14.f, ui::warn);
+		std::string t = contractTip(m_w, c, o);
+		if (o.subnet >= 0 && !there) t += " Click to select " + m_w.subnets[size_t(o.subnet)].name + ".";
+		tip(r.row, t);
+		const int pay = jobPay(m_w, m_w.me(), c);
+		tip(r.pay, "Pays " + thousands(pay) + " credits when done." +
+			(pay != c.reward ? " Posted at " + thousands(c.reward) + "; your standing with the poster makes it " + thousands(pay) + "." : std::string()));
+		if (hot && m_in->released && r.row.contains(m_in->pressAt)) selected = o.subnet;
+	}
 	p.popClip();
 	m_in = in;
 

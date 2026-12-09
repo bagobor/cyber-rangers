@@ -168,6 +168,78 @@ TEST_CASE("a missed deadline is told to the player, with the reason")
 	CHECK(w.settled[0].standing == kStandFailed);
 }
 
+TEST_CASE("a delivery's outlook: the trip, the time left and what is to spare")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	const Contract c = w.contracts[size_t(findContract(w, id))];
+	const int target = w.servers[size_t(c.target)].subnet;
+	const int trip = travelCycles(w, w.me().subnet, target, &w.me());
+	REQUIRE(trip > 0);
+	ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.timed);
+	CHECK(o.subnet == target);
+	CHECK(o.away == trip);
+	CHECK(o.left == c.deadline - w.cycle);
+	CHECK(o.spare == o.left - trip);
+	// the deadline's own cycle counts: a trip as long as the time left still makes it
+	w.cycle = c.deadline - trip;
+	CHECK(contractOutlook(w, c).spare == 0);
+	w.cycle += 1;
+	CHECK(contractOutlook(w, c).spare == -1);
+	w.cycle = c.deadline;
+	checkContracts(w);
+	CHECK(findContract(w, id) >= 0);
+	// under way, the leg being flown counts too
+	Agent& me = w.me();
+	const int next = w.subnets[size_t(me.subnet)].links[0];
+	me.docked = -1;
+	me.destination = next;
+	me.travelLeft = 2;
+	const int onward = travelCycles(w, next, target, &me);
+	REQUIRE(onward >= 0);
+	CHECK(contractOutlook(w, c).away == 2 + onward);
+	// in the target's subnet there is nothing left to fly
+	me.destination = -1;
+	me.travelLeft = 0;
+	me.subnet = target;
+	CHECK(contractOutlook(w, c).away == 0);
+	// with no way in, the trip is unknown and the time left stands alone
+	me.subnet = w.servers[size_t(c.issuer)].subnet;
+	for (Subnet& sn : w.subnets) sn.links.erase(std::remove(sn.links.begin(), sn.links.end(), target), sn.links.end());
+	o = contractOutlook(w, c);
+	CHECK(o.subnet == target);
+	CHECK(o.away == -1);
+	CHECK(o.spare == o.left);
+}
+
+TEST_CASE("a bounty's outlook has a trip only when it names a subnet; a quest has no deadline")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Bounty);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	c.target = -1;
+	ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.timed);
+	CHECK(o.subnet == -1);
+	CHECK(o.away == -1);
+	CHECK(o.spare == o.left);
+	const int far = w.subnets[size_t(w.me().subnet)].links[0];
+	c.target = far;
+	o = contractOutlook(w, c);
+	CHECK(o.subnet == far);
+	CHECK(o.away == travelCycles(w, w.me().subnet, far, &w.me()));
+	CHECK(o.spare == o.left - o.away);
+	Contract q;
+	q.kind = ContractKind::Quest;
+	q.holder = w.player;
+	q.deadline = w.cycle - 5;
+	o = contractOutlook(w, q);
+	CHECK(!o.timed);
+	CHECK(o.subnet == -1);
+	CHECK(o.spare >= 0);
+}
+
 TEST_CASE("bounties count the swarms the holder deletes")
 {
 	World w = generate(1);

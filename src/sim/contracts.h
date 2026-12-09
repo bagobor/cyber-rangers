@@ -49,6 +49,20 @@ std::string contractTitle(const World& w, const Contract& c);
 /// What to do and how far along it is: "8 sealed units to Lumvex Hub (Lumvex), about 4 cycles away".
 std::string contractLine(const World& w, const Contract& c);
 
+/// The subnet a contract leads to: a delivery's or smuggling run's server's, a bounty's own
+/// when it names one; -1 for a bounty anywhere and for a quest.
+int contractSubnet(const World& w, const Contract& c);
+/// How a contract stands for its holder, from where the rig is now (for an offer: for the
+/// player, from the server that posts it).
+struct ContractOutlook {
+	int subnet = -1;	///< contractSubnet()
+	int away = -1;		///< cycles to get there, a leg being flown included: 0 there, -1 with no way in or nowhere to go
+	bool timed = true;	///< false for a quest, which has no deadline
+	int left = 0;		///< cycles until the deadline; its own cycle still counts, so 0 is the last chance
+	int spare = 0;		///< cycles left over once the trip is made; negative: the rig cannot make it
+};
+ContractOutlook contractOutlook(const World& w, const Contract& c);
+
 /// Takes an offer from the board of the server the agent is docked at. A
 /// delivery loads its sealed packages; a quest contract waits for the console
 /// (startQuest in quest.h).

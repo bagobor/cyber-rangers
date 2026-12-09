@@ -202,13 +202,14 @@
 								</Button>
 							</Children>
 						</WindowBase>
+						<!-- rows 6 px apart, as in the packets box: at 2 px the title sat on the risk word -->
 						<WindowBase name="Rift">
 							<Properties>
 								<Width>grow</Width>
 								<Height>fit</Height>
 								<Layout>column</Layout>
 								<Padding>8</Padding>
-								<Gap>2</Gap>
+								<Gap>6</Gap>
 							</Properties>
 							<Children>
 								<WindowBase name="Top">
@@ -239,7 +240,7 @@
 								<WindowBase name="Risk">
 									<Properties>
 										<Width>grow</Width>
-										<Height>26</Height>
+										<Height>24</Height>
 										<Layout>row</Layout>
 										<Gap>8</Gap>
 										<ChildAlign>left | top</ChildAlign>
@@ -255,7 +256,7 @@
 										<WindowBase name="Ladder">
 											<Properties>
 												<Width>grow</Width>
-												<Height>26</Height>
+												<Height>24</Height>
 											</Properties>
 										</WindowBase>
 									</Children>
@@ -303,12 +304,6 @@
 											</Children>
 										</WindowBase>
 									</Children>
-								</WindowBase>
-								<WindowBase name="Space">
-									<Properties>
-										<Width>grow</Width>
-										<Height>2</Height>
-									</Properties>
 								</WindowBase>
 								<Button name="Dive" file="gui\cr\hudaccent.xml">
 									<Properties>
@@ -691,7 +686,7 @@
 						<WindowBase name="Head">
 							<Properties>
 								<Width>grow</Width>
-								<Height>16</Height>
+								<Height>18</Height>
 								<Layout>row</Layout>
 								<Gap>8</Gap>
 								<ChildAlign>left | vcenter</ChildAlign>

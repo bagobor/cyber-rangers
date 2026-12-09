@@ -15,6 +15,7 @@
 #include "game/hud_icons.h"
 #include "game/map_view.h"
 #include "game/rift_view.h"
+#include "sim/contracts.h"
 #include "sim/quest.h"
 #include "sim/save.h"
 #include "sim/fitting.h"
@@ -29,8 +30,13 @@
 
 namespace cr {
 
-/// A held contract's state in a few words: "2 of 3 deleted, due C031" (hud_jobs.cpp).
-std::string shortStatus(const World& w, const Contract& c);
+/// How a held contract stands: nothing to say, the rig is in its subnet, little time to spare, or lost.
+enum class ContractLevel : uint8_t { Fine, Here, Tight, Lost };
+/// A held contract's state in a few words: "4 cycles away, 5 to spare", "2 of 3 deleted,
+/// 9 cycles left" (hud_jobs.cpp). `o` is its contractOutlook().
+std::string contractStatus(const Contract& c, const ContractOutlook& o, ContractLevel& level);
+/// What the row leaves out: the load or the target, the due cycle, who posted it and what a miss costs.
+std::string contractTip(const World& w, const Contract& c, const ContractOutlook& o);
 
 /// `text` broken at spaces into lines no wider than `width` in the painter's font (hud_jobs.cpp).
 std::vector<std::string> wrapLines(const fx::Painter& p, const std::string& text, float width, bool small);
@@ -265,7 +271,11 @@ public:
 		std::vector<HaulCell> haul;
 		std::vector<ServerRow> servers;
 		std::vector<ScanRow> scan;
-		std::vector<fx::Box> contracts;			///< a row each
+		struct ContractRow {
+			int contract = -1;	///< Contract::id
+			fx::Box row, pay, payIcon;
+		};
+		std::vector<ContractRow> contracts;
 		std::vector<fx::Box> rules, buttons;	///< rules: the lines beside the section names
 	} subnetWindows;
 	/// Whether the subnet panel is up: the map, with no battle, rift or title screen over it.

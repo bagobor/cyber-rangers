@@ -10,6 +10,7 @@
 #include "sim/fitting.h"
 #include "sim/rift.h"
 #include "sim/salvage.h"
+#include "sim/standing.h"
 #include "sim/strain.h"
 #include "sim/tech.h"
 
@@ -348,19 +349,28 @@ void GameApp::syncSubnet()
 		}
 	}
 
-	// the player's contracts, at the foot
-	const std::vector<int> held = contractsOf(w, w.player);
+	// the player's contracts, at the foot: the one with the least time to spare first, so a
+	// cut list keeps what presses; a console quest has no clock and comes last
+	std::vector<int> held = contractsOf(w, w.player);
+	std::stable_sort(held.begin(), held.end(), [&](int a, int b) {
+		const ContractOutlook x = contractOutlook(w, w.contracts[size_t(a)]), y = contractOutlook(w, w.contracts[size_t(b)]);
+		return x.timed != y.timed ? x.timed : x.timed && x.spare < y.spare;
+	});
 	const int contracts = std::min(int(held.size()), kContractRows);
 	m_gui.find("Subnet.Contracts")->setVisible(contracts > 0);
+	m_gui.setText(kContracts + "Head.Label", "Your contracts");
 	for (int i = 0; i < kContractRows; ++i) {
 		const std::string row = kContracts + "C" + std::to_string(i);
 		m_gui.find(row)->setVisible(i < contracts);
 		if (i >= contracts) continue;
 		const Contract& c = w.contracts[size_t(held[size_t(i)])];
-		const bool urgent = c.kind != ContractKind::Quest && c.deadline - w.cycle <= 2;
+		ContractLevel level = ContractLevel::Fine;
 		m_gui.setText(row + ".Title", contractTitle(w, c));
-		m_gui.setText(row + ".Status", shortStatus(w, c));
-		colour(m_gui.find(row + ".Status"), urgent ? ui::warn : ui::dim);
+		m_gui.setText(row + ".Line.Status", contractStatus(c, contractOutlook(w, c), level));
+		colour(m_gui.find(row + ".Line.Status"),
+			level == ContractLevel::Lost ? ui::bad : level == ContractLevel::Tight ? ui::warn : level == ContractLevel::Here ? ui::cyan : ui::dim);
+		m_gui.setText(row + ".Line.Pay.N", thousands(jobPay(w, me, c)));
+		colour(m_gui.find(row + ".Line.Pay.N"), ui::warn);
 	}
 
 	// fit the column to the panel: servers first, then the contracts below them,
@@ -396,13 +406,31 @@ void GameApp::syncSubnet()
 		content->updateLayout();
 	}
 	float limit = body.y1;
+	int contractsShown = contracts;
 	if (contracts > 0) {
-		const float top = body.y1 - m_gui.area("Subnet.Contracts").h();
 		float above = m_gui.area("Subnet.Content").y0;	// the foot of the lowest section above the scanner
 		for (const char* name : { "Status", "Go", "Travel", "Route", "Rift", "Packets", "Servers" })
 			if (find(name)->getVisible()) above = std::max(above, bottom(name));
-		if (top < above + 6.f) foot->setVisible(false);	// no room: the servers and their Dock buttons come first
-		else limit = top - 12.f;
+		// the servers and their Dock buttons come first, and the scanner keeps its heading and
+		// first row: it tells of the subnet in view. The contracts take what is left, the
+		// last of them going first, and the scanner then fills the room that remains.
+		float floor = above + 6.f;
+		if (!trimmed && contacts > 0 && find("Scanner")->getVisible()) floor = std::max(floor, bottom("Scanner.R0") + 12.f);
+		float top = 0.f;
+		for (; contractsShown > 0; --contractsShown) {
+			for (int i = 0; i < contracts; ++i) m_gui.find(kContracts + "C" + std::to_string(i))->setVisible(i < contractsShown);
+			foot->updateLayout();
+			top = body.y1 - m_gui.area("Subnet.Contracts").h();
+			if (top >= floor) break;
+		}
+		if (contractsShown == 0) {
+			foot->setVisible(false);
+		} else {
+			limit = top - 12.f;
+			// with rows cut, the heading keeps the count
+			if (contractsShown < contracts)
+				m_gui.setText(kContracts + "Head.Label", "Your contracts, " + std::to_string(contractsShown) + " of " + std::to_string(contracts));
+		}
 	}
 	if (find("Scanner")->getVisible()) {
 		int fit = trimmed ? 0 : contacts;
@@ -524,7 +552,10 @@ void GameApp::syncSubnet()
 	}
 	if (foot->getVisible()) {
 		out.rules.push_back(m_gui.area(kContracts + "Head.Rule"));
-		for (int i = 0; i < contracts; ++i) out.contracts.push_back(m_gui.area(kContracts + "C" + std::to_string(i)));
+		for (int i = 0; i < contractsShown; ++i) {
+			const std::string row = kContracts + "C" + std::to_string(i);
+			out.contracts.push_back({ w.contracts[size_t(held[size_t(i)])].id, m_gui.area(row), m_gui.area(row + ".Line.Pay"), m_gui.area(row + ".Line.Pay.Icon") });
+		}
 	}
 }
 
