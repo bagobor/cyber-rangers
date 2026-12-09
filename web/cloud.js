@@ -55,7 +55,36 @@ function queue(job) {
 	return busy;
 }
 
-// Signing in: the newer copy of each slot wins, here or in the cloud.
+// The campaign cycle a save reached, from its header (src/sim/save.cpp:
+// "cyber-rangers-save VERSION LEN:HANDLE CYCLE ..."), or -1. The handle's
+// length counts UTF-8 bytes, so read the header as bytes.
+export function cycleOf(text) {
+	const b = new TextEncoder().encode(text.slice(0, 600));
+	let i = 0;
+	const word = () => {
+		const start = i;
+		while (i < b.length && b[i] !== 32) ++i;
+		return new TextDecoder().decode(b.subarray(start, i++));
+	};
+	if (word() !== 'cyber-rangers-save' || !/^\d+$/.test(word())) return -1;
+	let n = 0;
+	for (; i < b.length && b[i] >= 48 && b[i] <= 57; ++i) n = n * 10 + b[i] - 48;
+	if (b[i] !== 58) return -1;	// ':'
+	i += 1 + n + 1;			// the handle and the space after it
+	const cycle = word();
+	return /^\d+$/.test(cycle) ? Number(cycle) : -1;
+}
+
+// Which copy of a slot to keep when both differ: the longer game, so an old
+// campaign is never lost to a fresh start elsewhere; at the same cycle, the
+// newer save.
+export function keepCloud(c, l) {
+	const cc = cycleOf(c.data), lc = cycleOf(l.data);
+	if (cc !== lc) return cc > lc;
+	return c.savedAt > l.mtime;
+}
+
+// Signing in: each slot ends the same here and in the cloud.
 async function sync() {
 	await Module.started;
 	const uid = user && user.uid;
@@ -73,16 +102,17 @@ async function sync() {
 	uploaded = {};
 	for (const slot of new Set([...cloud.keys(), ...local.keys()])) {
 		const c = cloud.get(slot), l = local.get(slot);
-		if (c && (!l || c.savedAt > l.mtime + SAME)) {
+		const same = c && l && (c.data === l.data || Math.abs(c.savedAt - l.mtime) <= SAME);
+		if (same) {
+			uploaded[slot] = l.mtime;
+		} else if (c && (!l || keepCloud(c, l))) {
 			Module.putSave(slot, c.data, c.savedAt);
 			uploaded[slot] = c.savedAt;
 			++down;
-		} else if (l && (!c || l.mtime > c.savedAt + SAME)) {
+		} else {
 			await api.setDoc(slotDoc(slot), { data: l.data, savedAt: l.mtime });
 			uploaded[slot] = l.mtime;
 			++up;
-		} else {
-			uploaded[slot] = l.mtime;
 		}
 	}
 	say(down || up ? `Saves synced: ${down} fetched, ${up} sent` : 'Saves synced');

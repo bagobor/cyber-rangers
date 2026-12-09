@@ -179,9 +179,12 @@ layout smaller, down to 1240 by 572 window units, and turns touches into the gam
 A player who signs in with Google on the title screen keeps a copy of every save slot in
 Firestore, at `users/{uid}/saves/{slot}`, and finds the campaign in any other browser where they
 sign in. `web/cloud.js` does the work: it sends a slot a few seconds after the game saves it (or
-at once when the page hides), and on sign-in it compares each slot's local copy with the cloud's
-and keeps the newer one on both sides. The game still plays from IndexedDB, so it runs the same
-signed out or offline. Two browsers that play the same slot apart end with the one saved last.
+at once when the page hides). On sign-in it compares each slot's local copy with the cloud's and
+keeps the longer game, the one at the higher cycle, on both sides; at the same cycle the newer
+save wins. A fresh campaign never replaces an old one this way, though a fresh campaign played
+while signed in does overwrite the cloud copy as it saves; the old campaign comes back up the
+next time its own browser signs in. The game still plays from IndexedDB, so it runs the same
+signed out or offline.
 
 The game uses the Firebase project `cyber-rangers`: `web/firebase-config.js` names it, and
 `firebase.json` holds its Firestore and Google sign-in setup. Empty the `apiKey` in the config
