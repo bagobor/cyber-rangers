@@ -15,6 +15,7 @@
 #include "game/hud_icons.h"
 #include "game/map_view.h"
 #include "game/rift_view.h"
+#include "sim/contracts.h"
 #include "sim/quest.h"
 #include "sim/save.h"
 #include "sim/fitting.h"
@@ -28,6 +29,17 @@
 #include <vector>
 
 namespace cr {
+
+/// How a held contract stands: nothing to say, the rig is in its subnet, little time to spare, or lost.
+enum class ContractLevel : uint8_t { Fine, Here, Tight, Lost };
+/// A held contract's state in a few words: "4 cycles away, 5 to spare", "2 of 3 deleted,
+/// 9 cycles left" (hud_jobs.cpp). `o` is its contractOutlook().
+std::string contractStatus(const Contract& c, const ContractOutlook& o, ContractLevel& level);
+/// What the row leaves out: the load or the target, the due cycle, who posted it and what a miss costs.
+std::string contractTip(const World& w, const Contract& c, const ContractOutlook& o);
+
+/// `text` broken at spaces into lines no wider than `width` in the painter's font (hud_jobs.cpp).
+std::vector<std::string> wrapLines(const fx::Painter& p, const std::string& text, float width, bool small);
 
 /// The notes under the new-game choices (the second pressure line is empty on Standard).
 std::string sizeNote(NetworkSize n);
@@ -130,6 +142,9 @@ public:
 	} market;
 	/// Units a chip stands for.
 	/// A market row's id: a good, or kGoods + a kind of salvage.
+	/// How a market row's price is coloured: +1 green (a buy at 85% of the usual price or
+	/// less, a sale above what the units cost), -1 red (a sale below cost), 0 plain.
+	static int priceMark(const Agent& me, const Server& s, int good, bool sale);
 	static bool isSalvage(int id) { return id >= kGoods; }
 	static int chipUnits(int chip) { return chip == 0 ? 1 : chip == 1 ? 10 : 1000000; }
 	void setScroll(float v) { m_scroll = v; }
@@ -215,6 +230,81 @@ public:
 		std::vector<fx::Box> rows;		///< the save slots' backgrounds
 		std::vector<fx::Box> buttons;
 	} menuWindows;
+	/// What a cleared rift pays, in the order the subnet panel shows it.
+	enum class RiftPay : uint8_t { Credits, Xp, Relic, Module, Cores };
+	/// Where the subnet panel's windows sit (subnet_screen.cpp), for the art under them.
+	/// A box left empty is a part the panel does not show.
+	struct SubnetWindows {
+		struct ServerRow {
+			int server = -1;
+			int row = -1;	///< S0..S5 in the layout
+			fx::Box line, icon, badge;
+			fx::Box dev, goods, meter, next;	///< a hub's project line: the goods it needs, its meter, the tier it leads to
+			fx::Box act;	///< the Dock or Undock button
+			bool actOn = false;
+		};
+		float bottom = 0.f;	///< where the column ends: the plate stops just under it
+		struct ScanRow {
+			std::vector<int> agents;	///< one rig, or every swarm of a strain and mark
+			fx::Box row, icon, hull;
+		};
+		fx::Box engage, engageIcon;	///< the status line "Hostiles will engage": they fight the rig when the cycle ends
+		struct HaulCell {
+			int kind = 0;	///< a Salvage
+			fx::Box cell, icon;
+		};
+		bool shown = false;
+		fx::Box infection, infectionIcon, infectionBar, dugIn, dugIcon;
+		fx::Box daemons, daemonsIcon;			///< the subnet's security daemons, a scanner row under the hostiles
+		Icon go = Icon::Jump;					///< the travel button's icon
+		bool goOn = false, recoverOn = false;	///< whether those buttons take a click
+		fx::Box rift, riftTop;					///< the rift's box, and its name line
+		fx::Box riftCache;						///< the capsule round the cache's chips
+		struct PayCell {
+			RiftPay kind = RiftPay::Credits;
+			fx::Box cell, icon;
+		};
+		std::vector<PayCell> pays;				///< what a clear pays, a chip each
+		fx::Box riftRisk, riftLadder;			///< the risk row, and the grades drawn in it
+		fx::Box packets, packetsIcon, recover, packetsNote;	///< recover: the button, or the status line while it runs
+		fx::Box packetsWorth, packetsWorthIcon;				///< what the field is worth
+		fx::Box packetsTop;									///< the title line
+		int packetsAway = 0;								///< the cycles the rig needs to reach the field, -1 when nothing says
+		bool recoverUndocks = false;						///< the recover button leaves the dock first
+		Engage recoverEngage = Engage::None;				///< what the hostiles here do to a rig that undocks to capture
+		std::vector<HaulCell> haul;
+		std::vector<ServerRow> servers;
+		std::vector<ScanRow> scan;
+		struct ContractRow {
+			int contract = -1;	///< Contract::id
+			fx::Box row, pay, payIcon;
+			ContractOutlook outlook;	///< how it stands, as the row's status reads it
+		};
+		std::vector<ContractRow> contracts;
+		std::vector<fx::Box> rules, buttons;	///< rules: the lines beside the section names
+	} subnetWindows;
+	/// Whether the subnet panel is up: the map, with no battle, rift or title screen over it.
+	/// Picks a subnet first when none is selected.
+	bool subnetShown();
+	static fx::Box subnetBox(const fx::Box& area);
+	static fx::Box subnetBody(const fx::Box& box);	///< under the title tab, inside the plate's margin
+	/// The icon on a subnet panel button, from that icon window's On_Draw.
+	void subnetIcon(fx::Painter& p, const std::string& window, const fx::Box& area);
+	/// A subnet's infection as an icon and a colour.
+	struct Infection {
+		Icon icon;
+		glm::vec4 color;
+	};
+	static Infection infectionOf(const Subnet& s);
+	/// The colour of a rift's risk to a rig of grade `skill`: easy green, fair white, hard amber, deadly red.
+	static glm::vec4 riskColor(int grade, int skill);
+	/// An agent as the scanner shows it: its icon, its colour and what it is.
+	struct Contact {
+		Icon icon;
+		glm::vec4 color;
+		std::string what;
+	};
+	Contact contactOf(const Agent& a) const;
 	/// Whether a point is on a button drawn last frame.
 	bool overButton(glm::vec2 p) const;
 	/// The part of the window the panels leave for the map.
@@ -264,12 +354,14 @@ private:
 	void youTag(fx::Painter& p, const fx::Box& area);
 	/// A small card by the cursor for the subnet under it: who holds it, what is there, how far it is.
 	void hoverCard(fx::Painter& p, const fx::Box& area);
-	void subnetPanel(fx::Painter& p, const fx::Box& b);
+	/// The subnet panel's plate and the art under its windows (subnetWindows).
+	void subnetPanel(fx::Painter& p, fx::Box b);
 	void dockPanel(fx::Painter& p, const fx::Box& b);
 	void marketArt(fx::Painter& p, const fx::Box& body);
 	std::vector<std::pair<std::string, std::string>> dockTabs();	///< id, label
 	void drawOverScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	static constexpr float kFeedHeight = 178.f;
+	static constexpr float kTipWidth = 300.f;	///< a hover tip's widest line; a longer tip wraps
 	const UiInput* m_frameIn = nullptr;
 	UiInput m_blocked;
 	bool m_over = false, m_ended = false, m_deciding = false, m_restoring = false, m_reporting = false, m_confirming = false;
@@ -293,8 +385,6 @@ private:
 	void rigTab(fx::Painter& p, const fx::Box& in, float y);
 	void clinicTab(fx::Painter& p, const fx::Box& in, float y);
 	void jobsTab(fx::Painter& p, const fx::Box& in, float y);
-	/// The contracts the player holds, at the foot of the subnet panel; returns its top.
-	float contractsBox(fx::Painter& p, const fx::Box& in);
 	/// Diamonds on the map where held contracts lead.
 	void jobMarkers(fx::Painter& p, const fx::Box& area);
 	void consolePanel(fx::Painter& p, const fx::Box& area);
@@ -321,8 +411,6 @@ private:
 	float tierBadge(fx::Painter& p, float x, float y, int tier);
 	/// Arrows and goods: what the market makes, then what it wants; returns the x after them.
 	float trendRow(fx::Painter& p, float x, float y, const Server& s, float tile);
-	/// A hub's project, its progress and the goods it needs, under its row; returns the y below.
-	float hubDevLine(fx::Painter& p, const fx::Box& r, const Server& s);
 	/// The card for the market under the cursor in the subnet panel (set m_priceServer and m_priceAt).
 	void priceCard(fx::Painter& p, const fx::Box& area);
 
@@ -370,10 +458,6 @@ private:
 	void drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
 	void drawSticks(fx::Painter& p, const fx::Box& area);
-	/// The rift in the selected subnet, in the subnet panel; returns the y below it.
-	float riftBox(fx::Painter& p, const fx::Box& in, float y);
-	/// The lost-packet field in the selected subnet, with RECOVER (hud_salvage.cpp).
-	float packetsBox(fx::Painter& p, const fx::Box& in, float y);
 
 	World& m_w;
 	MapView& m_map;

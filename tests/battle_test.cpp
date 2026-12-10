@@ -342,6 +342,53 @@ TEST_CASE("endTurn hands the player's fight to a battle")
 	CHECK(d.pendingBattle == -1);
 }
 
+TEST_CASE("the engagement the turn's end would bring can be read ahead")
+{
+	// a swarm beside an undocked rig: it will engage, and endTurn does as told
+	World w = arena(1);
+	CHECK(engageRisk(w) == Engage::Sure);
+	endTurn(w);
+	CHECK(w.pendingBattle == w.me().subnet);
+	// docked, patching up or jumping away: left alone
+	World d = arena(1);
+	d.me().docked = d.subnets[size_t(d.me().subnet)].servers[0];
+	CHECK(engageRisk(d) == Engage::None);
+	d.me().docked = -1;
+	d.me().downTurns = 2;
+	CHECK(engageRisk(d) == Engage::None);
+	d.me().downTurns = 0;
+	d.me().destination = d.subnets[size_t(d.me().subnet)].links[0];
+	CHECK(engageRisk(d) == Engage::None);
+	// black-hats alone only may; an empty subnet brings nothing
+	World h = arena(1);
+	for (Agent& a : h.agents)
+		if (a.kind == AgentKind::Purger && a.subnet == h.me().subnet) a.kind = AgentKind::Pirate;
+	CHECK(engageRisk(h) == Engage::Maybe);
+	for (Agent& a : h.agents)
+		if (a.kind == AgentKind::Pirate && a.subnet == h.me().subnet) a.alive = false;
+	CHECK(engageRisk(h) == Engage::None);
+}
+
+TEST_CASE("a docked rig can ask what leaving the dock would bring")
+{
+	// CAPTURE from a dock undocks first: the risk it reads is the one the rig meets outside
+	World w = arena(1);
+	w.me().docked = w.subnets[size_t(w.me().subnet)].servers[0];
+	CHECK(engageRisk(w) == Engage::None);
+	CHECK(engageRisk(w, true) == Engage::Sure);
+	orderUndock(w, w.player);
+	endTurn(w);
+	CHECK(w.pendingBattle == w.me().subnet);
+	// black-hats alone only may; a rig patching up or jumping stays out of it either way
+	World h = arena(1);
+	for (Agent& a : h.agents)
+		if (a.kind == AgentKind::Purger && a.subnet == h.me().subnet) a.kind = AgentKind::Pirate;
+	h.me().docked = h.subnets[size_t(h.me().subnet)].servers[0];
+	CHECK(engageRisk(h, true) == Engage::Maybe);
+	h.me().downTurns = 2;
+	CHECK(engageRisk(h, true) == Engage::None);
+}
+
 TEST_CASE("battles are deterministic")
 {
 	World a = arena(2, 1), b = arena(2, 1);

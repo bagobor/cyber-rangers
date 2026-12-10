@@ -422,7 +422,8 @@ TEST_CASE("winning pulls every shard in and stops the clock; leaving then keeps 
 		CHECK(rep.shardCredits == r.shardCredits);
 		CHECK(rep.bossCredits == r.bossShare);
 		CHECK_FALSE(rep.cache.empty());
-		CHECK(rep.xp > 0);
+		CHECK(rep.xp == riftXp(r.grade));	// what the subnet panel promised
+		CHECK(riftXp(r.grade + 1) > riftXp(r.grade));
 		CHECK(rep.kills[size_t(RiftFoe::Warden)] == 1);
 		return;
 	}
@@ -759,6 +760,21 @@ TEST_CASE("a shockwave hits the rig once as it passes, and not beyond its reach;
 	riftStep(r, RiftInput{});
 	CHECK(r.bullets.empty());
 	CHECK(std::any_of(r.events.begin(), r.events.end(), [](const RiftEvent& ev) { return ev.type == RiftEvent::Type::RocketDown; }));
+}
+
+TEST_CASE("a cache's relic and module each need a free slot in the rig")
+{
+	World w = generate(7);
+	Agent& me = w.me();
+	me.relics.clear();
+	me.modules.clear();
+	CHECK(cacheRelicFits(me));
+	CHECK(cacheModuleFits(me));
+	while (int(me.relics.size()) < kRelicSlots) me.relics.push_back(Relic(0));
+	CHECK_FALSE(cacheRelicFits(me));
+	CHECK(cacheModuleFits(me));
+	while (int(me.modules.size()) < chassisSpec(me.chassis).slots) me.modules.push_back(Module{ ModuleKind(0), 1 });
+	CHECK_FALSE(cacheModuleFits(me));
 }
 
 TEST_CASE("clearing a Carrier rift brings out carrier cores and no relic or module")

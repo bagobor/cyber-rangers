@@ -390,6 +390,14 @@ void GameApp::draw(const std::string& panel, const fx::Box& area)
 		fx::Painter p = m_gui.painter(area);
 		m_hud.drawOver(p, area);
 	}
+	if (panel.rfind("Subnet.", 0) == 0) {	// an icon on one of the subnet panel's buttons, cut where the panel ends
+		const fx::Box body = m_gui.area("Subnet");
+		const fx::Box clip{ std::max(area.x0, body.x0), std::max(area.y0, body.y0), std::min(area.x1, body.x1), std::min(area.y1, body.y1) };
+		if (clip.w() <= 0.f || clip.h() <= 0.f) return;
+		fx::Painter p = m_gui.painter(clip);
+		m_hud.subnetIcon(p, panel, area);
+		return;
+	}
 	if (panel != "Hud") return;
 	fx::Painter p = m_gui.painter(area);
 	m_hud.draw(p, area, m_ui);
@@ -1328,15 +1336,19 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		openRift(m_world, me.subnet, grade, 8, kind);
 		diveRift();
 		if (!m_rift) return false;
-	} else if (op == "openrift") {	// openrift [GRADE]: (debug) open a rift (F..SSS or 0..8) where the rig is, without diving in
-		std::string name;
+	} else if (op == "openrift") {	// openrift [GRADE] [carrier]: (debug) open a rift (F..SSS or 0..8) where the rig is, without diving in
+		std::string name, kind;
 		int grade = 0;
-		if (in >> name && (grade = parseGrade(name)) < 0) return false;
+		if (in >> name) {
+			if (name == "carrier") kind = name;	// no grade given
+			else if ((grade = parseGrade(name)) < 0) return false;
+		}
+		if (kind.empty() && in >> kind && kind != "carrier") return false;
 		if (m_battle || m_rift || m_quest) return false;
 		const Agent& me = m_world.me();
 		const int i = riftIn(m_world, me.subnet);
 		if (i >= 0) m_world.rifts.erase(m_world.rifts.begin() + i);
-		openRift(m_world, me.subnet, grade);
+		openRift(m_world, me.subnet, grade, 8, kind == "carrier" ? RiftKind::Carrier : RiftKind::Standard);
 	} else if (op == "riftclock") {	// riftclock SECONDS: (debug) rift: the collapse clock jumps to SECONDS left
 		float left = 0.f;
 		if (!m_rift || !(in >> left)) return false;
@@ -1446,6 +1458,13 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 			{ ModuleKind::DataSiphon, 2 } };
 		refit(me);
 		me.hull = me.maxHull;
+	} else if (op == "relics") {	// relics N: (debug) the rig carries N relics (0 to kRelicSlots)
+		int n = 0;
+		if (!(in >> n) || n < 0 || n > kRelicSlots) return false;
+		Agent& me = m_world.me();
+		me.relics.clear();
+		for (int i = 0; i < n; ++i) me.relics.push_back(Relic(i % kRelics));
+		refit(me);
 	} else if (op == "ending") {	// ending NAME AT: (debug) end the war: deleted, rerouted, complete, ruthless, fallen
 		std::string name;
 		int at = m_world.cycle;
@@ -1521,15 +1540,32 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		if (!sellSalvage(m_world, m_world.player, Salvage(k), n)) return false;
 	} else if (op == "analyse") {	// analyse: salvage into research, at an R&D Sandbox
 		if (!analyseSalvage(m_world, m_world.player)) return false;
-	} else if (op == "packets") {	// packets SUBNET N: (debug) a lasting field of N units, a mix of every kind
-		int subnet = -1, n = 0;
+	} else if (op == "packets") {	// packets SUBNET N [CYCLES]: (debug) a field of N units, a mix of every kind; it lasts, or disperses in CYCLES
+		int subnet = -1, n = 0, cycles = -1;
 		if (!(in >> subnet >> n) || subnet < 0 || subnet >= int(m_world.subnets.size()) || n <= 0) return false;
+		std::string left;
+		if (in >> left) {	// CYCLES: a count of 1 or more
+			char* end = nullptr;
+			const long v = std::strtol(left.c_str(), &end, 10);
+			if (end == left.c_str() || *end || v < 1 || v > 9999) return false;
+			cycles = int(v);
+		}
 		PacketField* f = fieldIn(m_world, subnet);
 		if (!f) {
 			m_world.fields.push_back({ subnet, {}, -1 });
 			f = &m_world.fields.back();
 		}
 		for (int k = 0; k < n; ++k) ++f->units[size_t(k % kSalvage)];
+		f->cycles = cycles;
+	} else if (op == "holdroom") {	// holdroom N: (debug) header scrap fills the hold until N units stay free
+		int n = 0;
+		if (!(in >> n) || n < 0) return false;
+		Agent& me = m_world.me();
+		me.salvage[0] = std::max(0, me.salvage[0] + me.capacity - me.cargoUsed() - n);
+	} else if (op == "cargo") {	// cargo GOOD N: (debug) N units of good GOOD (its number, 0 = bandwidth packs) in the hold
+		int good = -1, n = 0;
+		if (!(in >> good >> n) || good < 0 || good >= kGoods || n < 0) return false;
+		m_world.me().cargo[size_t(good)] = n;
 	} else if (op == "turns") {	// turns N: (debug) end N turns at once, skipping the player's battles
 		int n = 0;
 		if (!(in >> n) || n <= 0 || m_battle) return false;
@@ -1817,6 +1853,7 @@ void GameApp::frame(float dt, bool capture)
 	sf.width = m_web->width();
 	sf.height = m_web->height();
 	m_web->prepareScene(sf);
+	syncSubnet();
 	syncMarket();
 	syncShop();
 	syncMenus();
@@ -1839,6 +1876,7 @@ void GameApp::frame(float dt, bool capture)
 	vf.fxaa = m_antialias;
 	m_renderer->prepare(vf);
 	m_ctx.beginPass(glm::vec4(vf.background, 1.f));
+	syncSubnet();
 	syncMarket();
 	syncShop();
 	syncMenus();

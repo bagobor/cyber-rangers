@@ -57,6 +57,10 @@ int projectCount();
 const ProjectSpec& projectSpec(int index);
 /// Whether the server's current project needs `g`.
 bool projectNeeds(const Server& s, Good g);
+/// The goods the server's current project asks traders for, in the project's
+/// order: one it makes itself feeds the work from its own stock, and no sale
+/// of it counts toward the project.
+std::vector<Good> projectWants(const Server& s);
 
 /// +1 the server makes the good, -1 it wants it (its own consumption or its
 /// project), 0 neither.

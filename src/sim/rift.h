@@ -111,6 +111,12 @@ RiftFoe riftBossKind(int grade, RiftKind kind = RiftKind::Standard);
 int riftWaves(int grade, RiftKind kind = RiftKind::Standard);
 /// Carrier cores a cleared Carrier rift of the grade gives: 2, plus one every two grades.
 int riftCores(int grade);
+/// The experience a cleared rift of the grade gives.
+int riftXp(int grade);
+/// Whether a cache's relic, or its module, finds a free slot in the rig. With none it
+/// sells on the spot for half its price.
+bool cacheRelicFits(const Agent& a);
+bool cacheModuleFits(const Agent& a);
 /// "Zero-Day Rift" or "Carrier rift".
 const char* riftKindName(RiftKind k);
 

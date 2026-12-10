@@ -135,6 +135,122 @@ TEST_CASE("recovery needs a field, an undocked rig and room in the hold")
 	CHECK(why == "no lost packets here");
 }
 
+TEST_CASE("a field is worth its packets at base prices")
+{
+	const PacketField f{ 0, { 11, 4, 2, 1 }, -1 };
+	int sum = 0;
+	for (int k = 0; k < kSalvage; ++k) sum += f.units[size_t(k)] * salvageBasePrice(Salvage(k));
+	CHECK(fieldValue(f) == sum);
+	CHECK(fieldValue(PacketField{}) == 0);
+}
+
+TEST_CASE("each salvage has a kind of server that pays most for it")
+{
+	CHECK(bestBuyer(Salvage(1)) == ServerKind::Exchange);
+	CHECK(bestBuyer(Salvage(3)) == ServerKind::RnD);
+	for (int k = 0; k < kSalvage; ++k) {
+		Server best, other;
+		best.kind = bestBuyer(Salvage(k));
+		for (int kind = 0; kind < kServerKinds; ++kind) {
+			other.kind = ServerKind(kind);
+			CHECK(salvagePrice(best, Salvage(k)) >= salvagePrice(other, Salvage(k)));
+		}
+	}
+}
+
+TEST_CASE("a recovery plan counts what the hold and the field's time allow, and recovery keeps to it")
+{
+	World w = generate(11);
+	const int s = parkAtField(w, { 18, 0, 0, 0 });
+	Agent& me = w.me();
+	PacketField& f = *fieldIn(w, s);
+	const int rate = recoveryRate(me);
+	REQUIRE(me.capacity - me.cargoUsed() >= 18);
+	// room and time for all of it
+	RecoveryPlan plan = recoveryPlan(me, f);
+	CHECK(plan.units == 18);
+	CHECK(plan.cycles == (18 + rate - 1) / rate);
+	// a field about to disperse cuts it short
+	f.cycles = 2;
+	plan = recoveryPlan(me, f);
+	CHECK(plan.cycles == 2);
+	CHECK(plan.units == 2 * rate);
+	// and so does a hold with little room
+	f.cycles = -1;
+	me.salvage[1] += me.capacity - me.cargoUsed() - 5;
+	plan = recoveryPlan(me, f);
+	CHECK(plan.units == 5);
+	CHECK(plan.cycles == (5 + rate - 1) / rate);
+	// recovery then pulls in what the plan said, in that many cycles
+	const int before = me.salvage[0];
+	REQUIRE(toggleRecover(w, w.player));
+	for (int i = 0; i < plan.cycles; ++i) detail::updatePackets(w);
+	CHECK(me.salvage[0] - before == plan.units);
+	CHECK_FALSE(me.recovering);
+}
+
+TEST_CASE("a recovery plan for a field some cycles away loses that time from a field that disperses")
+{
+	World w = generate(11);
+	const int s = parkAtField(w, { 40, 0, 0, 0 });
+	Agent& me = w.me();
+	PacketField& f = *fieldIn(w, s);
+	const int rate = recoveryRate(me);
+	REQUIRE(me.capacity - me.cargoUsed() >= 40);
+	// a lasting field waits for the rig
+	CHECK(recoveryPlan(me, f, 3).units == recoveryPlan(me, f).units);
+	// a dispersing one keeps only the cycles left after the trip
+	f.cycles = 5;
+	RecoveryPlan plan = recoveryPlan(me, f, 3);
+	CHECK(plan.cycles == 2);
+	CHECK(plan.units == 2 * rate);
+	// and is gone when the trip takes as long as it lasts
+	plan = recoveryPlan(me, f, 5);
+	CHECK(plan.units == 0);
+	CHECK(plan.cycles == 0);
+}
+
+TEST_CASE("a recovery plan says about what its packets are worth")
+{
+	World w = generate(11);
+	const int s = parkAtField(w, { 10, 10, 0, 0 });
+	Agent& me = w.me();
+	const PacketField& f = *fieldIn(w, s);
+	REQUIRE(me.capacity - me.cargoUsed() >= 20);
+	CHECK(recoveryPlan(me, f).worth == fieldValue(f));
+	// half the field: half its worth, whichever kinds the draw brings
+	me.salvage[2] += me.capacity - me.cargoUsed() - 10;
+	CHECK(recoveryPlan(me, f).units == 10);
+	CHECK(recoveryPlan(me, f).worth == fieldValue(f) / 2);
+}
+
+TEST_CASE("a docked rig can recover as soon as it undocks, when nothing else stands in the way")
+{
+	World w = generate(1);
+	const int server = dockAt(w, ServerKind::Hub);
+	Agent& me = w.me();
+	const int s = w.servers[size_t(server)].subnet;
+	for (Agent& a : w.agents)
+		if (a.subnet == s && a.hostileToCoalition()) a.alive = false;
+	w.pendingBattle = -1;
+	if (PacketField* f = fieldIn(w, s)) f->units = { 20, 0, 0, 0 };
+	else w.fields.push_back({ s, { 20, 0, 0, 0 }, -1 });
+	std::string why;
+	CHECK_FALSE(canRecover(w, w.player, &why));
+	CHECK(why == "undock first");
+	CHECK(recoverNeedsUndock(w, w.player));
+	// a full hold stands in the way too
+	const int room = me.capacity - me.cargoUsed();
+	me.salvage[0] += room;
+	CHECK_FALSE(recoverNeedsUndock(w, w.player, &why));
+	CHECK(why == "the hold is full");	// the reason that undocking would not cure
+	me.salvage[0] -= room;
+	// once out of the dock, nothing needs undocking
+	orderUndock(w, w.player);
+	CHECK(canRecover(w, w.player));
+	CHECK_FALSE(recoverNeedsUndock(w, w.player));
+}
+
 TEST_CASE("a Data Siphon speeds recovery up")
 {
 	World w = generate(1);

@@ -28,6 +28,15 @@
   (`powered()` in battle.cpp); `fireRate()` is the share of the guns' full rate the core keeps
   up, which rifts use. `dock SERVER`, `tab NAME` and `credits N` open a shop screen in a
   headless run.
+- A held contract's trip, time left and cycles to spare come from `contractOutlook()` in
+  `src/sim/contracts.cpp`; the subnet panel's rows (`contractStatus()`, `contractTip()` in
+  `src/game/hud_jobs.cpp`) and the JOBS tab's `contractLine()` read it, so keep the timing
+  rule there. The player's trip is the planner's (`findRoute()` + `routeTurns()`), the one
+  jump JUMP HERE flies to a linked subnet, with
+  `charted == false` and `travelCycles()` when the charts show no way. Headless on the default
+  seed: `dock 2; accept 1; accept 1; accept 1; undock` holds two deliveries and a bounty,
+  `turns 7` makes one tight, `jump 15; turns 2` reaches a target, and `dock 25` is a darknet
+  relay with a smuggling run.
 - Contracts live in `src/sim/contracts.cpp` (tests in `tests/contracts_test.cpp`), the text
   quest engine in `src/sim/quest.cpp` (`tests/quest_test.cpp`). Write quests as `.quest` files
   in `data/quests`; run the tests after editing one, since they check every file and play it at
@@ -100,15 +109,24 @@
 - Tech tiers and hub development live in `src/sim/tech.cpp` (`tests/tech_test.cpp`): the
   tiers, the development tree (`projectSpec`), `detail::develop()` once a cycle after the
   economy, the builders' shares (player and AI Rangers) through `detail::noteSale()`,
-  `projectAppeal()` for the AI's trade plans, and the price log. Change a hub's
+  `projectAppeal()` for the AI's trade plans, and the price log. Show a project's goods
+  through `projectWants()`, never `ProjectSpec::needs`: a hub does not ask for a good it makes. Change a hub's
   tier only through `setTier()` there, which moves the market's flows with it. After
   changing the tree or its numbers, rerun the 200-cycle test and compare with docs/DESIGN.md.
 - Lost packets live in `src/sim/salvage.cpp` (`tests/salvage_test.cpp`): the fields, recovery
   in `endTurn`, debris from `detail::deleted()`, selling and R&D analysis. Every random choice
   there comes from its own stream (seed, cycle, place); never draw from `World::rng` in it, so
-  seeds play as they did before salvage. `undock; recover` and `packets SUBNET N` show it
-  headless. `turns N` (debug) ends N turns at once without the player's battles, for
+  seeds play as they did before salvage. `undock; recover` and `packets SUBNET N [CYCLES]` show
+  it headless, and `holdroom N` leaves N units of hold free. The subnet panel reads a field
+  through `fieldValue()`, `recoveryPlan()` (pass the trip's cycles for a field seen from afar),
+  `recoverNeedsUndock()` and `bestBuyer()`; keep its numbers coming from them. `turns N` (debug) ends N turns at once without the player's battles, for
   screenshots of a later war.
+- Who fights the player at a turn's end is `engageRisk()` in `src/sim/rules.cpp` (tests in
+  `tests/battle_test.cpp`); `endTurn` and the status block's "Hostiles will engage" line
+  (`Status.Engage` in `data/gui/subnet.xml`) both read it, so change the rule there. `engageRisk(w, true)` answers for a docked rig as if it had left:
+  CAPTURE from a dock reads it for its amber label and tip (`dock 1; packets 1 20`). The scanner (`syncSubnet` in `src/game/subnet_screen.cpp`) puts
+  swarms of one strain and mark on one row; `dock 1; undock` on the default seed stands the
+  rig beside a black-hat, and `spawn STRAIN N; dig -1 N` mixes marks.
 - Skills and experience live in `src/sim/skills.cpp` (`tests/skills_test.cpp`). Grant
   experience through `detail::gainXp()` so the specialization and the level news stay right;
   apply a skill through its factor function (`wearFactor()`, `rewardFactor()`, ...), never by
@@ -133,8 +151,8 @@
   with `Hud::panel()` and its sections with `Hud::section()` (sentence case), not with ad hoc
   caps labels. `move X Y` places the cursor headless, so a picture can show the hover card.
 - HUD icons live in `src/game/hud_icons.cpp`: vector shapes drawn with the painter, one colour,
-  on a 16-unit square. Prefer an icon and a number with a `tip()` naming it over a text label;
-  `chip()` draws one inline, `Hud::stats()` a row of them, and `button()` takes an icon.
+  on a 16-unit square. Prefer an icon and a number with a `tip()` naming it over a text label (a tip wraps past
+  `Hud::kTipWidth`); `chip()` draws one inline, `Hud::stats()` a row of them, and `button()` takes an icon.
 - A player's crash goes through `crashPlayer()` in `src/sim/rules.cpp` (tests in
   `tests/battle_test.cpp`): it restores the newest clean `DockSnapshot`, which
   `detail::leaveDock()` writes. Move the player out of a dock only through `leaveDock()`.

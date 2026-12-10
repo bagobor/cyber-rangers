@@ -37,9 +37,9 @@ Saves stay in the browser.
   market's tier and what it makes and wants; hover a market in the subnet panel for its
   prices from your last visit.
 - Lost packets: data cubes drift round some subnets, and deleted swarms and black-hats leave
-  debris. Undock there and press RECOVER to pull a few a cycle into the hold as raw salvage:
-  header scrap, orphan keys, firmware shards and ghost frames. Each kind of server pays for
-  different salvage, and R&D Sandboxes analyse shards and ghost frames into research.
+  debris. Press CAPTURE there (it undocks the rig) to pull a few a cycle into the hold as raw
+  salvage: header scrap, orphan keys, firmware shards and ghost frames. Each kind of server
+  pays for different salvage, and R&D Sandboxes analyse shards and ghost frames into research.
 - Jumps along links, one cycle per turn, and routes to any subnet: the rig flies the shortest
   open path jump by jump and stops when hostiles show up on a stop. AI Rangers trade and hunt;
   swarms infect and quarantine subnets; fleets and Rangers liberate them. The NetFeed reports it.
@@ -274,8 +274,7 @@ A console job opens a console over the map:
 | Enter | Close the console when the run is over |
 
 A stack of rings over a subnet marks a Zero-Day Rift, coloured by its grade (grey F through
-violet to gold SSS). Fly there and press DIVE INTO THE
-RIFT in the subnet panel:
+violet to gold SSS). Fly there and press JACK IN in the subnet panel:
 
 | Input | Action |
 |---|---|
@@ -324,7 +323,9 @@ jobs `accept` and `choose`, for rifts `dive`, `rift`, `hold`, `release`, `aim`, 
 `terminate` and `newgame`, for skills `skills` and `learn`, for wingmen `hire` and
 `dismiss`, for the exchanges `deposit`, `withdraw`, `borrow`, `repay`, `buytoken` and
 `selltoken`, and for lost packets `undock`, `recover`, `sellsalvage`, `analyse` and the debug
-step `packets SUBNET N`).
+steps `packets SUBNET N [CYCLES]`, a field that lasts or disperses in CYCLES, and `holdroom N`,
+which fills the hold until N units stay free; `cargo GOOD N` puts N units of good number GOOD
+in the hold).
 `battle SUBNET` puts the rig in that subnet and starts the fight at once:
 
 ```bash
@@ -370,10 +371,11 @@ each blueprint, 63 for all six) set up the prototype lab on an R&D Sandbox's tab
 ![The prototype lab at Lumvex: three Mk IV suites researched, their prototypes in the bay](docs/prototype_lab.png)
 
 `openrift GRADE` opens a rift where the rig is without diving in, for a save that starts next to
-one. Two more debug steps reach a rift's later states fast: `riftclear` drops every daemon on the
-field, so the next wave comes in (or the rift is won after the last one), and
-`riftclock SECONDS` jumps the collapse clock to that many seconds left. The rift floor reacts to
-both:
+one; `openrift GRADE carrier` opens a Carrier rift, and `relics N` fills N of the rig's relic
+slots, to see the subnet panel flag a cache the rig cannot keep. Two more debug steps reach a
+rift's later states fast: `riftclear` drops every daemon on the field, so the next wave comes
+in (or the rift is won after the last one), and `riftclock SECONDS` jumps the collapse clock to
+that many seconds left. The rift floor reacts to both:
 
 ```bash
 ./build/game/cyber_rangers --headless --input "rift C; autopilot; wait 120; riftclear; wait 200; riftclock 10; wait 30; shot collapse.png"
@@ -477,4 +479,5 @@ script never touches your own:
   with Z up and noses along +X; a rig is about 0.35 long and a platform 1.24 across. Keep trim
 parts on the body's surface: a neon part that floats free of the hull reads as debris once the
 model moves.
-- **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`.
+- **UI** layout is `data/gui/layout.xml`; the HUD paints itself in `src/game/hud.cpp`. The subnet
+  panel, the market and the shop, and the menus are gamegui layouts in `data/gui` (docs/DESIGN.md).

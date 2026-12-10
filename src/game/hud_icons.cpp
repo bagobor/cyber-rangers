@@ -374,6 +374,11 @@ void drawIcon(fx::Painter& p, Icon icon, glm::vec2 c, float size, const glm::vec
 		L(-2, 0, 6.5f, 0);
 		PL({ { 3.5f, -3 }, { 6.5f, 0 }, { 3.5f, 3 } });
 		break;
+	case Icon::Dock:	// into the box
+		PL({ { 2, -6 }, { 6, -6 }, { 6, 6 }, { 2, 6 } });
+		L(-6.5f, 0, 2.5f, 0);
+		PL({ { -0.5f, -3 }, { 2.5f, 0 }, { -0.5f, 3 } });
+		break;
 	case Icon::Packets:	// three data cubes adrift
 		for (glm::vec2 q : { glm::vec2(-3.5f, -3.f), glm::vec2(3.5f, -4.5f), glm::vec2(0.5f, 3.5f) }) {
 			PL({ { q.x - 2.6f, q.y - 2.6f }, { q.x + 2.6f, q.y - 2.6f }, { q.x + 2.6f, q.y + 2.6f }, { q.x - 2.6f, q.y + 2.6f },

@@ -142,12 +142,22 @@ void Hud::drawTip(fx::Painter& p, const fx::Box& area)
 {
 	if (m_tip.empty() || !m_in) return;
 	const glm::vec2 m = m_in->mouse;
-	const float w = p.textWidth(m_tip, true) + 16.f, h = 22.f;
+	// a long tip wraps at kTipWidth (or the screen's width, if that is less)
+	const float most = std::min(kTipWidth, area.w() - 28.f);
+	const std::vector<std::string> lines = wrapLines(p, m_tip, most, true);
+	float wide = 0.f;
+	for (const std::string& line : lines) wide = std::max(wide, p.textWidth(line, true));
+	const float lineH = 16.f;
+	const float w = wide + 16.f, h = float(lines.size()) * lineH + 6.f;
 	fx::Box b{ m.x + 14.f, m.y + 18.f, m.x + 14.f + w, m.y + 18.f + h };
-	if (b.x1 > area.x1 - 6.f) { b.x0 = area.x1 - 6.f - w; b.x1 = area.x1 - 6.f; }
+	if (b.x1 > area.x1 - 6.f) { b.x0 = std::max(area.x0 + 6.f, area.x1 - 6.f - w); b.x1 = b.x0 + w; }
 	if (b.y1 > area.y1 - 6.f) { b.y0 = m.y - 10.f - h; b.y1 = m.y - 10.f; }
 	p.roundRect(b, glm::vec4(0.01f, 0.03f, 0.05f, 0.97f), 2.f, ui::plateHot, 1.f);
-	p.text(b, m_tip, ui::text, fx::Align::Center, true);
+	float y = b.y0 + 3.f;
+	for (const std::string& line : lines) {
+		p.text({ b.x0 + 8.f, y, b.x1 - 8.f, y + lineH }, line, ui::text, fx::Align::Left, true);
+		y += lineH;
+	}
 	m_tip.clear();
 }
 
@@ -291,7 +301,7 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	const float top = area.y0 + 52.f;
 	const float feedH = kFeedHeight;
 	const float bottom = area.y1 - feedH - 22.f;
-	subnetPanel(p, { area.x0 + 12.f, top, area.x0 + 322.f, bottom });
+	subnetPanel(p, subnetBox(area));
 	if (m_w.me().docked >= 0)
 		dockPanel(p, dockBox(area));
 	else {
@@ -727,179 +737,449 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 	}
 }
 
-void Hud::subnetPanel(fx::Painter& p, const fx::Box& b)
+fx::Box Hud::subnetBox(const fx::Box& area)
 {
-	if (selected < 0 || selected >= int(m_w.subnets.size())) return;
+	return { area.x0 + 12.f, area.y0 + 52.f, area.x0 + 322.f, area.y1 - kFeedHeight - 22.f };
+}
+
+fx::Box Hud::subnetBody(const fx::Box& box)
+{
+	return { box.x0 + 10.f, box.y0 + 30.f, box.x1 - 10.f, box.y1 - 10.f };
+}
+
+bool Hud::subnetShown()
+{
+	if (battle || rift) return false;
+	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) return false;
+	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
+	return selected >= 0 && selected < int(m_w.subnets.size());
+}
+
+Hud::Infection Hud::infectionOf(const Subnet& s)
+{
+	if (s.quarantined) return { Icon::Quarantined, ui::bad };
+	if (s.infection > 0.f) return { Icon::Infected, ui::warn };
+	return { Icon::Clean, ui::good };
+}
+
+glm::vec4 Hud::riskColor(int grade, int skill)
+{
+	const std::string r = riskName(grade, skill);
+	return r == "easy" ? ui::good : r == "fair" ? ui::text : r == "hard" ? ui::warn : ui::bad;
+}
+
+Hud::Contact Hud::contactOf(const Agent& a) const
+{
+	switch (a.kind) {
+	case AgentKind::Player: return { Icon::Player, ui::cyan, "Your rig" };
+	case AgentKind::Ranger: return { Icon::Ranger, ui::good, "Ranger" };
+	case AgentKind::Pirate: return { Icon::BlackHat, ui::warn, "Black-hat" };
+	case AgentKind::Wingman: return { Icon::Wing, ui::wing, "Your wingman" };
+	case AgentKind::Purger: break;
+	}
+	return { Icon::Swarm, ui::bad, a.id == m_w.wardenPrime ? std::string("Warden Prime") : std::string(strainSpec(a.strain).role) };
+}
+
+namespace {
+
+Icon serverIcon(ServerKind k)
+{
+	switch (k) {
+	case ServerKind::Hub: return Icon::Hub;
+	case ServerKind::Darknet: return Icon::Darknet;
+	case ServerKind::Clinic: return Icon::Clinic;
+	case ServerKind::RnD: return Icon::RnD;
+	case ServerKind::RangerNode: return Icon::RangerNode;
+	case ServerKind::Exchange: return Icon::Exchange;
+	}
+	return Icon::Hub;
+}
+
+const char* serverServices(ServerKind k)
+{
+	switch (k) {
+	case ServerKind::Hub: return "Market, shop and jobs.";
+	case ServerKind::Darknet: return "Black market and jobs.";
+	case ServerKind::Clinic: return "Patch bay, stims and recompiling.";
+	case ServerKind::RnD: return "Research and overclocking.";
+	case ServerKind::RangerNode: return "Wingmen for hire.";
+	case ServerKind::Exchange: return "Bank, loans and tokens.";
+	}
+	return "Services come later.";
+}
+
+float midY(const fx::Box& b) { return (b.y0 + b.y1) * 0.5f; }
+bool shows(const fx::Box& b) { return b.w() > 0.f; }
+
+/// The grades F to SSS as cells cut like the infection meter's: the rift's filled in
+/// its risk colour, the rig's outlined in cyan with a caret under it, and the cells
+/// between the two tinted, so the gap reads as a distance.
+void gradeLadder(fx::Painter& p, const fx::Box& b, int grade, int skill, const glm::vec4& color)
+{
+	constexpr int kGrades = kRiftGrades;
+	grade = std::clamp(grade, 0, kGrades - 1);
+	skill = std::clamp(skill, 0, kGrades - 1);
+	const float gap = 2.f, slant = 3.f, h = 16.f;
+	const float y0 = b.y0 + 1.f, y1 = y0 + h;
+	// each cell as wide as its letters, plus an equal share of the room left
+	float widths[kGrades], xs[kGrades], used = slant + gap * float(kGrades - 1);
+	for (int i = 0; i < kGrades; ++i) used += widths[i] = p.textWidth(gradeName(i), true) + 5.f;
+	const float extra = std::max(0.f, (b.w() - used) / float(kGrades));
+	float at = b.x0;
+	for (int i = 0; i < kGrades; ++i) {
+		widths[i] += extra;
+		xs[i] = std::round(at);
+		at += widths[i] + gap;
+	}
+	const int lo = std::min(grade, skill), hi = std::max(grade, skill);
+	for (int i = 0; i < kGrades; ++i) {
+		const float x = xs[i], w = widths[i];
+		const glm::vec2 bl{ x, y1 }, br{ x + w, y1 }, tr{ x + w + slant, y0 }, tl{ x + slant, y0 };
+		const bool rift = i == grade, rig = i == skill, between = i > lo && i < hi;
+		if (rift || between) {
+			const glm::vec4 c = rift ? color : ui::withAlpha(color, 0.22f);
+			p.triangle(bl, br, tr, c);
+			p.triangle(bl, tr, tl, c);
+		}
+		if (rig) p.polyline({ bl, br, tr, tl, bl }, ui::cyan, 1.5f);
+		else if (!rift) p.polyline({ bl, br, tr, tl, bl }, ui::withAlpha(ui::plate, 0.9f), 1.f);
+		const glm::vec4 tc = rift ? glm::vec4(0.02f, 0.04f, 0.07f, 1.f) : rig ? ui::cyan : between ? ui::text : ui::withAlpha(ui::dim, 0.7f);
+		p.text({ x + slant * 0.5f, y0, x + w + slant * 0.5f, y1 }, gradeName(i), tc, fx::Align::Center, true);
+	}
+	const float cx = xs[skill] + widths[skill] * 0.5f + slant * 0.5f;
+	p.triangle({ cx, y1 + 2.f }, { cx + 3.5f, y1 + 6.5f }, { cx - 3.5f, y1 + 6.5f }, ui::cyan);
+}
+
+/// How much of a subnet the Purgers hold: ten cells, one a tenth, leaning like a
+/// plate's cut corner. Empty cells are outlines in the plate's tone. A hub project's
+/// meter draws the same way with fewer cells.
+void infectionCells(fx::Painter& p, const fx::Box& b, float frac, const glm::vec4& color, int kCells = 10)
+{
+	const float gap = 3.f, slant = 3.f, h = 8.f;
+	const float y0 = std::round(midY(b) - h * 0.5f), y1 = y0 + h;
+	const float w = (b.w() - slant - gap * float(kCells - 1)) / float(kCells);
+	const glm::vec4 empty = ui::withAlpha(ui::plate, 0.9f);
+	for (int i = 0; i < kCells; ++i) {
+		const float x = b.x0 + float(i) * (w + gap);
+		const float fill = std::clamp(frac * float(kCells) - float(i), 0.f, 1.f);
+		const glm::vec2 bl{ x, y1 }, tl{ x + slant, y0 };
+		if (fill > 0.f) {
+			const glm::vec2 br{ x + w * fill, y1 }, tr{ x + slant + w * fill, y0 };
+			p.triangle(bl, br, tr, color);
+			p.triangle(bl, tr, tl, color);
+		}
+		if (fill < 1.f) p.polyline({ bl, { x + w, y1 }, { x + slant + w, y0 }, tl, bl }, empty, 1.f);
+	}
+}
+
+} // namespace
+
+void Hud::subnetIcon(fx::Painter& p, const std::string& window, const fx::Box& area)
+{
+	const SubnetWindows& w = subnetWindows;
+	// a server row's Dock or Undock button: Subnet.Content.Servers.S<i>.Line.Act
+	const size_t at = window.find(".Servers.S");
+	if (at != std::string::npos) {
+		const int row = std::atoi(window.c_str() + at + 10);
+		for (const SubnetWindows::ServerRow& r : w.servers) {
+			if (r.row != row) continue;
+			const bool docked = m_w.me().docked == r.server;
+			drawIcon(p, docked ? Icon::Undock : Icon::Dock, { (area.x0 + area.x1) * 0.5f, midY(area) }, 16.f, r.actOn ? ui::text : ui::dim);
+		}
+		return;
+	}
+	const bool recover = window.find(".Recover.") != std::string::npos;
+	const bool on = recover ? w.recoverOn : w.goOn;
+	// sized as Hud::button sizes an icon: smaller on a short button
+	drawIcon(p, recover ? Icon::Packets : w.go, { (area.x0 + area.x1) * 0.5f, midY(area) }, recover ? 13.f : 16.f, on ? ui::text : ui::dim);
+}
+
+// under the panel's windows (subnet_screen.cpp): the icons, bars and boxes, and the tips
+void Hud::subnetPanel(fx::Painter& p, fx::Box b)
+{
+	const SubnetWindows& w = subnetWindows;
+	if (!w.shown || selected < 0 || selected >= int(m_w.subnets.size())) return;
 	const Subnet& s = m_w.subnets[size_t(selected)];
 	const Agent& me = m_w.me();
+	// the plate is as tall as the column: the map shows below it
+	if (w.bottom > b.y0) b.y1 = std::min(b.y1, w.bottom + 10.f);
 	panel(p, b, "Subnet");
-	float y = b.y0 + 30.f;
-	const fx::Box in = b.inset(10.f);
-	p.text(row(in, y, 22.f), s.name, s.deep ? ui::bad : glm::vec4(1.f));
-	y += 22.f;
-	p.text(row(in, y, 16.f), s.deep ? "Purger territory" : factionName(s.owner), s.deep ? ui::bad : factionColor(s.owner), fx::Align::Left, true);
-	y += 22.f;
+	// the windows stop at the plate's inside edge, and so does the art under them;
+	// what lies past it shows no tips
+	const fx::Box body = subnetBody(b);
+	p.pushClip(body);
+	const UiInput* in = m_in;
+	if (!body.contains(m_in->mouse)) m_in = &m_blocked;
 
-	// infection bar
-	if (!s.deep) {
-		const glm::vec4 c = s.quarantined ? ui::bad : s.infection > 0.f ? ui::warn : ui::good;
-		const std::string state = s.quarantined ? "Quarantined" : s.infection > 0.f ? "Infected " + std::to_string(int(s.infection * 100.f + 0.5f)) + "%" : "Clean";
-		chip(p, in.x0, y, 18.f, s.quarantined ? Icon::Quarantined : s.infection > 0.f ? Icon::Infected : Icon::Clean, state, c, c);
-		const fx::Box bar{ in.x0 + 130.f, y + 6.f, in.x1, y + 12.f };
-		p.roundRect(bar, glm::vec4(0.1f, 0.12f, 0.15f, 1.f), 3.f);
-		if (s.infection > 0.f)
-			p.roundRect({ bar.x0, bar.y0, bar.x0 + bar.w() * s.infection, bar.y1 }, c, 3.f);
-		y += 28.f;
-		// swarms left alone dig in (strain.h)
-		if (m_w.countIn(selected, AgentKind::Purger) > 0) {
-			const int next = digInIn(m_w, selected);
-			std::string line = s.dug > 0 ? std::string("Dug in: ") + tierName(1 + s.dug) : std::string("Not dug in");
-			if (next > 0) line += ", next mark in " + count(next, "cycle", "cycles");
-			else if (s.dug < kDigMax && detail::defended(m_w, selected)) line += ", held back while defenders are here";
-			const fx::Box r = row(in, y, 18.f);
-			p.text(r, line, s.dug > 0 ? ui::bad : ui::dim, fx::Align::Left, true);
-			tip(r, "Swarms left alone dig in: every " + std::to_string(kDigEvery) + " cycles with no Ranger, wingman or security daemon here, every "
-					   "swarm goes up a mark (to Mk IV), and more compile here. The marks stay on the swarms that earned them.");
-			y += 22.f;
+	if (shows(w.infection)) {
+		const Infection inf = infectionOf(s);
+		drawIcon(p, inf.icon, { w.infectionIcon.x0 + 8.f, midY(w.infectionIcon) }, 14.f, inf.color);
+		if (shows(w.infectionBar)) {
+			infectionCells(p, w.infectionBar, s.infection, inf.color);
+			// a quarantine lasts until the meter is empty (detail::spreadAndHeal)
+			const std::string pct = std::to_string(int(s.infection * 100.f + 0.5f)) + "%";
+			tip(w.infection, s.quarantined ? "Quarantined, " + pct + " infected. Its servers stay offline until Rangers and security daemons clear the meter."
+										   : "Infected " + pct + ". A full meter puts the subnet in quarantine.");
 		}
 	}
-	// who is here, as counts; the scanner below names them
-	{
-		float x = in.x0;
-		auto stat = [&](Icon icon, int n, glm::vec4 c, const std::string& what) {
-			const float x1 = chip(p, x, y, 18.f, icon, std::to_string(n), n ? c : ui::withAlpha(ui::dim, 0.6f), n ? ui::text : ui::dim);
-			tip({ x - 4.f, y - 2.f, x1 + 4.f, y + 20.f }, what);
-			x = x1 + 20.f;
-		};
-		stat(Icon::Daemon, s.fleet, ui::good, "Coalition security daemons");
-		stat(Icon::Ranger, m_w.countIn(selected, AgentKind::Ranger), ui::good, "Rangers");
-		stat(Icon::Swarm, m_w.countIn(selected, AgentKind::Purger), ui::bad, "Purger swarms");
-		stat(Icon::BlackHat, m_w.countIn(selected, AgentKind::Pirate), ui::warn, "Black-hats");
-		y += 34.f;
+	// swarms left alone dig in (strain.h)
+	const std::string digTip = "Swarms left alone dig in: every " + std::to_string(kDigEvery) + " cycles with no Ranger, wingman or security daemon here, every "
+		"swarm goes up a mark (to Mk IV), and more compile here. The marks stay on the swarms that earned them.";
+	if (shows(w.dugIn)) {
+		drawIcon(p, Icon::Swarm, { w.dugIcon.x0 + 7.f, midY(w.dugIcon) }, 14.f, ui::bad);
+		tip(w.dugIn, "Swarms here: the mark they have dug in to. " + digTip);
 	}
-	char buf[160];
-
-	// where the player can go
-	const bool here = !me.travelling() && me.subnet == selected;
-	if (!here) {
-		if (me.travelling()) {
-			p.text(row(in, y, 18.f), "Rig in transit", ui::dim, fx::Align::Left, true);
-		} else if (m_w.linked(me.subnet, selected)) {
-			const int turns = jumpTurns(m_w, me.subnet, selected, &me);
-			const std::string label = "JUMP HERE  " + count(turns, "cycle", "cycles");
-			if (button(p, row(in, y, 28.f), Icon::Jump, label, !busy && me.downTurns == 0, true) && onJump) onJump(selected);
-			y += 6.f;
-		} else if (const std::vector<int> route = findRoute(m_w, m_w.player, selected); !route.empty()) {
-			const int turns = routeTurns(m_w, m_w.player, route);
-			const std::string label = "PLOT ROUTE  " + count(int(route.size()), "jump", "jumps") + ", " + count(turns, "cycle", "cycles");
-			if (button(p, row(in, y, 28.f), Icon::Route, label, !busy && me.downTurns == 0, true) && onJump) onJump(selected);
-			y += 6.f;
-		} else {
-			p.text(row(in, y, 18.f), "No charted route: explore toward it", ui::dim, fx::Align::Left, true);
+	if (shows(w.engage)) {	// the fight the cycle's end would bring (engageRisk)
+		drawIcon(p, Icon::Kill, { w.engageIcon.x0 + 8.f, midY(w.engageIcon) }, 14.f, ui::warn);
+		std::string t = engageRisk(m_w) == Engage::Sure
+			? std::string("The hostiles here fight a rig that ends a cycle undocked beside them. Dock, or jump away, to stay out of it.")
+			: "The black-hats here raid a rig that ends a cycle undocked beside them: a " + std::to_string(int(kHatEngageChance * 100.f + 0.5f))
+				+ "% chance each cycle. Dock, or jump away, to stay out of it.";
+		// the status rows a small screen's fit left out hand their facts to this tip
+		if (!shows(w.infection) && !s.deep) {
+			const std::string pct = std::to_string(int(s.infection * 100.f + 0.5f)) + "%";
+			t += s.quarantined ? " The subnet is quarantined, " + pct + " infected." : s.infection > 0.f ? " The subnet is " + pct + " infected." : " The subnet is clean.";
 		}
-		y += 30.f;
+		if (!shows(w.dugIn) && !s.deep && m_w.countIn(selected, AgentKind::Purger) > 0)
+			t += " The swarms here are at " + std::string(tierName(1 + s.dug)) + ".";
+		tip(w.engage, t);
 	}
-	if (me.travelling() && !me.route.empty() && (selected == me.destination || selected == me.route.back())) {
-		const std::string where = m_w.subnets[size_t(me.route.back())].name;
-		p.text(row(in, y, 16.f), "Route to " + where + ": " + count(int(me.route.size()), "jump", "jumps") + " after this",
-			ui::cyan, fx::Align::Left, true);
-		y += 20.f;
-		if (button(p, row(in, y, 24.f), "CANCEL ROUTE", !busy)) {
-			m_w.me().route.clear();
-			toast("Route cancelled. The jump in progress still lands.");
+
+	if (const int index = riftIn(m_w, selected); shows(w.rift) && index >= 0) {
+		const Rift& rift = m_w.rifts[size_t(index)];
+		const glm::vec4 gc = ui::gradeColor(rift.grade);
+		p.roundRect(w.rift, glm::vec4(0.12f, 0.03f, 0.18f, 0.9f), 4.f, ui::withAlpha(gc, 0.7f), 1.f);
+		// the risk: a word, and the grades with the rift's and the rig's marked
+		const int skill = riftSkill(me);
+		if (shows(w.riftLadder)) gradeLadder(p, w.riftLadder, rift.grade, skill, riskColor(rift.grade, skill));
+		if (shows(w.riftRisk)) {
+			const int d = rift.grade - skill;
+			std::string t = std::string("Your rig is grade ") + gradeName(skill) + " (the cyan mark): it clears a rift of its own grade about four "
+				"times in five. ";
+			t += d > 0 ? "This one is " + count(d, "grade", "grades") + " above it." : d < 0 ? "This one is " + count(-d, "grade", "grades") + " below it."
+														   : std::string("This one is the same grade.");
+			tip(w.riftRisk, t + " Your rig grade comes from your guns, hull and firewall.");
 		}
-		y += 32.f;
+		// what a clear pays: the rift summary's icons, and a tip each with the detail
+		const bool carrier = rift.kind == RiftKind::Carrier;
+		const RiftCache cache = riftCache(rift.grade);
+		const std::string bossShare = std::to_string(int(kRiftBossShare * 100.f + 0.5f)) + "%";
+		// the cache is one box with one draw in it: brackets hold its chips together, and
+		// stay clear of looking like a button
+		if (shows(w.riftCache)) {
+			const fx::Box& c = w.riftCache;
+			const glm::vec4 edge = ui::withAlpha(carrier ? ui::carrierCore : ui::label, 0.75f);
+			const float y0 = c.y0 + 1.5f, y1 = c.y1 - 1.5f, lip = 4.f;
+			p.polyline({ { c.x0 + lip, y0 }, { c.x0 + 0.5f, y0 }, { c.x0 + 0.5f, y1 }, { c.x0 + lip, y1 } }, edge, 1.f);
+			p.polyline({ { c.x1 - lip, y0 }, { c.x1 - 0.5f, y0 }, { c.x1 - 0.5f, y1 }, { c.x1 - lip, y1 } }, edge, 1.f);
+		}
+		const bool relicFits = cacheRelicFits(me), moduleFits = cacheModuleFits(me);
+		const std::string sold = " sells on the spot for half its price.";
+		for (const SubnetWindows::PayCell& c : w.pays) {
+			const glm::vec2 at{ c.icon.x0 + 8.f, midY(c.icon) };
+			switch (c.kind) {
+			case RiftPay::Credits: {
+				const int shards = riftShardTotal(rift.grade, rift.kind), keys = carrier ? 0 : cache.credits;
+				drawIcon(p, Icon::Credits, at, 15.f, ui::warn);
+				std::string t = "Up to " + thousands(shards + keys) + " credits";
+				if (keys > 0) t += ": " + thousands(shards) + " in data shards and " + thousands(keys) + " in keys from the cache. ";
+				else t += carrier ? " in data shards, half a standard rift's. " : " in data shards. ";
+				tip(c.cell, t + (carrier ? "The Carrier" : "The boss") + " carries " + bossShare + (keys > 0 ? " of the shards." : " of them."));
+				break;
+			}
+			case RiftPay::Xp:
+				drawIcon(p, Icon::Level, at, 15.f, ui::label);
+				tip(c.cell, std::to_string(riftXp(rift.grade)) + " experience for a clear.");
+				break;
+			case RiftPay::Relic:
+				drawIcon(p, Icon::Relic, at, 15.f, relicFits ? ui::text : ui::warn);
+				tip(c.cell, (cache.both ? std::string("The cache holds a Zero-Day Relic.")
+										: std::to_string(int(cache.relicOdds * 100.f + 0.5f)) + "% chance that the cache holds a Zero-Day Relic. Otherwise it holds a module.") +
+								(relicFits ? "" : " Your rig has no free relic slot, so the relic" + sold));
+				break;
+			case RiftPay::Module:
+				drawIcon(p, Icon::Module, at, 15.f, moduleFits ? ui::text : ui::warn);
+				tip(c.cell, std::string(cache.both ? "The cache also holds a " : "With no relic, the cache holds a ") + tierName(cache.moduleMark) + " module." +
+								(moduleFits ? " It fits itself into a free slot." : " Your rig has no free module slot, so the module" + sold));
+				break;
+			case RiftPay::Cores:
+				drawIcon(p, Icon::CarrierCore, at, 15.f, ui::carrierCore);
+				tip(c.cell, count(riftCores(rift.grade), "carrier core", "carrier cores") + " from the Carrier's bay. An R&D Sandbox's prototype lab turns "
+								"them into Mk IV blueprints and the Leviathan chassis.");
+				break;
+			}
+		}
+		if (shows(w.riftTop))
+			tip(w.riftTop, carrier ? "A Carrier daemon waits behind its escorts: a mothership behind two shield layers that reboot after a break. In turn "
+									 "it launches drones, fires a ring of shots, sends out a shockwave with gaps in it and looses homing rockets. "
+									 "Logic-bombs hit its shields twice as hard."
+								   : "Rogue security daemons come in waves, and a boss guards the last one. Higher grades hold tougher daemons and "
+									 "more waves, and pay more. New rifts open near your rig grade, and the war pushes them up over time.");
 	}
 
-	y = riftBox(p, in, y);
-	y = packetsBox(p, in, y);
+	if (shows(w.packets)) {
+		p.roundRect(w.packets, glm::vec4(0.02f, 0.1f, 0.12f, 0.9f), 4.f, ui::withAlpha(ui::data, 0.6f), 1.f);
+		if (shows(w.packetsIcon)) drawIcon(p, Icon::Packets, { w.packetsIcon.x0 + 8.f, midY(w.packetsIcon) }, 14.f, ui::data);
+		const PacketField* field = fieldIn(m_w, selected);
+		for (const SubnetWindows::HaulCell& h : w.haul) {
+			// the kind, who pays most for it, and what else it is good for
+			const Salvage k = Salvage(h.kind);
+			drawSalvage(p, k, { h.icon.x0 + 10.f, midY(h.icon) }, 20.f);
+			Server buyer;
+			buyer.kind = bestBuyer(k);
+			std::string who = serverKindName(buyer.kind);
+			who += who.back() == 'x' ? "es" : "s";
+			std::string t = std::string(salvageName(k)) + ". " + who + " pay most: " + count(salvagePrice(buyer, k), "credit", "credits") + " each.";
+			if (k == Salvage::FirmwareShards) t += " An R&D Sandbox analyses " + std::to_string(kShardsPerPoint) + " into a research point.";
+			if (k == Salvage::GhostFrames) t += " An R&D Sandbox analyses " + std::to_string(kGhostsPerPoint) + " into a research point.";
+			tip(h.cell, t);
+		}
+		// the same plan the panel's lines came from: the hold, the field's time, the trip here
+		const RecoveryPlan plan = field ? recoveryPlan(me, *field, std::max(0, w.packetsAway)) : RecoveryPlan{};
+		const bool some = field && plan.units > 0 && plan.units < field->total();
+		// which of the two limits cut the plan short
+		const std::string limit = !some ? std::string()
+			: plan.units == me.capacity - me.cargoUsed() ? " Your hold has room for " + std::to_string(plan.units) + " of these " + std::to_string(field->total()) + "."
+			: " The field disperses before you could take more than " + std::to_string(plan.units) + ".";
+		// a row the small screen's fit left out hands its number to the tip above or below it
+		if (shows(w.packetsTop) && field)
+			tip(w.packetsTop, std::string(field->cycles < 0 ? "Raw salvage, to sell or analyse. This field stays until someone captures it."
+															: "Raw salvage, to sell or analyse. Debris and crashed transfers disperse: capture them before the count runs out.") +
+				(shows(w.packetsWorth) ? std::string() : " Worth about " + thousands(fieldValue(*field)) + " credits at base prices."));
+		if (shows(w.packetsWorth) && field) {
+			drawIcon(p, Icon::Credits, { w.packetsWorthIcon.x0 + 8.f, midY(w.packetsWorthIcon) }, 15.f, ui::warn);
+			tip(w.packetsWorth, "Worth about " + thousands(fieldValue(*field)) + " credits at base prices" +
+				(some ? "; your take, about " + thousands(plan.worth) : std::string()) + ". Some servers pay more for one kind.");
+		}
+		if (shows(w.recover) && field)
+			tip(w.recover, "Pulls " + std::to_string(recoveryRate(me)) + " packets a cycle into the hold while you stay. A Data Siphon pulls more." + limit +
+				(w.recoverEngage == Engage::Sure ? " The rig undocks first, and the hostiles here will engage it: the fight stops the capture."
+				 : w.recoverEngage == Engage::Maybe ? " The rig undocks first, and the black-hats here may raid it: a fight stops the capture."
+				 : w.recoverUndocks ? " The rig undocks first." : "") +
+				(shows(w.packetsTop) || field->cycles < 0 ? std::string() : " The field disperses in " + count(field->cycles, "cycle", "cycles") + "."));
+		// from afar the note's own words carry a flag; the tip explains a plan
+		if (shows(w.packetsNote) && w.packetsAway >= 0 && plan.units > 0)
+			tip(w.packetsNote, "Once there, the rig pulls " + std::to_string(recoveryRate(me)) + " packets a cycle into the hold. A Data Siphon pulls more." + limit);
+	}
 
-	// servers: known once the rig has been here
-	if (!s.deep && m_w.chart(selected) != Chart::Visited) {
-		y = section(p, in, y, "Servers");
-		p.text(row(in, y, 18.f), "Uncharted. Fly here to map its servers.", ui::dim, fx::Align::Left, true);
-		y += 22.f;
-	} else if (!s.servers.empty()) {
-		y = section(p, in, y, "Servers");
-		for (int sv : s.servers) {
-			if (y + 26.f > in.y1) break;
-			const Server& server = m_w.servers[size_t(sv)];
-			const fx::Box r = row(in, y, 26.f);
-			Icon kindIcon = Icon::Hub;
-			switch (server.kind) {
-			case ServerKind::Hub: kindIcon = Icon::Hub; break;
-			case ServerKind::Darknet: kindIcon = Icon::Darknet; break;
-			case ServerKind::Clinic: kindIcon = Icon::Clinic; break;
-			case ServerKind::RnD: kindIcon = Icon::RnD; break;
-			case ServerKind::RangerNode: kindIcon = Icon::RangerNode; break;
-			case ServerKind::Exchange: kindIcon = Icon::Exchange; break;
+	for (const fx::Box& r : w.rules) p.rect({ r.x0, midY(r), r.x1, midY(r) + 1.f }, ui::withAlpha(ui::plate, 0.6f));
+
+	for (const SubnetWindows::ServerRow& r : w.servers) {
+		const Server& server = m_w.servers[size_t(r.server)];
+		const bool docked = me.docked == r.server;
+		drawIcon(p, serverIcon(server.kind), { r.icon.x0 + 10.f, midY(r.icon) }, 17.f, docked ? ui::cyan : ui::label);
+		if (server.trades) tierBadge(p, r.badge.x0 + 6.f, r.badge.y0, server.tech);
+		// a hub's project, on its own line: the goods it asks for, how far along it is, and the
+		// tier it leads to. The price card says the rest (the percent, what a finished one makes).
+		bool onNeeds = false;
+		if (server.project >= 0 && shows(r.dev)) {
+			const ProjectSpec& pr = projectSpec(server.project);
+			const glm::vec4 col = pr.tierChange > 0 ? ui::tierColor(server.tech + 1) : ui::cyan;
+			// a good the hub makes feeds the work from its own stock: the hub sells it, so the
+			// line and the tip leave it out of what to bring (projectWants)
+			std::string asked, made, carried;
+			for (Good g : pr.needs) {
+				std::string& to = projectNeeds(server, g) ? asked : made;
+				to += std::string(to.empty() ? "" : " and ") + goodName(g);
 			}
-			const bool docked = me.docked == sv;
-			drawIcon(p, kindIcon, { r.x0 + 10.f, r.y0 + 13.f }, 17.f, docked ? ui::cyan : ui::label);
-			const float nameW = std::min(p.textWidth(server.name, true), r.w() - 126.f);
-			p.text({ r.x0 + 26.f, r.y0, r.x0 + 26.f + nameW, r.y1 }, server.name, docked ? ui::cyan : ui::text, fx::Align::Left, true);
-			if (server.trades) tierBadge(p, r.x0 + 32.f + nameW, r.y0 + 5.f, server.tech);
-			const char* what = "services come later";
-			switch (server.kind) {
-			case ServerKind::Hub: what = "market, shop, jobs"; break;
-			case ServerKind::Darknet: what = "black market, jobs"; break;
-			case ServerKind::Clinic: what = "patch bay, stims, recompiling"; break;
-			case ServerKind::RnD: what = "research, overclocking"; break;
-			case ServerKind::RangerNode: what = "wingmen for hire"; break;
-			case ServerKind::Exchange: what = "bank, loans, tokens"; break;
-			default: break;
-			}
-			const bool dockable = server.trades || server.kind == ServerKind::Clinic || server.kind == ServerKind::RnD ||
-				server.kind == ServerKind::RangerNode || server.kind == ServerKind::Exchange;
-			// a market: its project under it, and its price card on hover
-			float rowEnd = r.y1;
-			if (server.kind == ServerKind::Hub && server.project >= 0 && y + 52.f < in.y1)
-				rowEnd = hubDevLine(p, { r.x0 + 26.f, r.y1 + 1.f, r.x1, r.y1 + 21.f }, server);
-			if (server.trades && fx::Box{ r.x0, r.y0, r.x1 - 70.f, rowEnd }.contains(m_in->mouse)) {
-				m_priceServer = sv;
-				m_priceAt = { b.x1 + 8.f, r.y0 };
-			} else {
-				tip({ r.x0, r.y0, r.x1 - 70.f, r.y1 }, std::string(serverKindName(server.kind)) + ": " + what);
-			}
-			if (here && dockable) {
-				if (me.docked == sv) {
-					if (button(p, { r.x1 - 64.f, r.y0, r.x1, r.y1 }, "Undock", !busy)) orderUndock(m_w, m_w.player);
-				} else {
-					std::string why;
-					if (button(p, { r.x1 - 64.f, r.y0, r.x1, r.y1 }, "Dock", !busy && !s.quarantined) && !orderDock(m_w, m_w.player, sv, &why))
-						toast(why, true);
+			float x = r.goods.x0 + 10.f;
+			for (Good g : projectWants(server)) {
+				drawGood(p, g, { x, r.goods.y0 + 8.f }, 16.f);
+				// the cyan mark, as on the rift's ladder: the rig carries some of what the hub asks for
+				if (const int have = me.cargo[size_t(g)]; have > 0) {
+					p.triangle({ x, r.goods.y0 + 17.f }, { x + 3.5f, r.goods.y0 + 21.f }, { x - 3.5f, r.goods.y0 + 21.f }, ui::cyan);
+					carried += std::string(carried.empty() ? " You carry " : " and ") + std::to_string(have) + " " + goodName(g);
 				}
+				x += 22.f;
 			}
-			y = std::max(y + 30.f, rowEnd + 6.f);
+			if (!carried.empty()) carried += ".";
+			onNeeds = r.goods.contains(m_in->mouse);
+			const std::string pay = " to build it: the builders share a payout when it is done.";
+			tip(r.goods, (made.empty() ? "Needs " + asked + ". Sell them here" + pay
+				: asked.empty() ? "The hub makes the " + made + " this takes itself: it builds without deliveries."
+				: "Needs " + asked + "; the hub makes the " + made + " itself. Sell some here" + pay) +
+				(server.starved >= kStarveCycles / 2 ? " It is going short." : "") + carried);
+			infectionCells(p, r.meter, std::clamp(float(server.progress) / float(pr.goal), 0.f, 1.f), col, 6);
+			if (shows(r.next)) {	// flush with the row's right edge, where the Dock button ends
+				const float bw = p.textWidth("T" + std::to_string(server.tech + 1), true) + 10.f;
+				tierBadge(p, r.next.x1 - bw - 1.f, r.next.y0, server.tech + 1);
+			}
 		}
-	} else if (s.deep) {
-		p.text(row(in, y, 16.f), "No servers. Something vast answers instead.", ui::bad, fx::Align::Left, true);
-		y += 20.f;
+		if (shows(r.act)) tip(r.act, docked ? "Undock" : s.quarantined ? "Quarantined: no docking" : "Dock at " + server.name);
+		// a market: its price card on hover, over the name and the project line (the needed
+		// goods and the button have tips of their own). Other servers: what they offer.
+		const float cardEnd = shows(r.act) ? r.act.x0 - 4.f : r.line.x1;
+		const bool onLine = fx::Box{ r.line.x0, r.line.y0, cardEnd, r.line.y1 }.contains(m_in->mouse);
+		const bool onDev = shows(r.dev) && r.dev.contains(m_in->mouse) && !onNeeds;
+		if (server.trades && (onLine || onDev)) {
+			m_priceServer = r.server;
+			m_priceAt = { b.x1 + 8.f, r.line.y0 };
+		} else if (!server.trades) {
+			tip({ r.line.x0, r.line.y0, cardEnd, r.line.y1 }, serverServices(server.kind));
+		}
 	}
 
-	// who is here, above the player's contracts
-	const float limit = contractsBox(p, in);
-	y += 6.f;
-	if (y + 40.f < limit) {
-		y = section(p, in, y, "On the scanner");
-		for (int id : m_w.agentsIn(selected)) {
-			if (y + 16.f > limit) break;
-			const Agent& a = m_w.agents[size_t(id)];
-			glm::vec4 c = a.kind == AgentKind::Purger ? ui::bad : a.kind == AgentKind::Pirate ? ui::warn : a.kind == AgentKind::Player ? ui::cyan :
-				a.kind == AgentKind::Wingman ? ui::wing : ui::good;
-			std::string what = a.kind == AgentKind::Player ? "Your rig" : a.kind == AgentKind::Ranger ? "Ranger" : a.kind == AgentKind::Pirate ? "Black-hat" :
-				a.kind == AgentKind::Wingman ? "Your wingman" : a.id == m_w.wardenPrime ? "Warden Prime" : strainSpec(a.strain).role;
-			const Icon icon = a.kind == AgentKind::Purger ? Icon::Swarm : a.kind == AgentKind::Pirate ? Icon::BlackHat :
-				a.kind == AgentKind::Player ? Icon::Player : a.kind == AgentKind::Wingman ? Icon::Wing : Icon::Ranger;
-			const fx::Box r = row(in, y, 18.f);
-			chip(p, r.x0, r.y0, 18.f, icon, a.name, c, c);
-			const float hp = float(std::max(0, a.hull)) / float(std::max(1, a.maxHull));
-			bar(p, { r.x1 - 56.f, r.y0 + 8.f, r.x1, r.y0 + 11.f }, hp, hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad);
-			std::snprintf(buf, sizeof buf, " Hull %d of %d.", std::max(0, a.hull), a.maxHull);
-			tip(r, (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime ? what : what + ".") + buf);
-			y += 20.f;
-		}
+	if (shows(w.daemons)) {
+		drawIcon(p, Icon::Daemon, { w.daemonsIcon.x0 + 8.f, midY(w.daemonsIcon) }, 14.f, ui::good);
+		tip(w.daemons, "Coalition security daemons guard this subnet. While any defender is here, swarms cannot dig in further.");
 	}
+	for (const SubnetWindows::ScanRow& r : w.scan) {
+		// one rig, or every swarm of a strain and mark: their hulls as one bar
+		int hull = 0, maxHull = 0;
+		const Agent* first = nullptr;
+		for (int id : r.agents) {
+			if (id < 0 || id >= int(m_w.agents.size())) continue;
+			const Agent& a = m_w.agents[size_t(id)];
+			if (!first) first = &a;
+			hull += std::max(0, a.hull);
+			maxHull += a.maxHull;
+		}
+		if (!first) continue;
+		const Agent& a = *first;
+		const Contact c = contactOf(a);
+		// a swarm's icon takes its strain's neon, as its dot on the map and its units in a battle do
+		const bool strain = a.kind == AgentKind::Purger && a.id != m_w.wardenPrime;
+		drawIcon(p, c.icon, { r.icon.x0 + 8.f, midY(r.icon) }, 14.f, strain ? ui::strainColor(int(a.strain)) : c.color);
+		// a whole hull stays quiet; a hurt one lights up
+		const float hp = float(hull) / float(std::max(1, maxHull));
+		const glm::vec4 hc = hp >= 0.999f ? ui::withAlpha(ui::good, 0.3f) : hp > 0.6f ? ui::good : hp > 0.3f ? ui::warn : ui::bad;
+		bar(p, { r.hull.x0, r.hull.y0 + 8.f, r.hull.x1, r.hull.y0 + 11.f }, hp, hc);
+		const bool many = r.agents.size() > 1;
+		// a swarm's tip opens with its mark, which the row shows only when it differs from the subnet's
+		std::string t = a.kind != AgentKind::Purger ? c.what + "." : std::string(tierName(purgerMark(a))) + ". " + (a.id != m_w.wardenPrime ? c.what : c.what + ".");
+		t += " Hull " + std::to_string(hull) + " of " + std::to_string(maxHull) + (many ? " between them." : ".");
+		// what deleting a swarm pays (strain.h)
+		if (a.kind == AgentKind::Purger && a.id != m_w.wardenPrime)
+			t += std::string(" Deleting ") + (many ? "each" : "it") + " pays " + count(purgerBounty(a), "credit", "credits") + ".";
+		tip(r.row, t);
+	}
+
+	for (const SubnetWindows::ContractRow& r : w.contracts) {
+		const int index = findContract(m_w, r.contract);
+		if (index < 0) continue;
+		const Contract& c = m_w.contracts[size_t(index)];
+		const ContractOutlook& o = r.outlook;
+		// a contract that leads to the subnet in view stays lit; another lights under the
+		// cursor, and a click selects where it leads
+		const fx::Box lit{ r.row.x0 - 4.f, r.row.y0, r.row.x1 + 4.f, r.row.y1 };
+		const bool there = o.subnet >= 0 && o.subnet == selected;
+		const bool hot = o.subnet >= 0 && !there && !m_in->blocked && r.row.contains(m_in->mouse);
+		if (there) p.rect(lit, glm::vec4(0.1f, 0.35f, 0.4f, 0.4f));
+		else if (hot) p.rect(lit, ui::withAlpha(ui::cyan, m_in->down && r.row.contains(m_in->pressAt) ? 0.16f : 0.1f));
+		p.diamond({ r.row.x0 + 4.f, r.row.y0 + 12.f }, 4.f, ui::cyan);	// the mark its subnet wears on the map, beside the title
+		drawIcon(p, Icon::Credits, { r.payIcon.x0 + 8.f, midY(r.payIcon) }, 14.f, ui::warn);
+		std::string t = contractTip(m_w, c, o);
+		if (o.subnet >= 0 && !there) t += " Click to select " + m_w.subnets[size_t(o.subnet)].name + ".";
+		tip(r.row, t);
+		const int pay = jobPay(m_w, m_w.me(), c);
+		tip(r.pay, "Pays " + thousands(pay) + " credits when done." +
+			(pay != c.reward ? " Posted at " + thousands(c.reward) + "; your standing with the poster makes it " + thousands(pay) + "." : std::string()));
+		if (hot && m_in->released && r.row.contains(m_in->pressAt)) selected = o.subnet;
+	}
+	p.popClip();
+	m_in = in;
+
+	if (!m_in->blocked) m_buttons.insert(m_buttons.end(), w.buttons.begin(), w.buttons.end());
 }
 
 bool Hud::openTab(const std::string& name)
@@ -1044,6 +1324,16 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 
 // under the market's windows (market_screen.cpp): the badge, the standing line,
 // the goods' icons and trends, the padlocks and the tips
+int Hud::priceMark(const Agent& me, const Server& s, int good, bool sale)
+{
+	if (isSalvage(good)) return 0;
+	const Good g = Good(good);
+	if (!sale) return float(buyPriceFor(me, s, g)) <= 0.85f * float(goodBasePrice(g)) ? 1 : 0;
+	const int have = me.cargo[size_t(good)], paid = have > 0 ? me.costBasis[size_t(good)] / have : 0;
+	const int price = sellPriceFor(me, s, g);
+	return paid <= 0 || price == paid ? 0 : price > paid ? 1 : -1;
+}
+
 void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 {
 	// tips and clicks only for what shows: scrolled-out rows lie under the tabs
@@ -1057,8 +1347,7 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 		if (s.project >= 0) {
 			const ProjectSpec& pr = projectSpec(s.project);
 			std::string wanted;	// what the hub cannot make for the work itself
-			for (Good g : pr.needs)
-				if (projectNeeds(s, g)) wanted += (wanted.empty() ? "" : " and ") + std::string(goodName(g));
+			for (Good g : projectWants(s)) wanted += (wanted.empty() ? "" : " and ") + std::string(goodName(g));
 			tip(w.title, std::string(pr.blurb) + (wanted.empty() ? std::string()
 				: " Sell it " + wanted + ": whoever supplies a quarter of the work, you or an AI Ranger, earns a bonus."));
 		}
@@ -1113,9 +1402,17 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 			if (Salvage(r.good - kGoods) == Salvage::FirmwareShards || Salvage(r.good - kGoods) == Salvage::GhostFrames)
 				tip(r.line, "R&D Sandboxes pay more, or turn it into research");
 		} else if (goodContraband(g)) tip(r.line, "Contraband: only darknet relays and Proxy-Guild hubs trade it");
-		else if (projectNeeds(s, g)) tip(r.line, "Its project needs this: it pays well, and your sales count toward the work");
-		else if (trend > 0) tip(r.line, "Made here: stock grows each cycle");
-		else if (trend < 0) tip(r.line, "Wanted here: stock runs down each cycle");
+		else {
+			// the row's own words, then what the price's colour says (priceMark)
+			std::string t = projectNeeds(s, g) ? "Its project needs this: it pays well, and your sales count toward the work."
+				: trend > 0 ? "Made here: stock grows each cycle." : trend < 0 ? "Wanted here: stock runs down each cycle." : "";
+			if (const int mark = priceMark(me, s, r.good, r.selling); mark != 0) {
+				const int have = me.cargo[size_t(r.good)];
+				t += std::string(t.empty() ? "" : " ") + (!r.selling ? "Green price: a bargain, well under the usual " + std::to_string(goodBasePrice(g)) + "."
+					: std::string(mark > 0 ? "Green price: above" : "Red price: below") + " the " + std::to_string(me.costBasis[size_t(r.good)] / have) + " a unit you paid.");
+			}
+			if (!t.empty()) tip(r.line, t);
+		}
 		if (!m_in->blocked && mid > body.y0 && mid < body.y1) {
 			m_buttons.push_back(r.line);
 			if (m_in->released && r.line.contains(m_in->mouse) && r.line.contains(m_in->pressAt)) {
@@ -1871,7 +2168,7 @@ void Hud::victoryPanel(fx::Painter& p, const fx::Box& area)
 			(rep.standing > 0 ? "+" : "") + std::to_string(rep.standing), {} });
 	if (rep.packets > 0)
 		lines.push_back({ Icon::Packets, ui::dim, "Lost packets adrift", std::to_string(rep.packets),
-			"Not in your hold yet: recover them from the subnet panel before they disperse." });
+			"Not in your hold yet: capture them from the subnet panel before they disperse." });
 
 	p.rect(area, glm::vec4(0.f, 0.f, 0.f, 0.45f));
 	m_panels.push_back(area);	// the arena behind takes no clicks
