@@ -2182,6 +2182,10 @@ itself feeds the work from the hub's own stock, the hub sells it, and no sale of
 the line leaves its icon out and the tip says the hub makes it. The price card on hover keeps the percent and what a finished project
 makes; a server without a market tips what it offers.
 
+A market row's price is green for a buy at 85% of the good's usual price or less and for a sale
+above what the units cost, red for a sale below cost (`Hud::priceMark()`). The row's tip says
+which, with the number it compares against, after the row's own words ("Made here...").
+
 The player's contracts close the panel, the one with the least time to spare first. A row
 has two lines: the title beside the cyan diamond its subnet wears on the map, then how it
 stands and what it pays. The status answers "can the rig still make it": "4 cycles away, 5

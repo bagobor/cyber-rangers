@@ -142,6 +142,9 @@ public:
 	} market;
 	/// Units a chip stands for.
 	/// A market row's id: a good, or kGoods + a kind of salvage.
+	/// How a market row's price is coloured: +1 green (a buy at 85% of the usual price or
+	/// less, a sale above what the units cost), -1 red (a sale below cost), 0 plain.
+	static int priceMark(const Agent& me, const Server& s, int good, bool sale);
 	static bool isSalvage(int id) { return id >= kGoods; }
 	static int chipUnits(int chip) { return chip == 0 ? 1 : chip == 1 ? 10 : 1000000; }
 	void setScroll(float v) { m_scroll = v; }

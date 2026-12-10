@@ -1324,6 +1324,16 @@ void Hud::dockPanel(fx::Painter& p, const fx::Box& b)
 
 // under the market's windows (market_screen.cpp): the badge, the standing line,
 // the goods' icons and trends, the padlocks and the tips
+int Hud::priceMark(const Agent& me, const Server& s, int good, bool sale)
+{
+	if (isSalvage(good)) return 0;
+	const Good g = Good(good);
+	if (!sale) return float(buyPriceFor(me, s, g)) <= 0.85f * float(goodBasePrice(g)) ? 1 : 0;
+	const int have = me.cargo[size_t(good)], paid = have > 0 ? me.costBasis[size_t(good)] / have : 0;
+	const int price = sellPriceFor(me, s, g);
+	return paid <= 0 || price == paid ? 0 : price > paid ? 1 : -1;
+}
+
 void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 {
 	// tips and clicks only for what shows: scrolled-out rows lie under the tabs
@@ -1392,9 +1402,17 @@ void Hud::marketArt(fx::Painter& p, const fx::Box& body)
 			if (Salvage(r.good - kGoods) == Salvage::FirmwareShards || Salvage(r.good - kGoods) == Salvage::GhostFrames)
 				tip(r.line, "R&D Sandboxes pay more, or turn it into research");
 		} else if (goodContraband(g)) tip(r.line, "Contraband: only darknet relays and Proxy-Guild hubs trade it");
-		else if (projectNeeds(s, g)) tip(r.line, "Its project needs this: it pays well, and your sales count toward the work");
-		else if (trend > 0) tip(r.line, "Made here: stock grows each cycle");
-		else if (trend < 0) tip(r.line, "Wanted here: stock runs down each cycle");
+		else {
+			// the row's own words, then what the price's colour says (priceMark)
+			std::string t = projectNeeds(s, g) ? "Its project needs this: it pays well, and your sales count toward the work."
+				: trend > 0 ? "Made here: stock grows each cycle." : trend < 0 ? "Wanted here: stock runs down each cycle." : "";
+			if (const int mark = priceMark(me, s, r.good, r.selling); mark != 0) {
+				const int have = me.cargo[size_t(r.good)];
+				t += std::string(t.empty() ? "" : " ") + (!r.selling ? "Green price: a bargain, well under the usual " + std::to_string(goodBasePrice(g)) + "."
+					: std::string(mark > 0 ? "Green price: above" : "Red price: below") + " the " + std::to_string(me.costBasis[size_t(r.good)] / have) + " a unit you paid.");
+			}
+			if (!t.empty()) tip(r.line, t);
+		}
 		if (!m_in->blocked && mid > body.y0 && mid < body.y1) {
 			m_buttons.push_back(r.line);
 			if (m_in->released && r.line.contains(m_in->mouse) && r.line.contains(m_in->pressAt)) {
