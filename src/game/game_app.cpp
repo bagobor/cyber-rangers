@@ -415,6 +415,8 @@ void GameApp::resetScreens()
 	m_hud.riftView = nullptr;
 	m_hud.rangerOpen = false;
 	m_reframe = false;
+	m_flying = false;
+	m_clicked = -1;
 	m_map.finishAnimation();
 }
 
@@ -695,25 +697,51 @@ void GameApp::leaveBattle()
 	autosave();
 }
 
-void GameApp::jump(int subnet)
+bool GameApp::jump(int subnet, bool fly)
 {
 	std::string why;
 	const Agent& me = m_world.me();
-	if (subnet < 0 || subnet >= int(m_world.subnets.size()) || subnet == me.subnet) return;
+	if (subnet < 0 || subnet >= int(m_world.subnets.size()) || subnet == me.subnet) return false;
+	const std::string& name = m_world.subnets[size_t(subnet)].name;
+	const std::string flying = "Flying to " + name + (m_hud.touch ? ". Tap to stop." : ". Click or press Space to stop.");
 	if (m_world.linked(me.subnet, subnet)) {
-		if (orderJump(m_world, m_world.player, subnet, &why))
-			m_hud.toast("Jump plotted to " + m_world.subnets[size_t(subnet)].name + ". End the turn to fly.");
-		else
-			m_hud.toast(why, true);
-		return;
+		const bool ok = orderJump(m_world, m_world.player, subnet, &why);
+		m_hud.toast(!ok ? why : fly ? flying : "Jump plotted to " + name + ". End the turn to fly.", !ok);
+		return ok;
 	}
 	const std::vector<int> route = findRoute(m_world, m_world.player, subnet);
 	const int turns = routeTurns(m_world, m_world.player, route);
-	if (orderRoute(m_world, m_world.player, subnet, &why))
-		m_hud.toast("Route to " + m_world.subnets[size_t(subnet)].name + ": " + std::to_string(route.size()) + " jumps, " +
-			std::to_string(turns) + " cycles. End turns to fly.");
-	else
-		m_hud.toast(why, true);
+	const bool ok = orderRoute(m_world, m_world.player, subnet, &why);
+	m_hud.toast(!ok ? why : fly ? flying : "Route to " + name + ": " + std::to_string(route.size()) + " jumps, " +
+		std::to_string(turns) + " cycles. End turns to fly.", !ok);
+	return ok;
+}
+
+void GameApp::flyTo(int subnet)
+{
+	const Agent& me = m_world.me();
+	const bool bound = me.travelling() && subnet == (me.route.empty() ? me.destination : me.route.back());
+	if (!bound && (m_map.animating() || !jump(subnet, true))) return;
+	m_flying = true;	// flightTick() ends the turns
+}
+
+void GameApp::stopFlight()
+{
+	if (!m_flying) return;
+	m_flying = false;
+	if (m_world.me().travelling()) m_hud.toast("Flight paused. End turns to fly on.");
+}
+
+void GameApp::flightTick()
+{
+	if (!m_flying || m_map.animating()) return;
+	// a fight, a summary to read or the end of the war: the player takes over
+	if (m_battle || m_rift || m_quest || campaignHeld() || !m_world.me().travelling() || m_hud.settledOpen() || m_hud.restoreOpen() ||
+		m_hud.riftReportOpen()) {
+		m_flying = false;
+		return;
+	}
+	endTurnAnimated();
 }
 
 // ---------------------------------------------------------------------------
@@ -950,12 +978,19 @@ void GameApp::onButton(int button, bool down)
 		if (down) {
 			m_ui.pressed = true;
 			m_ui.pressAt = m_ui.mouse;
-			if (!m_hud.overPanel(m_ui.mouse) && !campaignHeld()) beginPan(0, true);
+			if (m_hud.overPanel(m_ui.mouse)) stopFlight();
+			else if (!campaignHeld()) beginPan(0, true);
 		} else {
 			const bool dragged = endPan(0);
 			if (!dragged && glm::length(m_ui.mouse - m_ui.pressAt) < kPanSlop && !m_hud.overPanel(m_ui.mouse) && !campaignHeld()) {
 				const int s = m_map.pick(m_world, m_ui.mouse, { 0.f, 0.f, float(m_width), float(m_height) });
 				if (s >= 0) m_hud.selected = s;
+				// the second click on the same subnet flies there; one alone stops a flight
+				const bool twice = s >= 0 && s == m_clicked && m_clickAge < kDoubleClick;
+				m_clicked = twice ? -1 : s;
+				m_clickAge = 0.f;
+				if (twice) flyTo(s);
+				else stopFlight();
 			}
 			m_ui.released = true;
 		}
@@ -964,6 +999,7 @@ void GameApp::onButton(int button, bool down)
 		const int s = m_map.pick(m_world, m_ui.mouse, { 0.f, 0.f, float(m_width), float(m_height) });
 		if (s >= 0) {
 			m_hud.selected = s;
+			m_flying = false;	// a plotted way waits for the player's turns
 			if (!m_map.animating()) jump(s);
 		}
 	} else if (button == 2) {
@@ -1148,8 +1184,14 @@ void GameApp::onKey(int key, bool down)
 	}
 	switch (key) {	// the arrows and WASD pan in panTick()
 	case GLFW_KEY_SPACE:
-	case GLFW_KEY_ENTER: endTurnAnimated(); break;
-	case GLFW_KEY_ESCAPE: m_hud.openMenu(Hud::Menu::Pause); break;
+	case GLFW_KEY_ENTER:
+		if (m_flying) stopFlight();
+		else endTurnAnimated();
+		break;
+	case GLFW_KEY_ESCAPE:
+		if (m_flying) stopFlight();
+		else m_hud.openMenu(Hud::Menu::Pause);
+		break;
 	case GLFW_KEY_F:
 		m_map.stopGlide();
 		frameMap();
@@ -1817,6 +1859,8 @@ void GameApp::frame(float dt, bool capture)
 		if (m_battleAuto) aiPlot(*m_battle, m_battle->player);
 		executeRound();
 	}
+	m_clickAge += dt;
+	flightTick();
 	m_hud.busy = m_rift ? false : m_battle ? m_bview.animating() : m_map.animating();
 	if (m_reframe && !m_map.animating() && !m_battle && !m_rift) {
 		m_reframe = false;
