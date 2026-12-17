@@ -108,6 +108,15 @@ bool projectNeeds(const Server& s, Good g)
 	return (p.needs[0] == g || p.needs[1] == g) && !produces(s, g);	// its own output it does not ask for
 }
 
+std::vector<Good> projectWants(const Server& s)
+{
+	std::vector<Good> out;
+	if (s.project < 0) return out;
+	for (Good g : projectSpec(s.project).needs)
+		if (projectNeeds(s, g)) out.push_back(g);
+	return out;
+}
+
 int marketTrend(const Server& s, Good g)
 {
 	if (!s.trades || s.equilibrium[size_t(g)] <= 0) return 0;

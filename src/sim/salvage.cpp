@@ -106,12 +106,12 @@ std::string listing(const SalvageArray& got)
 	return s;
 }
 
-bool mayRecover(const World& w, const Agent& a, std::string* why)
+bool mayRecover(const World& w, const Agent& a, std::string* why, bool fromDock = false)
 {
 	if (!a.alive) return fail(why, "rig offline");
 	if (a.downTurns > 0) return fail(why, "rig still patching up");
 	if (a.travelling()) return fail(why, "in transit");
-	if (a.docked >= 0) return fail(why, "undock first");
+	if (a.docked >= 0 && !fromDock) return fail(why, "undock first");
 	if (w.pendingBattle == a.subnet && (a.kind == AgentKind::Player || a.kind == AgentKind::Wingman))
 		return fail(why, "hostiles engage");
 	const PacketField* f = fieldIn(w, a.subnet);
@@ -155,7 +155,35 @@ PacketField* fieldIn(World& w, int subnet)
 
 int recoveryRate(const Agent& a) { return 4 + int(std::lround(1.5f * moduleStrength(a, ModuleKind::DataSiphon))); }
 
+int fieldValue(const PacketField& f)
+{
+	int v = 0;
+	for (int k = 0; k < kSalvage; ++k) v += f.units[size_t(k)] * salvageBasePrice(Salvage(k));
+	return v;
+}
+
+RecoveryPlan recoveryPlan(const Agent& a, const PacketField& f, int after)
+{
+	const int rate = std::max(1, recoveryRate(a));
+	RecoveryPlan p;
+	p.units = std::max(0, std::min(f.total(), a.capacity - a.cargoUsed()));
+	p.cycles = (p.units + rate - 1) / rate;
+	const int left = f.cycles < 0 ? p.cycles : std::max(0, f.cycles - std::max(0, after));
+	if (p.cycles > left) {	// the field disperses first
+		p.cycles = left;
+		p.units = std::min(p.units, rate * p.cycles);
+	}
+	if (f.total() > 0) p.worth = int(int64_t(fieldValue(f)) * p.units / f.total());
+	return p;
+}
+
 bool canRecover(const World& w, int agent, std::string* why) { return mayRecover(w, w.agents[size_t(agent)], why); }
+
+bool recoverNeedsUndock(const World& w, int agent, std::string* why)
+{
+	const Agent& a = w.agents[size_t(agent)];
+	return a.docked >= 0 && mayRecover(w, a, why, true);
+}
 
 bool toggleRecover(World& w, int agent, std::string* why)
 {
@@ -169,19 +197,28 @@ bool toggleRecover(World& w, int agent, std::string* why)
 	return true;
 }
 
-int salvagePrice(const Server& s, Salvage k)
+namespace {
+
+// percent of the base price each kind of server pays; 0 = it does not buy
+constexpr int kPercent[kServerKinds][kSalvage] = {
+	{ 100, 80, 100, 70 },	// Hub
+	{ 0, 0, 0, 0 },			// RangerNode
+	{ 0, 0, 130, 150 },		// RnD
+	{ 0, 140, 0, 0 },		// Exchange
+	{ 0, 0, 0, 120 },		// Clinic: it restores the frames it can
+	{ 110, 110, 110, 130 },	// Darknet
+};
+
+} // namespace
+
+int salvagePrice(const Server& s, Salvage k) { return kPercent[size_t(s.kind)][size_t(k)] * salvageBasePrice(k) / 100; }
+
+ServerKind bestBuyer(Salvage k)
 {
-	// percent of the base price each kind of server pays; 0 = it does not buy
-	constexpr int kPercent[kServerKinds][kSalvage] = {
-		{ 100, 80, 100, 70 },	// Hub
-		{ 0, 0, 0, 0 },			// RangerNode
-		{ 0, 0, 130, 150 },		// RnD
-		{ 0, 140, 0, 0 },		// Exchange
-		{ 0, 0, 0, 120 },		// Clinic: it restores the frames it can
-		{ 110, 110, 110, 130 },	// Darknet
-	};
-	const int pct = kPercent[size_t(s.kind)][size_t(k)];
-	return pct * salvageBasePrice(k) / 100;
+	int best = 0;
+	for (int kind = 1; kind < kServerKinds; ++kind)
+		if (kPercent[kind][size_t(k)] > kPercent[best][size_t(k)]) best = kind;
+	return ServerKind(best);
 }
 
 int salvagePriceFor(const Agent& a, const Server& s, Salvage k)
@@ -306,7 +343,7 @@ void detail::updatePackets(World& w)
 		if (!mayRecover(w, a, &why)) {
 			a.recovering = false;
 			if (a.kind == AgentKind::Player && why != "in transit" && why != "undock first")
-				w.say(NewsKind::Player, "Packet recovery stops: " + why + ".");
+				w.say(NewsKind::Player, "Packet capture stops: " + why + ".");
 			continue;
 		}
 		PacketField& f = *fieldIn(w, a.subnet);
@@ -323,7 +360,7 @@ void detail::updatePackets(World& w)
 		}
 		detail::gainXp(w, a, XpSource::Trade, n);
 		if (a.kind == AgentKind::Player) {
-			std::string msg = "You recover " + std::to_string(n) + " lost packet" + (n == 1 ? "" : "s") + ": " + listing(got) + ".";
+			std::string msg = "You capture " + std::to_string(n) + " lost packet" + (n == 1 ? "" : "s") + ": " + listing(got) + ".";
 			if (f.total() <= 0) {
 				msg += " The field is empty.";
 				a.recovering = false;

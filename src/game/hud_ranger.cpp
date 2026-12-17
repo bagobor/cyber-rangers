@@ -41,7 +41,7 @@ void Hud::rangerPanel(fx::Painter& p, const fx::Box& area)
 		if (me.xpFrom[size_t(s)] <= 0) continue;
 		sources += (sources.empty() ? "" : ",  ") + std::string(xpSourceName(XpSource(s))) + " " + thousands(me.xpFrom[size_t(s)]);
 	}
-	p.text(row(in, y, 16.f), sources.empty() ? "No experience yet: fight, trade, take jobs, dive into rifts." : "From " + sources,
+	p.text(row(in, y, 16.f), sources.empty() ? "No experience yet: fight, trade, take jobs, jack into rifts." : "From " + sources,
 		ui::dim, fx::Align::Left, true);
 	y += 26.f;
 	if (points > 0) {

@@ -1,4 +1,4 @@
-// The HUD inside a Zero-Day Rift, and the rift box in the subnet panel.
+// The HUD inside a Zero-Day Rift.
 
 #include "game/hud.h"
 #include "game/hud_style.h"
@@ -26,58 +26,6 @@ std::string clock(float seconds)
 glm::vec2 centre(const fx::Box& b) { return { (b.x0 + b.x1) * 0.5f, (b.y0 + b.y1) * 0.5f }; }
 
 } // namespace
-
-float Hud::riftBox(fx::Painter& p, const fx::Box& in, float y)
-{
-	const int index = riftIn(m_w, selected);
-	if (index < 0) return y;
-	const Rift& rift = m_w.rifts[size_t(index)];
-	const Agent& me = m_w.me();
-	const fx::Box box{ in.x0, y, in.x1, y + 98.f };
-	const glm::vec4 gc = ui::gradeColor(rift.grade);
-	p.roundRect(box, glm::vec4(0.12f, 0.03f, 0.18f, 0.9f), 4.f, ui::withAlpha(gc, 0.7f), 1.f);
-	const fx::Box t = box.inset(8.f);
-	const bool carrier = rift.kind == RiftKind::Carrier;
-	p.text({ t.x0, t.y0, t.x1, t.y0 + 16.f }, std::string(carrier ? "CARRIER RIFT  grade " : "ZERO-DAY RIFT  grade ") + gradeName(rift.grade), gc,
-		fx::Align::Left, true);
-	p.text({ t.x0, t.y0, t.x1, t.y0 + 16.f }, std::to_string(rift.cyclesLeft) + (rift.cyclesLeft == 1 ? " cycle left" : " cycles left"),
-		ui::dim, fx::Align::Right, true);
-	// how it measures up against the rig, and what it pays
-	const int skill = riftSkill(me);
-	const std::string risk = riskName(rift.grade, skill);
-	const glm::vec4 rc = risk == std::string("easy") ? ui::good : risk == std::string("fair") ? ui::text : risk == std::string("hard") ? ui::warn : ui::bad;
-	p.text({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 34.f }, "Risk: " + risk + " for your rig (rig grade " + gradeName(skill) + ")", rc, fx::Align::Left, true);
-	const RiftCache cache = riftCache(rift.grade);
-	char buf[160];
-	if (carrier)
-		std::snprintf(buf, sizeof buf, "Cache: %d carrier cores, half the shards", riftCores(rift.grade));
-	else if (cache.both)
-		std::snprintf(buf, sizeof buf, "Cache: a relic and a Mk %s module, %d credits", cache.moduleMark >= 3 ? "III" : "II", cache.credits);
-	else
-		std::snprintf(buf, sizeof buf, "Cache: relic %d%%, else a Mk %s module%s", int(cache.relicOdds * 100.f + 0.5f),
-			cache.moduleMark >= 3 ? "III" : "II", cache.credits > 0 ? (", " + std::to_string(cache.credits) + " credits").c_str() : "");
-	p.text({ t.x0, t.y0 + 34.f, t.x1, t.y0 + 50.f }, buf, carrier ? ui::carrierCore : ui::dim, fx::Align::Left, true);
-	if (carrier)
-		tip({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 50.f },
-			"A Carrier daemon waits behind its escorts: a mothership behind two shield layers that reboot after a break. In turn "
-			"it launches drones, fires a ring of shots, sends out a shockwave with gaps in it and looses homing rockets. Logic-bombs "
-			"hit its shields twice as hard. It pays half the shards of a standard rift, and its bay holds carrier cores for an R&D "
-			"Sandbox's prototype lab.");
-	else
-	tip({ t.x0, t.y0 + 18.f, t.x1, t.y0 + 50.f },
-		"Grades run F to SSS. Higher grades hold tougher daemons and more waves, and pay more shards and a richer cache. "
-		"Your rig grade comes from your guns, hull and firewall; new rifts open near it, and the war pushes them up over time.");
-	const fx::Box action{ t.x0, t.y1 - 26.f, t.x1, t.y1 };
-	const bool here = !me.travelling() && me.subnet == selected;
-	if (here) {
-		std::string why;
-		const bool can = canDive(m_w, &why) && !busy;
-		if (button(p, action, can ? "DIVE INTO THE RIFT" : "DIVE  (" + why + ")", can, true) && onDive) onDive();
-	} else {
-		p.text(action, "Jump here to dive in.", ui::dim, fx::Align::Left, true);
-	}
-	return box.y1 + 10.f;
-}
 
 void Hud::drawSticks(fx::Painter& p, const fx::Box& area)
 {

@@ -1,0 +1,26 @@
+<?xml version="1.0" ?>
+<!-- An icon and a number, as wide as they are: what a rift pays in the subnet
+     panel (gui/subnet.xml). The HUD paints the icon and gives the chip its tip. -->
+<WindowBase name="" file="">
+	<Properties>
+		<Width>fit</Width>
+		<Height>20</Height>
+		<Layout>row</Layout>
+		<ChildAlign>left | vcenter</ChildAlign>
+	</Properties>
+	<Children>
+		<WindowBase name="Icon">
+			<Properties>
+				<Width>18</Width>
+				<Height>20</Height>
+			</Properties>
+		</WindowBase>
+		<Label name="N" file="gui\cr\cell.xml">
+			<Properties>
+				<Text>0</Text>
+				<Width>fit</Width>
+				<Height>16</Height>
+			</Properties>
+		</Label>
+	</Children>
+</WindowBase>

@@ -190,9 +190,9 @@ void GameApp::syncMarket()
 			m_gui.setText(row + ".Line.Qty", std::to_string(sale ? have : s.stock[size_t(gi)]));
 			colour(m_gui.find(row + ".Line.Qty"), sale ? ui::cyan : ui::text);
 			m_gui.setText(row + ".Line.Price", std::to_string(price));
-			// green: a sale above what it cost, or a buy well under the usual price
-			const glm::vec4 c = sale ? (paid <= 0 || price == paid ? ui::text : price > paid ? ui::good : ui::bad)
-				: float(price) <= 0.85f * float(goodBasePrice(g)) ? ui::good : ui::text;
+			// green: a sale above what it cost, or a buy well under the usual price; the row's tip says which
+			const int mark = Hud::priceMark(me, s, gi, sale);
+			const glm::vec4 c = mark > 0 ? ui::good : mark < 0 ? ui::bad : ui::text;
 			colour(m_gui.find(row + ".Line.Price"), c);
 		}
 	}

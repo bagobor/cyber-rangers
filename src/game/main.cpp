@@ -71,7 +71,7 @@ void usage()
 		"\n"
 		"in the game: click a subnet to select it, right-click a linked one to plot a\n"
 		"jump, Space ends the turn, WASD or arrows pan, wheel zooms, F frames the map;\n"
-		"RECOVER in the subnet panel pulls lost packets into the hold\n"
+		"CAPTURE in the subnet panel pulls lost packets into the hold\n"
 		"in a battle: Space pauses or resumes the rounds, Enter steps one round,\n"
 		"click the arena to fly there, click a hostile to lock it, A hands the rig to\n"
 		"the autopilot, X plays at 2x, H broadcasts the handshake\n"

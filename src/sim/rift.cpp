@@ -664,6 +664,12 @@ RiftFoe riftBossKind(int grade, RiftKind kind)
 
 int riftCores(int grade) { return 2 + std::clamp(grade, 0, kRiftGrades - 1) / 2; }
 
+int riftXp(int grade) { return 50 * (grade + 2); }
+
+bool cacheRelicFits(const Agent& a) { return int(a.relics.size()) < kRelicSlots; }
+
+bool cacheModuleFits(const Agent& a) { return a.chassis >= 0 && int(a.modules.size()) < chassisSpec(a.chassis).slots; }
+
 const char* riftKindName(RiftKind k) { return k == RiftKind::Carrier ? "Carrier rift" : "Zero-Day Rift"; }
 
 int openRift(World& w, int subnet, int grade, int cycles, RiftKind kind)
@@ -1053,7 +1059,7 @@ void finishRift(World& w, RiftRun& r)
 	}
 	// cleared: the cache, which came out of the boss
 	++me.riftsCleared;
-	rep.xp = 50 * (r.grade + 2);
+	rep.xp = riftXp(r.grade);
 	detail::gainXp(w, me, XpSource::Rifts, rep.xp);
 	if (r.kind == RiftKind::Carrier) {
 		// the Carrier's bay: carrier cores, no relic, no module, no keys
@@ -1068,7 +1074,7 @@ void finishRift(World& w, RiftRun& r)
 	const bool relicFirst = rc.both || w.rng.chance(rc.relicOdds);
 	if (relicFirst) {
 		const Relic relic = Relic(w.rng.below(kRelics));
-		if (int(me.relics.size()) < kRelicSlots) {
+		if (cacheRelicFits(me)) {
 			me.relics.push_back(relic);
 			cache = std::string("a Zero-Day Relic: ") + relicName(relic) + " (" + relicEffect(relic) + ")";
 			rep.cache.push_back(std::string("Zero-Day Relic: ") + relicName(relic) + ", " + relicEffect(relic));
@@ -1083,8 +1089,7 @@ void finishRift(World& w, RiftRun& r)
 		Module m;
 		m.kind = ModuleKind(w.rng.below(kModuleKinds));
 		m.tier = rc.moduleMark;
-		const int slots = me.chassis >= 0 ? chassisSpec(me.chassis).slots : 0;
-		if (int(me.modules.size()) < slots) {
+		if (cacheModuleFits(me)) {
 			me.modules.push_back(m);
 			cache += std::string("a ") + moduleName(m.kind) + " " + tierName(m.tier) + ", fitted";
 			rep.cache.push_back(std::string(moduleName(m.kind)) + " " + tierName(m.tier) + ", fitted");

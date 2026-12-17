@@ -57,7 +57,9 @@ the others).
 ## Milestone 2: battles inside a subnet
 
 When Purgers (or raiding black-hats) share an open subnet with the player at the end of a turn,
-`endTurn` skips the off-screen fight there and sets `World::pendingBattle`. The game then opens
+`endTurn` skips the off-screen fight there and sets `World::pendingBattle`. `engageRisk()`
+holds that rule (Purgers and Vex Corrin for sure, black-hats alone at `kHatEngageChance`), and
+the subnet panel's scanner flags it before the turn ends. The game then opens
 a battle (`src/sim/battle.h`) and the network clock waits until it ends.
 
 - **The arena.** A circle of radius 12 battle units. The Coalition lines up on the left: the
@@ -198,7 +200,7 @@ pay rise. Contracts and quests count toward the leaderboard (15 and
 30 points) and the score (50 and 300).
 
 The screens: a JOBS tab in the docked panel lists the board and your contracts; the subnet
-panel lists what you hold with travel time and deadline; a cyan diamond marks each contract's
+panel lists what you hold with travel time, cycles to spare and pay; a cyan diamond marks each contract's
 subnet on the map. RUN opens the console over the map: click a choice or press its number,
 Esc jacks out (a loss), Enter closes it when the run is over.
 
@@ -604,7 +606,7 @@ sell. The code is `src/sim/salvage.*` (tests in `tests/salvage_test.cpp`) and
   next to 150 credits for a deleted swarm. A 40-unit field lasts 10 cycles.
 - **The map**: each field is a cloud of up to 12 wire-frame cubes (one per 6 units) tumbling
   beside its subnet, coloured by kind; a recovering rig pulls one in on a beam. Subnet labels
-  and hover cards show the count; the subnet panel shows the mix and RECOVER; every server that
+  and hover cards show the count; the subnet panel shows the mix and CAPTURE; every server that
   buys salvage, or any server while the hold has some, opens a Salvage tab.
 - **Save version 6** adds `Agent::salvage` and `recovering` and `World::fields`. Older saves
   load with the fields a new network would hold.
@@ -667,7 +669,7 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
   every 45 cycles or so. The tiers stay mixed: seed 1 runs 5/13/11 (tier 1/2/3) at cycle 0
   and 2/15/12 at cycle 300.
 - **What the player sees**: a tier badge on each market in the subnet panel, with the hub's
-  project, progress and needed goods under it. Hovering a market shows a price card: tier,
+  project, the goods it asks for and its progress on one line under it. Hovering a market shows a price card: tier,
   project, its builders' shares, and every good's buy and sell price, live where the rig stands, else from the
   price log (`Server::seenAt`, `seenBuy`, `seenSell`, written whenever the player stands in
   the subnet), with its age. The map's hover card lists each visited market's tier, what it
@@ -2078,3 +2080,162 @@ The shop is one view of the rig and one kind of gear at a time.
 - **Layout.** `data/gui/shop.xml` holds the geometry, `shop_screen.cpp` measures it and
   `hud_shop.cpp` paints and hit-tests. Unlike the market, its text and buttons are not gamegui
   widgets.
+
+## After milestone 8: the subnet panel as windows
+
+The panel on the map's left follows the market: `data/gui/subnet.xml` lays out its column,
+`src/game/subnet_screen.cpp` fills it, fits it to the screen and handles its buttons, and
+`Hud::subnetPanel` paints the plate plus the art under the windows (icons, bars, the rift and
+packet boxes, tier badges, rules) and the tips.
+
+The panel reads top down as the questions a player asks of a subnet: which one and whose (name
+and owner on one line), how far the Purgers hold it, how far its swarms have dug in (their mark,
+then what comes next), what the player can do (jump, jack in, capture), its servers, and who is on
+the scanner. Those first rows sit in one `Status` block 4 px apart; the sections stand
+10 px apart. Inside a section the text of one row stays 6 to 10 px clear of the next: the
+rows of the rift and packets boxes stand 6 px apart, scanner rows come every 20 px and a
+hub's two lines sit 22 px apart. Measure a new row against these in a zoomed render; at a
+2 px gap two rows read as one cramped block. The
+plate ends with the column, so the map shows below it.
+
+The scanner lists threats first (Warden Prime, the swarms from the highest mark down,
+black-hats), then the defenders (the security daemons, wingmen, Rangers). The player's rig
+stays out: the top bar has its hull. Swarms of one strain and mark share a row ("3 Swarms",
+"2 Leeches") with their hulls as one bar, since "Swarm #4" told the player nothing. The
+row's icon takes the strain's neon (`ui::strainColor()`), the colour of its dot on the map and
+its units in a battle; the name stays hostile red. A row gives a swarm's mark only when it
+differs from the mark the status line gives for the subnet (a swarm keeps the mark it earned
+wherever it goes), and in the Deep Subnet, which has no such line. The tip opens with the
+mark, then the strain's part, the hull numbers and what deleting one pays.
+
+When the hostiles here would fight the rig at the cycle's end, the status block gains an amber
+line under the infection and dug-in rows: "Hostiles will engage" or, for black-hats alone,
+"Black-hats may engage", beside crossed blades. It reads `engageRisk()` (rules.cpp), the rule
+`endTurn` itself asks, and its tip says how to stay out of the fight. The line first stood on
+the scanner's heading as "will engage", and a small screen dropped it with the scanner, the
+first section the fit cuts. The status block is never cut. So that the line costs no button,
+the fit may shed the dug-in row and then the infection row when the line shows, after every
+other row that only informs; the line's tip then keeps what they said ("The subnet is 23%
+infected. The swarms here are at Mk II.").
+
+Colour marks trouble: a whole hull's bar
+stays faint, a hurt one lights up, and the infection meter's empty cells are outlines in the
+plate's tone. The meter is ten cells, one a tenth, leaning like the plate's cut corner
+(`infectionCells()` in hud.cpp).
+
+Each fact shows once. Where a picture carries a number (the infection meter, a hub project's
+bar, the rift's grade on its ladder), the text beside it gives the name and the number moves
+into the tip or the server's price card. A clean subnet shows no meter. The packet box counts
+the packets by kind and gives no total, and with scanner rows cut the heading says how many of
+how many it shows.
+
+A rift's risk is a word and a ladder. The word (Easy, Fair, Hard, Deadly, from `riskName()`)
+comes first, in the larger font and its colour from `Hud::riskColor()`. Beside it the grades F
+to SSS stand as cells cut like the infection meter's (`gradeLadder()`): the rift's grade filled
+in the risk colour, the rig's (`riftSkill()`) outlined in cyan with a caret under it, and the
+cells between them tinted, so the gap between the rig and the rift reads as a distance. The
+row's tip says it in words.
+
+Under the risk stands what a clear pays, as a row of chips (an icon and a number, from
+`gui/cr/chip.xml`) with the rift summary's icons, so the promise and the summary read alike.
+On the left are credits (`riftShardTotal()` plus the cache's keys, an upper bound) and
+experience (`riftXp()`): every rift pays those, so they keep their place from rift to rift. On
+the right, between brackets, is the cache: the relic's odds, "or", and the module's mark; from
+grade S the cache holds both, the relic reads 100% and the "or" goes. A Carrier rift's brackets
+hold its cores, in their pink. The brackets mark one box with one draw in it, and they avoid
+looking like a button. Like the risk, the cache is read against the player's rig: a relic or a
+module the rig has no free slot for (`cacheRelicFits()`, `cacheModuleFits()`) turns amber,
+since it would sell on the spot for half its price. Each chip's tip carries the detail: the
+split into shards and keys, the boss's share, the missing slot. The line with the rift's name
+explains the kind of rift.
+
+The lost packets box follows the same grammar. Its haul row counts the packets by kind and
+ends, at the right, with what they are worth (`fieldValue()`, base prices). The button states
+the time, like the jump button: "CAPTURE 5 cycles", from `recoveryPlan()`, which bounds the
+haul by the rig's free hold and the field's remaining cycles. When the rig cannot take them all
+the button says how many ("CAPTURE 12 of 18, 3 cycles") and its tip says which limit it is. A
+field's "cycles left" turns amber when it would disperse before the rig could take what its
+hold has room for. While it runs, the line reads "Capturing, 3 cycles to go". A packet
+kind's tip names who pays most for it (`bestBuyer()`) and the price.
+
+The button works from a dock: leaving one costs no cycle, so the click undocks and starts
+(`recoverNeedsUndock()`), and the tip says so. Hostiles in the subnet engage a rig that ends
+the cycle outside, and that fight stops the capture: with any there the label turns amber and
+the tip says they will, or may, engage (`engageRisk(w, true)`, the forecast for a rig that has
+left its dock). A docked rig that still could not recover reads
+the obstacle undocking leaves ("the hold is full"), never "undock first". Seen from another
+subnet the box plans the trip: `recoveryPlan()` takes the cycles the jump or route needs, and a
+field that disperses loses them. The note then reads "Fly here to capture them in 8 cycles",
+"Fly here to capture 12 of 30 in 3 cycles", or in amber "They disperse before you could arrive"
+and "No room in your hold for them". The worth chip's tip adds the take's worth
+(`RecoveryPlan::worth`) when the rig cannot take the whole field, and the title line's tip says
+whether the field stays or disperses. The game's words for the action are CAPTURE and
+"capture" (button, status line, notes, tips, news); the code keeps its `recover` names.
+
+A server's row names its kind alone ("Hub", "Cyber-Clinic"): the panel's title has the subnet,
+and a full name ran past the row's end. A hub's project is one line under the hub: the
+project's name, the goods it asks for, a six-cell meter and, for a project that lifts the hub
+a tier, that tier's badge at the meter's end (meter and badge in the tier's colour). A cyan
+mark under a needed good, the ladder's "this is you" mark, says the rig carries some, and the
+goods' tip says how many. The line and the tip list `projectWants()`: a good the hub makes
+itself feeds the work from the hub's own stock, the hub sells it, and no sale of it counts, so
+the line leaves its icon out and the tip says the hub makes it. The price card on hover keeps the percent and what a finished project
+makes; a server without a market tips what it offers.
+
+A market row's price is green for a buy at 85% of the good's usual price or less and for a sale
+above what the units cost, red for a sale below cost (`Hud::priceMark()`). The row's tip says
+which, with the number it compares against, after the row's own words ("Made here...").
+
+The player's contracts close the panel, the one with the least time to spare first. A row
+has two lines: the title beside the cyan diamond its subnet wears on the map, then how it
+stands and what it pays. The status answers "can the rig still make it": "4 cycles away, 5
+to spare" for a delivery, amber at one cycle to spare or none, red as "only 1 left" once
+the trip is longer than the time, cyan "dock to deliver" in the target's subnet, and "2 of 3
+deleted, 9 cycles left" for a bounty. In the deadline's own cycle the count reads "last cycle":
+the longer "this cycle is the last" ran past the pay chip. The numbers come from `contractOutlook()` in
+contracts.cpp, which counts a leg being flown and treats the deadline's own cycle as the last
+chance. The trip is the one PLOT ROUTE flies (`findRoute()`: charted subnets only, around
+swarms), or the route under way when it leads there, so the row and the button agree. A
+subnet linked to where the rig is or lands counts as the one jump JUMP HERE flies: with a Jump
+Lattice the planner would chain two shorter jumps and promise a cycle the button cannot keep. With no
+charted route the row reads "uncharted way, 5 to spare", counted by the network's shortest
+way, and the tip gives that way's length ("The shortest way is 4 cycles, across subnets you
+have yet to chart."); the JOBS tab's line counts the same trip. The due cycle, the sealed load, who posted the job and what a miss costs sit in the
+row's tip. A click on a row selects the subnet it leads to, and the row of the subnet in view
+stays lit. A row's two lines sit 18 px apart and the next row's title 26 px on, so each status
+reads with its own title; at 16 and 19 px the list ran together.
+
+- **Rows from templates.** A server row, a scanner contact and a contract each come from a
+  template in `data/gui/cr/` (`server.xml`, `contact.xml`, `contract.xml`), so the layout
+  names `S0`..`S5`, `R0`..`R23` and `C0`..`C2` in one line each; a rift's reward chips come
+  from `chip.xml` the same way. A server row's Dock button
+  sends its row's name (`fx.cmd("subnet.dock", this.parent.parent.name)`).
+- **Fitting.** A long dug-in note wraps onto a second line. With the rig in the subnet, rows
+  that inform give way before a button drops: a hub's project line (for the servers under
+  it), the packets' haul row, the rift's risk row, its pay row, then the "Servers" heading
+  and the packets' title. The rift and packets boxes count for JACK IN and CAPTURE and a
+  server row for its Dock button (a quarantined subnet's dead buttons do not count). From the
+  top down each sheds rows until it sits inside the foot; when no row brings it in, the rows
+  it shed come back. A title keeps the headline of a row that went, in the map label's words:
+  "Zero-Day Rift F, easy", "20 lost packets"; with its title gone the button reads "CAPTURE
+  20 packets, 5 cycles". Tips keep the rest: the title's tip gives the field's worth, the
+  button's the cycles until it disperses. At 1240x572, the smallest screen, a subnet with a
+  rift, a field and three servers (the most a subnet holds) shows every button: 268 of the
+  280 px. With hostiles beside the rig the engage line takes a row of the status block there,
+  and the dug-in and infection rows give way for it. Seen from another subnet the boxes hold no button and keep their rows. After that
+  a box that would
+  run past the panel's foot (the jump button, the route, the rift, the packets) drops out
+  whole and what lies below moves up. Servers come first after that: a hub's project line
+  goes before its row does, and once a server row is cut the scanner shows nothing. The
+  scanner keeps its heading and first row, since it tells of the subnet in view. The
+  contracts follow the column in the room that leaves, the last of them (the least pressing)
+  dropping first and the heading keeping the count ("Your contracts, 2 of 3"); with no room
+  for one row they drop out. The scanner then takes the rows the space before them holds.
+- **Buttons with icons.** JUMP HERE, PLOT ROUTE and CAPTURE lay a click-through face (an icon
+  window whose `On_Draw` calls `Hud::subnetIcon`, and a label) over a plain button, so the
+  button keeps its disabled skin and the label its own colour. A server's Dock button is an
+  icon alone: its own `On_Draw` passes the row's path, and `Hud::subnetIcon` draws Dock or
+  Undock on it, with a tip naming the server. A hub's goods sit on its project line.
+- **Disabled look.** `gui/cr/hudbutton.xml` and `hudaccent.xml` add a `Disabled` state that
+  matches `Hud::button`: dark, with dim text (`.hud:disabled` in `gui/cr.styles`). The market and
+  the menus keep the faded look of `button.xml` and `accent.xml`.

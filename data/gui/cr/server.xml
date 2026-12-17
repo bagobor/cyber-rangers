@@ -1,0 +1,105 @@
+<?xml version="1.0" ?>
+<!-- A server's row in the subnet panel (gui/subnet.xml): its kind's icon and name
+     (the panel's title names the subnet), its tier badge and a Dock button, and
+     under a hub the project it builds on one line: the project's name, the goods
+     it needs, a meter and, when the project lifts the hub a tier, that tier's
+     badge. The HUD paints the icons, the badges, the goods and the meter. -->
+<WindowBase name="" file="">
+	<Properties>
+		<Width>grow</Width>
+		<Height>fit</Height>
+		<Layout>column</Layout>
+	</Properties>
+	<Children>
+		<WindowBase name="Line">
+			<Properties>
+				<Width>grow</Width>
+				<Height>26</Height>
+				<Layout>row</Layout>
+				<ChildAlign>left | vcenter</ChildAlign>
+			</Properties>
+			<Children>
+				<WindowBase name="Icon">
+					<Properties>
+						<Width>26</Width>
+						<Height>20</Height>
+					</Properties>
+				</WindowBase>
+				<Label name="Name" file="gui\cr\cell.xml">
+					<Properties>
+						<Text> </Text>
+						<Width>fit</Width>
+						<Height>16</Height>
+					</Properties>
+				</Label>
+				<WindowBase name="Badge">
+					<Properties>
+						<Width>34</Width>
+						<Height>16</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Space">
+					<Properties>
+						<Width>grow</Width>
+						<Height>1</Height>
+					</Properties>
+				</WindowBase>
+				<Button name="Act" file="gui\cr\hudbutton.xml">
+					<Properties>
+						<Text />
+						<Width>30</Width>
+						<Height>26</Height>
+					</Properties>
+					<Events>
+						<On_Clicked>fx.cmd("subnet.dock", this.parent.parent.name)</On_Clicked>
+						<On_Draw>fx.draw("Subnet.Content.Servers." .. this.parent.parent.name .. ".Line.Act")</On_Draw>
+					</Events>
+				</Button>
+			</Children>
+		</WindowBase>
+		<!-- the hub's project: what it is, what it needs, how far along, where it leads -->
+		<WindowBase name="Dev">
+			<Properties>
+				<Width>grow</Width>
+				<Height>22</Height>
+				<Layout>row</Layout>
+				<Gap>5</Gap>
+				<Padding>26 0 0 4</Padding>
+				<ChildAlign>left | vcenter</ChildAlign>
+			</Properties>
+			<Children>
+				<Label name="Text" file="gui\cr\note.xml">
+					<Properties>
+						<Text> </Text>
+						<Width>fit</Width>
+						<Height>16</Height>
+					</Properties>
+				</Label>
+				<WindowBase name="Goods">
+					<Properties>
+						<Width>42</Width>
+						<Height>18</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Space">
+					<Properties>
+						<Width>grow</Width>
+						<Height>1</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Meter">
+					<Properties>
+						<Width>60</Width>
+						<Height>16</Height>
+					</Properties>
+				</WindowBase>
+				<WindowBase name="Next">
+					<Properties>
+						<Width>26</Width>
+						<Height>16</Height>
+					</Properties>
+				</WindowBase>
+			</Children>
+		</WindowBase>
+	</Children>
+</WindowBase>

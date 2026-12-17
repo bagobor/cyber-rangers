@@ -24,30 +24,9 @@ std::string cycleName(int c)
 	return buf;
 }
 
-/// "2 of 3 deleted, due C031" or "3 cycles away, due C031"
-std::string shortStatus(const World& w, const Contract& c)
-{
-	std::string s;
-	if (c.kind == ContractKind::Bounty) s = std::to_string(c.progress) + " of " + std::to_string(c.amount) + " deleted";
-	else if (c.kind == ContractKind::Quest) return "console open";
-	else {
-		const Agent& me = w.me();
-		const int at = me.travelling() ? me.destination : me.subnet;
-		const int cycles = travelCycles(w, at, w.servers[size_t(c.target)].subnet, &me);
-		s = cycles == 0 ? "dock to deliver" : cycles < 0 ? "no route open" : std::to_string(cycles) + (cycles == 1 ? " cycle away" : " cycles away");
-	}
-	const int left = c.deadline - w.cycle;
-	return s + ", due " + cycleName(c.deadline) + (left <= 2 ? "!" : "");
-}
+} // namespace
 
-/// The subnet a held contract leads to, or -1.
-int contractSubnet(const World& w, const Contract& c)
-{
-	if (c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle) return w.servers[size_t(c.target)].subnet;
-	if (c.kind == ContractKind::Bounty) return c.target;
-	return -1;
-}
-
+/// Lines of `text` no wider than `width`; a newline starts a new paragraph.
 std::vector<std::string> wrapLines(const fx::Painter& p, const std::string& text, float width, bool small)
 {
 	std::vector<std::string> out;
@@ -77,7 +56,66 @@ std::vector<std::string> wrapLines(const fx::Painter& p, const std::string& text
 	return out;
 }
 
-} // namespace
+std::string contractStatus(const Contract& c, const ContractOutlook& o, ContractLevel& level)
+{
+	level = ContractLevel::Fine;
+	if (!o.timed) return "console open";
+	const std::string left = o.left <= 0 ? std::string("last cycle") : count(o.left, "cycle", "cycles") + " left";
+	const bool carry = c.kind == ContractKind::Delivery || c.kind == ContractKind::Smuggle;
+	if (!carry) {	// a bounty: the count, and the clock; its fights take time, so it presses a cycle sooner
+		level = o.spare < 0 ? ContractLevel::Lost : o.spare <= 2 ? ContractLevel::Tight : ContractLevel::Fine;
+		return std::to_string(c.progress) + " of " + std::to_string(c.amount) + " deleted, " + left;
+	}
+	if (o.away == 0) {
+		level = ContractLevel::Here;
+		return "dock to deliver, " + left;
+	}
+	if (o.away < 0) {
+		level = ContractLevel::Tight;
+		return "no route open, " + left;
+	}
+	if (o.spare < 0) {
+		level = ContractLevel::Lost;
+		return count(o.away, "cycle", "cycles") + " away, only " + std::to_string(std::max(0, o.left)) + " left";
+	}
+	level = o.spare <= 1 ? ContractLevel::Tight : ContractLevel::Fine;
+	// with no charted route PLOT ROUTE cannot fly there yet: the row keeps what is to spare by
+	// the network's shortest way, and the tip gives that way's length
+	return (o.charted ? count(o.away, "cycle", "cycles") + " away, " : std::string("uncharted way, ")) +
+		(o.spare == 0 ? std::string("none") : std::to_string(o.spare)) + " to spare";
+}
+
+std::string contractTip(const World& w, const Contract& c, const ContractOutlook& o)
+{
+	std::string t;
+	const std::string due = " by " + cycleName(c.deadline) + ".";
+	switch (c.kind) {
+	case ContractKind::Delivery:
+		t = count(c.amount, "sealed unit", "sealed units") + " in your hold, due at " + w.servers[size_t(c.target)].name + due;
+		break;
+	case ContractKind::Smuggle:
+		t = count(c.amount, "unit", "units") + " of contraband in your hold, due at " + w.servers[size_t(c.target)].name + due +
+			" Coalition security may scan the hold in any subnet it guards.";
+		break;
+	case ContractKind::Bounty:
+		t = "Delete " + count(c.amount, "Purger swarm", "Purger swarms") + (c.target >= 0 ? " in " + w.subnets[size_t(c.target)].name : std::string(" anywhere")) + due;
+		if (c.target >= 0)
+			t += o.away == 0 ? std::string(" Your rig is there.") : o.away < 0 ? std::string(" No route there is open.")
+				: " It is " + count(o.away, "cycle", "cycles") + (o.charted ? " away." : " away, across subnets you have yet to chart.");
+		break;
+	case ContractKind::Quest: {
+		const QuestOffer* q = questOffer(w, c.quest);
+		return q ? q->blurb : std::string();
+	}
+	}
+	// the row says "uncharted way": the tip gives its length
+	if (c.kind != ContractKind::Bounty && !o.charted && o.away > 0)
+		t += " The shortest way is " + count(o.away, "cycle", "cycles") + ", across subnets you have yet to chart.";
+	const Faction f = serverFaction(w, c.issuer);
+	t += " Posted by " + w.servers[size_t(c.issuer)].name;
+	t += f == Faction::None ? std::string(".") : std::string(": a miss costs standing with ") + factionName(f) + ".";
+	return t;
+}
 
 float Hud::paragraph(fx::Painter& p, const fx::Box& b, float y, const std::string& text, glm::vec4 color, bool small, float lineH)
 {
@@ -156,24 +194,6 @@ void Hud::jobsTab(fx::Painter& p, const fx::Box& in, float y)
 		paragraph(p, in, y, "Smuggled cargo is contraband: Coalition security may scan your hold in any subnet it guards, unless you sit docked at a relay.",
 			ui::warn, true, 15.f);
 	}
-}
-
-float Hud::contractsBox(fx::Painter& p, const fx::Box& in)
-{
-	const std::vector<int> held = contractsOf(m_w, m_w.player);
-	if (held.empty()) return in.y1;
-	float y = in.y1 - 20.f - 32.f * float(held.size());
-	const float top = y;
-	y = section(p, in, y, "Your contracts") - 2.f;
-	for (int index : held) {
-		const Contract& c = m_w.contracts[size_t(index)];
-		const bool urgent = c.kind != ContractKind::Quest && c.deadline - m_w.cycle <= 2;
-		p.diamond({ in.x0 + 4.f, y + 8.f }, 4.f, ui::cyan);
-		p.text({ in.x0 + 14.f, y, in.x1, y + 15.f }, contractTitle(m_w, c), ui::text, fx::Align::Left, true);
-		p.text({ in.x0 + 14.f, y + 14.f, in.x1, y + 29.f }, shortStatus(m_w, c), urgent ? ui::warn : ui::dim, fx::Align::Left, true);
-		y += 32.f;
-	}
-	return top - 12.f;
 }
 
 void Hud::jobMarkers(fx::Painter& p, const fx::Box& area)

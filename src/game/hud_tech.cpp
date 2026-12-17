@@ -1,6 +1,5 @@
-// Tech tiers and hub development in the HUD: tier badges, the project line
-// under a hub in the subnet panel, the price card from the player's price
-// log, and the makes/wants rows of the map's hover card.
+// Tech tiers and hub development in the HUD: tier badges, the price card from
+// the player's price log, and the makes/wants rows of the map's hover card.
 
 #include "game/hud.h"
 #include "game/hud_icons.h"
@@ -18,15 +17,6 @@ namespace {
 const glm::vec4 kMakes{ 0.4f, 1.f, 0.55f, 1.f };	///< cheap here: the market makes it
 const glm::vec4 kWants{ 1.f, 0.7f, 0.3f, 1.f };		///< pays well here: the market wants it
 
-glm::vec4 tierColor(int tier)
-{
-	switch (tier) {
-	case 1: return { 0.62f, 0.7f, 0.76f, 1.f };
-	case 3: return { 0.78f, 0.55f, 1.f, 1.f };
-	default: return { 0.35f, 0.8f, 1.f, 1.f };
-	}
-}
-
 void arrow(fx::Painter& p, glm::vec2 c, float s, bool up, const glm::vec4& col)
 {
 	if (up) p.triangle({ c.x, c.y - s }, { c.x + s, c.y + s * 0.7f }, { c.x - s, c.y + s * 0.7f }, col);
@@ -39,7 +29,7 @@ float Hud::tierBadge(fx::Painter& p, float x, float y, int tier)
 {
 	const std::string t = "T" + std::to_string(tier);
 	const float w = p.textWidth(t, true) + 10.f;
-	const glm::vec4 c = tierColor(tier);
+	const glm::vec4 c = ui::tierColor(tier);
 	p.roundRect({ x, y, x + w, y + 16.f }, glm::vec4(glm::vec3(c) * 0.18f, 0.95f), 3.f, ui::withAlpha(c, 0.8f), 1.f);
 	p.text({ x, y, x + w, y + 16.f }, t, c, fx::Align::Center, true);
 	return x + w;
@@ -64,27 +54,6 @@ float Hud::trendRow(fx::Painter& p, float x, float y, const Server& s, float til
 		if (any) x += 8.f;
 	}
 	return x;
-}
-
-float Hud::hubDevLine(fx::Painter& p, const fx::Box& r, const Server& s)
-{
-	if (s.project < 0) return r.y0;
-	const ProjectSpec& pr = projectSpec(s.project);
-	const float frac = std::clamp(float(s.progress) / float(pr.goal), 0.f, 1.f);
-	char buf[96];
-	std::snprintf(buf, sizeof buf, "%s %d%%", pr.name, int(frac * 100.f));
-	const glm::vec4 c = s.starved >= kStarveCycles / 2 ? ui::warn : ui::dim;
-	p.text({ r.x0, r.y0, r.x1 - 50.f, r.y0 + 16.f }, buf, c, fx::Align::Left, true);
-	float x = r.x1 - 44.f;
-	for (Good g : pr.needs) {
-		drawGood(p, g, { x + 9.f, r.y0 + 8.f }, 16.f);
-		x += 22.f;
-	}
-	bar(p, { r.x0, r.y0 + 17.f, r.x1 - 50.f, r.y0 + 19.f }, frac, pr.tierChange > 0 ? tierColor(s.tech + 1) : ui::cyan);
-	std::string t = std::string(pr.blurb) + " Needs " + goodName(pr.needs[0]) + " and " + goodName(pr.needs[1]) + ".";
-	if (s.starved >= kStarveCycles / 2) t += " Going short.";
-	tip({ r.x0, r.y0, r.x1, r.y0 + 20.f }, t);
-	return r.y0 + 22.f;
 }
 
 std::string Hud::buildersLine(int server, size_t most) const
@@ -122,7 +91,7 @@ void Hud::priceCard(fx::Painter& p, const fx::Box& area)
 	fx::Box b{ m_priceAt.x, m_priceAt.y, m_priceAt.x + w, m_priceAt.y + h };
 	if (b.y1 > area.y1 - 8.f) { b.y0 -= b.y1 - (area.y1 - 8.f); b.y1 = area.y1 - 8.f; }
 	p.roundRect(b, ui::withAlpha(ui::panel, 0.97f), 2.f, ui::plate, 1.f);
-	p.rect({ b.x0, b.y0, b.x0 + 2.f, b.y1 }, tierColor(s.tech));
+	p.rect({ b.x0, b.y0, b.x0 + 2.f, b.y1 }, ui::tierColor(s.tech));
 	const fx::Box in{ b.x0 + 12.f, b.y0 + 8.f, b.x1 - 12.f, b.y1 - 8.f };
 	float y = in.y0;
 	p.text(row(in, y, 18.f), s.name, ui::text);
@@ -130,7 +99,7 @@ void Hud::priceCard(fx::Painter& p, const fx::Box& area)
 	y += 20.f;
 	const std::string kind = s.kind == ServerKind::Hub ? std::string("Tier ") + std::to_string(s.tech) + " " + tierTitle(s.tech)
 		: std::string("Darknet relay, tier ") + std::to_string(s.tech) + " stock";
-	p.text(row(in, y, 16.f), kind, tierColor(s.tech), fx::Align::Left, true);
+	p.text(row(in, y, 16.f), kind, ui::tierColor(s.tech), fx::Align::Left, true);
 	y += 22.f;
 	if (dev) {
 		const ProjectSpec& pr = projectSpec(s.project);

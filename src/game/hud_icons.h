@@ -26,7 +26,7 @@ enum class Icon : uint8_t {
 	Laser, Frag, Bomb, Module, Relic, Chassis, Damage, Range, Accuracy, Speed, Firewall, Mounts, Slots,
 	Splash, Homing, Wear, Energy, Core,
 	// the state of a subnet and the war
-	Clean, Infected, Quarantined, Liberated, Kill, Route, Jump, Rift, Warden, Info, Undock,
+	Clean, Infected, Quarantined, Liberated, Kill, Route, Jump, Rift, Warden, Info, Undock, Dock,
 	// lost packets
 	Packets,
 	// Carrier rifts and the prototype lab

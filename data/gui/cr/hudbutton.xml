@@ -1,0 +1,21 @@
+<?xml version="1.0" ?>
+<!-- button.xml as the HUD paints its own buttons when they take no click: dark,
+     with dim text (the .hud rule in gui/cr.styles). The subnet panel uses it. -->
+<Button name="" file="" class="hud">
+	<Properties>
+		<Font>editor</Font>
+		<Formatting>Centred</Formatting>
+		<Forecolor>0.82 0.93 0.97 1</Forecolor>
+		<Visible>true</Visible>
+		<TabStop>true</TabStop>
+		<Size>120 32</Size>
+		<States imageset="cyber">
+			<Normal Background="Button" />
+			<Hovered Background="ButtonHovered" />
+			<Pushed Background="ButtonPushed" />
+			<Disabled Background="ButtonDisabled" />
+		</States>
+	</Properties>
+	<Children />
+	<Events />
+</Button>

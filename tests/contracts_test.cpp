@@ -168,6 +168,239 @@ TEST_CASE("a missed deadline is told to the player, with the reason")
 	CHECK(w.settled[0].standing == kStandFailed);
 }
 
+TEST_CASE("a delivery's outlook: the trip, the time left and what is to spare")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	const Contract c = w.contracts[size_t(findContract(w, id))];
+	const int target = w.servers[size_t(c.target)].subnet;
+	const int trip = travelCycles(w, w.me().subnet, target, &w.me());
+	REQUIRE(trip > 0);
+	ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.timed);
+	CHECK(o.subnet == target);
+	CHECK(o.away == trip);
+	CHECK(o.left == c.deadline - w.cycle);
+	CHECK(o.spare == o.left - trip);
+	// the deadline's own cycle counts: a trip as long as the time left still makes it
+	w.cycle = c.deadline - trip;
+	CHECK(contractOutlook(w, c).spare == 0);
+	w.cycle += 1;
+	CHECK(contractOutlook(w, c).spare == -1);
+	w.cycle = c.deadline;
+	checkContracts(w);
+	CHECK(findContract(w, id) >= 0);
+	// under way, the leg being flown counts too
+	Agent& me = w.me();
+	const int next = w.subnets[size_t(me.subnet)].links[0];
+	me.docked = -1;
+	me.destination = next;
+	me.travelLeft = 2;
+	const int onward = travelCycles(w, next, target, &me);
+	REQUIRE(onward >= 0);
+	CHECK(contractOutlook(w, c).away == 2 + onward);
+	// in the target's subnet there is nothing left to fly
+	me.destination = -1;
+	me.travelLeft = 0;
+	me.subnet = target;
+	CHECK(contractOutlook(w, c).away == 0);
+	// with no way in, the trip is unknown and the time left stands alone
+	me.subnet = w.servers[size_t(c.issuer)].subnet;
+	for (Subnet& sn : w.subnets) sn.links.erase(std::remove(sn.links.begin(), sn.links.end(), target), sn.links.end());
+	o = contractOutlook(w, c);
+	CHECK(o.subnet == target);
+	CHECK(o.away == -1);
+	CHECK(o.spare == o.left);
+}
+
+TEST_CASE("the player's trip is the route PLOT ROUTE flies: charted subnets only")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	chartAll(w);
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) a.alive = false;	// no swarm to steer around
+	const int here = w.me().subnet;
+	// a destination whose quickest way has a first stop the charts can lose, for a longer way round
+	bool found = false;
+	for (int s = 0; s < int(w.servers.size()) && !found; ++s) {
+		const int target = w.servers[size_t(s)].subnet;
+		const std::vector<int> quickest = findRoute(w, w.player, target);
+		if (quickest.size() < 2) continue;
+		World x = w;
+		x.charts[size_t(quickest.front())] = Chart::Hidden;
+		const std::vector<int> around = findRoute(x, x.player, target);
+		const int shortest = travelCycles(x, here, target, &x.me());
+		if (around.empty() || routeTurns(x, x.player, around) <= shortest) continue;
+		found = true;
+		Contract& c = x.contracts[size_t(findContract(x, id))];
+		c.target = s;
+		const ContractOutlook o = contractOutlook(x, c);
+		CHECK(o.charted);
+		CHECK(o.away == routeTurns(x, x.player, around));
+		CHECK(o.away > shortest);
+		CHECK(o.spare == o.left - o.away);
+	}
+	REQUIRE(found);
+}
+
+TEST_CASE("the player's trip goes around swarms where the planner does")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	chartAll(w);
+	int swarm = -1;
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) {
+			if (swarm < 0 && a.id != w.wardenPrime) swarm = a.id;
+			a.alive = false;
+		}
+	REQUIRE(swarm >= 0);
+	const int here = w.me().subnet;
+	// a destination whose quickest way has a first stop a swarm can hold, for a longer way round
+	bool found = false;
+	for (int s = 0; s < int(w.servers.size()) && !found; ++s) {
+		const int target = w.servers[size_t(s)].subnet;
+		const std::vector<int> quickest = findRoute(w, w.player, target);
+		if (quickest.size() < 2) continue;
+		World x = w;
+		Agent& held = x.agents[size_t(swarm)];
+		held.alive = true;
+		held.subnet = quickest.front();
+		held.destination = -1;
+		const std::vector<int> around = findRoute(x, x.player, target);
+		const int shortest = travelCycles(x, here, target, &x.me());
+		if (around.empty() || routeTurns(x, x.player, around) <= shortest) continue;
+		found = true;
+		Contract& c = x.contracts[size_t(findContract(x, id))];
+		c.target = s;
+		const ContractOutlook o = contractOutlook(x, c);
+		CHECK(o.charted);
+		CHECK(o.away == routeTurns(x, x.player, around));
+		CHECK(o.away > shortest);
+	}
+	REQUIRE(found);
+}
+
+TEST_CASE("with no charted route the outlook gives the network's shortest way and says so")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	chartAll(w);
+	const int here = w.me().subnet;
+	int far = -1;
+	for (int s = 0; s < int(w.servers.size()) && far < 0; ++s)
+		if (findRoute(w, w.player, w.servers[size_t(s)].subnet).size() >= 2) far = s;
+	REQUIRE(far >= 0);
+	c.target = far;
+	const int target = w.servers[size_t(far)].subnet;
+	CHECK(contractOutlook(w, c).charted);
+	// the charts lose every subnet between the rig and the destination
+	for (int i = 0; i < int(w.subnets.size()); ++i)
+		if (i != here && i != target) w.charts[size_t(i)] = Chart::Hidden;
+	REQUIRE(findRoute(w, w.player, target).empty());
+	const ContractOutlook o = contractOutlook(w, c);
+	CHECK_FALSE(o.charted);
+	CHECK(o.away == travelCycles(w, here, target, &w.me()));
+	CHECK(o.spare == o.left - o.away);
+	// in the destination's subnet no chart is needed
+	w.me().subnet = target;
+	CHECK(contractOutlook(w, c).charted);
+	CHECK(contractOutlook(w, c).away == 0);
+}
+
+TEST_CASE("under way, the trip counts the leg being flown and the plotted route after it")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	chartAll(w);
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) a.alive = false;
+	int far = -1;
+	for (int s = 0; s < int(w.servers.size()) && far < 0; ++s)
+		if (findRoute(w, w.player, w.servers[size_t(s)].subnet).size() >= 3) far = s;
+	REQUIRE(far >= 0);
+	c.target = far;
+	const int target = w.servers[size_t(far)].subnet;
+	const int whole = contractOutlook(w, c).away;
+	REQUIRE(orderRoute(w, w.player, target));
+	const Agent& me = w.me();
+	REQUIRE(me.travelling());
+	CHECK(contractOutlook(w, c).away == whole);
+	// hide the stops ahead, so a fresh plot from the leg's end finds no way: the route under way still counts
+	for (int stop : me.route)
+		if (stop != target) w.charts[size_t(stop)] = Chart::Hidden;
+	const ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.charted);
+	CHECK(o.away == whole);
+}
+
+TEST_CASE("a contract in a linked subnet counts the direct jump, as JUMP HERE flies it")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Delivery);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	chartAll(w);
+	for (Agent& a : w.agents)
+		if (a.kind == AgentKind::Purger) a.alive = false;
+	Agent& me = w.me();
+	me.relics = { Relic::JumpLattice };	// every jump a cycle less: two short hops can beat one long jump
+	// three subnets linked to each other, the third with a server
+	int a = -1, b = -1, t = -1;
+	for (int i = 0; i < int(w.subnets.size()) && t < 0; ++i)
+		for (int j : w.subnets[size_t(i)].links)
+			for (int k : w.subnets[size_t(i)].links)
+				if (t < 0 && j != k && w.linked(j, k) && !w.subnets[size_t(k)].servers.empty()) a = i, b = j, t = k;
+	REQUIRE(t >= 0);
+	me.docked = -1;
+	me.subnet = a;
+	// in a line: the long jump takes 4 cycles (3 with the lattice), each half 2 (1 with it)
+	const glm::vec2 at = w.subnets[size_t(a)].pos;
+	w.subnets[size_t(b)].pos = at + glm::vec2(1.75f * kJumpSpeed, 0.f);
+	w.subnets[size_t(t)].pos = at + glm::vec2(3.5f * kJumpSpeed, 0.f);
+	const int direct = jumpTurns(w, a, t, &me);
+	REQUIRE(direct == 3);
+	REQUIRE(routeTurns(w, w.player, findRoute(w, w.player, t)) < direct);	// the planner would go by two hops
+	c.target = w.subnets[size_t(t)].servers[0];
+	const ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.charted);
+	CHECK(o.away == direct);
+	// under way to the subnet before it, the last jump is the direct one too
+	me.subnet = b;
+	me.destination = a;
+	me.travelTotal = me.travelLeft = 2;
+	CHECK(contractOutlook(w, c).away == 2 + direct);
+}
+
+TEST_CASE("a bounty's outlook has a trip only when it names a subnet; a quest has no deadline")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Bounty);
+	Contract& c = w.contracts[size_t(findContract(w, id))];
+	c.target = -1;
+	ContractOutlook o = contractOutlook(w, c);
+	CHECK(o.timed);
+	CHECK(o.subnet == -1);
+	CHECK(o.away == -1);
+	CHECK(o.spare == o.left);
+	const int far = w.subnets[size_t(w.me().subnet)].links[0];
+	c.target = far;
+	o = contractOutlook(w, c);
+	CHECK(o.subnet == far);
+	CHECK(o.away == travelCycles(w, w.me().subnet, far, &w.me()));
+	CHECK(o.spare == o.left - o.away);
+	Contract q;
+	q.kind = ContractKind::Quest;
+	q.holder = w.player;
+	q.deadline = w.cycle - 5;
+	o = contractOutlook(w, q);
+	CHECK(!o.timed);
+	CHECK(o.subnet == -1);
+	CHECK(o.spare >= 0);
+}
+
 TEST_CASE("bounties count the swarms the holder deletes")
 {
 	World w = generate(1);
