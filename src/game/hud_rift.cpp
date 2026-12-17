@@ -57,15 +57,24 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 	const RiftRun& r = *rift;
 	char buf[160];
 
-	// labels over the big daemons
+	// the battles' bars under the rig and every daemon: hull, then the thinner firewall or
+	// shield. The boss and a Warden have theirs at the top of the screen.
 	if (riftView) {
+		auto bars = [&](glm::vec2 pos, float radius, float w, float hull, glm::vec4 c, float shield) {
+			glm::vec2 at, mid;
+			if (!riftView->project(RiftView::toWorld(pos + glm::vec2(0.f, radius + 0.5f)), area, at) ||
+				!riftView->project(RiftView::toWorld(pos), area, mid))
+				return;
+			at.x = mid.x;	// straight below, where the camera's perspective leans too
+			bar(p, { at.x - w * 0.5f, at.y, at.x + w * 0.5f, at.y + 4.f }, hull, c);
+			if (shield >= 0.f) bar(p, { at.x - w * 0.5f, at.y + 5.f, at.x + w * 0.5f, at.y + 7.f }, shield, ui::cyan);
+		};
 		for (const RiftEnemy& e : r.enemies) {
-			if (!e.active() || e.kind != RiftFoe::Sentinel) continue;
-			glm::vec2 at;
-			if (!riftView->project(RiftView::toWorld(e.pos + glm::vec2(0.f, -e.radius - 0.6f)), area, at)) continue;
-			const float w = 46.f;
-			bar(p, { at.x - w * 0.5f, at.y, at.x + w * 0.5f, at.y + 4.f }, e.hp / e.maxHp, foeColor(e.kind));
+			if (!e.active() || e.boss || e.kind == RiftFoe::Warden) continue;
+			const float w = e.kind == RiftFoe::Drone ? 24.f : e.kind == RiftFoe::Turret ? 34.f : 44.f;
+			bars(e.pos, e.radius, w, e.hp / e.maxHp, ui::bad, e.shielded() ? e.shield[0] / e.maxShield[0] : -1.f);
 		}
+		if (r.hull > 0.f) bars(r.pos, 0.9f, 44.f, r.hull / r.maxHull, ui::good, r.maxFirewall > 0.f ? r.firewall / r.maxFirewall : -1.f);
 	}
 
 	// top bar

@@ -2239,3 +2239,18 @@ reads with its own title; at 16 and 19 px the list ran together.
 - **Disabled look.** `gui/cr/hudbutton.xml` and `hudaccent.xml` add a `Disabled` state that
   matches `Hud::button`: dark, with dim text (`.hud:disabled` in `gui/cr.styles`). The market and
   the menus keep the faded look of `button.xml` and `accent.xml`.
+
+## Double-click flight and rift bars
+
+Play feedback: a double click on a node should fly there, and rifts should show the shield and
+hull bars that battles have.
+
+- **Flight** (`GameApp::flyTo()`): a double click (two clicks on one subnet within 0.4 seconds,
+  or a double tap) orders the jump or the route, as a right click does, and then ends the
+  turns until the rig lands (`flightTick()`, one a turn's animation). A click, Space or Esc
+  pauses it: the rig stays in transit, and a double click on the subnet it is bound for flies on.
+  A battle, a summary panel, a menu or a halted route ends it. A right click still
+  plots without ending a turn.
+- **Rift bars** (`Hud::drawRift()`): the battles' bars under the rig and every daemon, hull in
+  green or red with the firewall or shield in cyan below it. Smaller daemons get shorter bars. The
+  boss and a Warden keep their bars at the top of the screen and get none underneath.

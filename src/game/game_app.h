@@ -102,7 +102,16 @@ private:
 	void readNewGame();
 	void command(const std::string& name, const std::vector<std::string>& args);
 	void endTurnAnimated();
-	void jump(int subnet);
+	/// Orders a jump or a route there; false (with a toast) when the rig cannot go.
+	/// `fly`: the caller ends the turns itself, so the toast says so.
+	bool jump(int subnet, bool fly = false);
+	/// A double click on a subnet: orders the way there and ends turns until the rig
+	/// lands. On the subnet the rig is already bound for, it flies on.
+	void flyTo(int subnet);
+	/// Ends the flight's turns here, with a toast while the rig is still in transit.
+	void stopFlight();
+	/// Ends the next turn of a flight once the last has played out.
+	void flightTick();
 	void openBattle();
 	void frameBattle();
 	void executeRound();
@@ -211,6 +220,10 @@ private:
 		float scrolled = 0.f;	///< a panel drag not yet turned into wheel steps
 	} m_touch;
 	float m_uiScale = 1.f;
+	bool m_flying = false;	///< flyTo() ends the turns until the rig lands
+	static constexpr float kDoubleClick = 0.4f;	///< seconds between the two clicks of a double click
+	int m_clicked = -1;			///< the subnet the last click picked, for a double click
+	float m_clickAge = 0.f;		///< seconds since
 	bool m_reframe = false;	///< frame the map again once the turn's moves end (new subnets charted)
 	double m_lastTouch = -1.0;	///< glfwGetTime() of the page's last touch event
 
