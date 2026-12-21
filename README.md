@@ -230,6 +230,7 @@ was about to start when you saved starts again after loading.
 |---|---|
 | Point at a subnet | A card with its owner, status, who is there and how far it is |
 | Click a subnet | Select it |
+| Double-click a subnet | Fly there: the cycles end by themselves until the rig lands. A click, Space or Esc pauses the flight, and a fight stops it |
 | Right-click a linked subnet | Plot a jump (or the JUMP HERE button) |
 | Right-click a far subnet | Plot a route (or the PLOT ROUTE button); CANCEL ROUTE stops it |
 | Space | End the turn |

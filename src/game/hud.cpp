@@ -675,13 +675,17 @@ void Hud::hoverCard(fx::Painter& p, const fx::Box& area)
 	std::string how, hint;
 	glm::vec4 howColor = ui::cyan;
 	if (!me.travelling() && me.subnet == i) how = me.docked >= 0 ? "You are docked here" : "You are here";
-	else if (me.travelling()) { how = "Rig in transit"; howColor = ui::dim; }
+	else if (me.travelling()) {
+		how = "Rig in transit";
+		howColor = ui::dim;
+		if (i == (me.route.empty() ? me.destination : me.route.back())) hint = touch ? "Double-tap to fly on" : "Double-click to fly on";
+	}
 	else if (m_w.linked(me.subnet, i)) {
 		how = "One jump, " + count(jumpTurns(m_w, me.subnet, i, &me), "cycle", "cycles");
-		hint = "Right-click to jump";
+		hint = touch ? "Double-tap to fly, hold to plot" : "Double-click to fly, right-click to plot";
 	} else if (const std::vector<int> route = findRoute(m_w, m_w.player, i); !route.empty()) {
 		how = count(int(route.size()), "jump", "jumps") + ", " + count(routeTurns(m_w, m_w.player, route), "cycle", "cycles");
-		hint = "Right-click to plot the route";
+		hint = touch ? "Double-tap to fly, hold to plot" : "Double-click to fly, right-click to plot";
 	} else { how = "No charted route: explore toward it"; howColor = ui::bad; }
 	lines.push_back({ how, howColor });
 
