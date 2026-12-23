@@ -151,6 +151,45 @@ TEST_CASE("a Brood compiles mites in battle, three of its own at most")
 	CHECK(w.subnets[size_t(b.subnet)].fleet == fleet);
 }
 
+TEST_CASE("a rig goes for the Brood past its mites, unless the Brood is far off")
+{
+	World w = arena(Strain::Brood, 110);
+	w.me().hull = w.me().maxHull = 100000;
+	Battle b = startBattle(w, w.me().subnet);
+	for (Mount& m : b.units[size_t(b.player)].mounts) m.armed = false;
+	const int brood = purgerUnit(b);
+	REQUIRE(brood >= 0);
+	for (int r = 0; r < kMiteEvery; ++r) battleRound(b);
+	int mite = -1;
+	for (int u = 0; u < int(b.units.size()); ++u)
+		if (b.units[size_t(u)].mite() && b.units[size_t(u)].active()) mite = u;
+	REQUIRE(mite >= 0);
+	const glm::vec2 at = b.units[size_t(b.player)].pos;
+	b.units[size_t(mite)].pos = at + glm::vec2(1.f, 0.f);
+	b.units[size_t(brood)].pos = at + glm::vec2(1.f + kMiteShun * 0.8f, 0.f);
+	CHECK(aiTarget(b, b.player) == brood);
+	b.units[size_t(brood)].pos = at + glm::vec2(1.f + kMiteShun * 1.2f, 0.f);
+	CHECK(aiTarget(b, b.player) == mite);
+}
+
+TEST_CASE("a rig shoots a softer Purger before a Husk about as near")
+{
+	World w = arena(Strain::Husk, 100);
+	Battle b = startBattle(w, w.me().subnet);
+	const int husk = purgerUnit(b);
+	REQUIRE(husk >= 0);
+	Combatant soft = b.units[size_t(husk)];
+	soft.strain = Strain::Swarm;
+	b.units.push_back(soft);
+	const int swarm = int(b.units.size()) - 1;
+	const glm::vec2 at = b.units[size_t(b.player)].pos;
+	b.units[size_t(husk)].pos = at + glm::vec2(3.f, 0.f);
+	b.units[size_t(swarm)].pos = at + glm::vec2(3.f + kHuskShun * 0.8f, 0.f);
+	CHECK(aiTarget(b, b.player) == swarm);
+	b.units[size_t(swarm)].pos = at + glm::vec2(3.f + kHuskShun * 1.2f, 0.f);
+	CHECK(aiTarget(b, b.player) == husk);
+}
+
 TEST_CASE("a hex spike strips the firewall behind its hit and corrupts more")
 {
 	auto after = [](Strain s) {

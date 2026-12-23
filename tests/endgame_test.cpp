@@ -1,4 +1,5 @@
 #include "sim/endgame.h"
+#include "sim/fitting.h"
 #include "sim/internal.h"
 
 #include <doctest/doctest.h>
@@ -242,6 +243,27 @@ TEST_CASE("Warden Prime's fall in battle silences its swarms")
 	finishBattle(w, b);
 	CHECK(w.ending == Ending::Deleted);
 	CHECK(purgersAlive(w) == 0);
+}
+
+TEST_CASE("a Mk III Bulwark on autopilot beats Warden Prime more often than not")
+{
+	int won = 0;
+	for (uint64_t seed = 1; seed <= 12; ++seed) {
+		World w = generate(seed);
+		for (int k = 0; k < 80 && w.ending == Ending::None; ++k) endTurn(w);
+		Agent& me = w.me();
+		me.chassis = 3;
+		me.core = 3;
+		me.mounts = { { Weapon::Icebreaker, 3 }, { Weapon::FragPacket, 3 }, { Weapon::LogicBomb, 3 }, { Weapon::LogicBomb, 3 } };
+		me.modules = { { ModuleKind::FirewallGen, 3 }, { ModuleKind::AutoPatcher, 3 }, { ModuleKind::PingRadar, 3 } };
+		refit(me);
+		me.hull = me.maxHull;
+		toDeep(w);
+		Battle b = startBattle(w, w.deepSubnet);
+		autoplay(b, 150);
+		won += b.outcome == BattleOutcome::Won;
+	}
+	CHECK(won >= 7);
 }
 
 TEST_CASE("the handshake stops the fight, and the player decides")

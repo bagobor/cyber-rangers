@@ -111,7 +111,7 @@ const WeaponSpec& weaponSpec(Weapon w)
 		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
 		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f, 0, 0.f, 0.45f },
 		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
-		{ "Missile salvo", 14.f, 13, 0.7f, true, 0.f, 1, 0.f, 0, 0.f, kAllRound, 1.35f },
+		{ "Missile salvo", 14.f, 10, 0.7f, true, 0.f, 1, 0.f, 0, 0.f, kAllRound, 1.35f },
 		{ "Purge shell", 16.f, 22, 1.f, false, 0.f, 2, 0.f, 0, 4.f, 1.6f },
 	};
 	return specs[int(w)];
