@@ -498,7 +498,7 @@ int aiTarget(const Battle& b, int u)
 		const float d = glm::distance(c.pos, o.pos);
 		// black-hats go for the weakest; Purgers for the nearest, the hurt and the one already
 		// locked first (a pack finishes what it starts), hex code for a firewall to strip;
-		// the rest for the nearest
+		// the rest for the nearest, mites and Husks counted farther off
 		float score = d;
 		if (c.side == BattleSide::Pirate) score = float(o.hull + o.firewall) + d * 3.f;
 		else if (c.side == BattleSide::Purger) {
@@ -506,6 +506,8 @@ int aiTarget(const Battle& b, int u)
 			if (j == c.target) score -= 1.5f;
 			if (c.strain == Strain::Hex && !c.mite() && o.firewall > 0) score -= 2.f;
 		}
+		else if (o.mite()) score += kMiteShun;	// the Brood compiles more: go for it
+		else if (o.strain == Strain::Husk) score += kHuskShun;	// armour: softer ones first
 		if (score < bestScore) { bestScore = score; best = j; }
 	}
 	if (c.kind == AgentKind::Wingman || c.botnet) {
@@ -607,7 +609,10 @@ void aiPlot(Battle& b, int u)
 	// outranges (unless the target is too close for its guns, when it backs off as it
 	// planned)
 	const float arc = narrowestArc(c), gap = glm::distance(c.pos, t.pos);
-	if (c.side == BattleSide::Purger || c.side == BattleSide::Pirate) {
+	if (c.boss && c.side == BattleSide::Purger) {
+		// Warden Prime lumbers straight along its plan: with a pack's footwork its two
+		// spikes stay on the target and it deals twice the damage
+	} else if (c.side == BattleSide::Purger || c.side == BattleSide::Pirate) {
 		// Purgers and black-hats play their strain (tacticalMove())
 		c.plot = tacticalMove(b, u, best, c.plot);
 	} else if (arc < kAllRound && gap <= maxReach(c) * 1.2f && gap >= minReach(c)) {

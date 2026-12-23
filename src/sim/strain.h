@@ -8,7 +8,7 @@
 //   Husk      slow, armoured, a firewall of its own; soaks fire for the rest
 //   Lancer    a purge lance from far off; fragile up close
 //   Hex       hex spikes strip firewalls and leave thick corruption
-//   Brood     compiles a mite every fourth round of a battle; spawns more
+//   Brood     compiles a mite every sixth round of a battle; spawns more
 //             swarms where it holds fallen ground
 //   Cruiser   a missile cruiser: homing salvos from past a rig's reach;
 //             slow, it turns like a rig
@@ -43,9 +43,14 @@ const char* strainName(Strain s);
 
 /// A battle mite: what a Brood compiles.
 constexpr int kMiteHull = 16;
-constexpr int kMiteEvery = 4;		///< a Brood compiles one every this many rounds
+constexpr int kMiteEvery = 6;		///< a Brood compiles one every this many rounds
 constexpr int kMitesPerBrood = 2;	///< at most this many of its mites alive at once
 constexpr float kMiteDamage = 0.5f;	///< a mite's purge spike hits for this share
+/// Rigs, wingmen and daemons count a mite as this much farther off than it is, so they
+/// shoot the Brood that compiles them when it is about as near.
+constexpr float kMiteShun = 6.f;
+/// The same for a Husk, so they delete softer Purgers first when the armour is about as near.
+constexpr float kHuskShun = 2.f;
 /// A hex spike hit strips this much more firewall, and corrupts more.
 constexpr int kHexStrip = 12;
 constexpr float kHexCorruption = 0.06f;

@@ -300,7 +300,8 @@ epilogue and a NEW NETWORK button.
 
 Balance, with the autopilot fighting Warden Prime and the swarms in the Deep Subnet at cycle 100
 over 40 seeds: the starting rig wins 0 times, a Bulwark with Mk II guns and modules 2, the same
-Bulwark at Mk III 37, a Mk III Arbiter 40. A fight lasts 25 to 40 rounds.
+Bulwark at Mk III 37, a Mk III Arbiter 40. A fight lasts 25 to 40 rounds. "Warden Prime"
+under "Balance pass: Broods and Cruisers" has the current numbers.
 
 The screen: Warden Prime has its own Blender model (`warden_prime`), a crowned spire of claws
 and rings, turning in the maw of the Deep Subnet on the map and drawn large in the battle. The
@@ -819,10 +820,10 @@ Play feedback: more kinds of enemy, and bigger groups in the enemy's advances la
   | Husk | 35 | 2 | 1.7× | 20 | purge spike | 0.6× | 260 | slow and armoured; closes in and soaks fire |
   | Lancer | 50 | 2 | 0.75× | 0 | purge lance | 0.8× | 200 | stands off at 90% of the lance's range of 9 |
   | Hex | 80 | 2 | 0.9× | 10 | hex spike | 1× | 220 | each hit strips 12 more firewall, corrupts 3× |
-  | Brood | 110 | 1 | 1.5× | 15 | purge spike | 1× | 300 | compiles mites; spawns swarms where it holds ground |
+  | Brood | 110 | 1 | 1.3× | 15 | purge spike | 1× | 300 | compiles mites; spawns swarms where it holds ground |
 
   The purge lance hits for 20 at 80% and rests a round; the hex spike hits for 9. A Brood
-  compiles a mite every fourth round of a battle, two of its own alive at most: hull
+  compiles a mite every sixth round of a battle (every fourth until "Broods and Cruisers" below), two of its own alive at most: hull
   16 + the Brood's hull / 20, a purge spike at half damage, gone with the fight. A Brood
   on fallen ground adds 10% (× pressure) to the spawn chance there. The swarms that open
   the war stay plain swarms.
@@ -1426,7 +1427,7 @@ now outrange the rigs (`src/sim/strain.cpp`, weapons in `src/sim/rules.cpp`):
 
 | Strain | Weapon | Range | Damage | Hit | Reload | From cycle |
 |---|---|---|---|---|---|---|
-| Cruiser | missile salvo, homing | 14 | 13 | 70% | 1 | 130 |
+| Cruiser | missile salvo, homing | 14 | 10 (13 until "Broods and Cruisers" below) | 70% | 1 | 130 |
 | Bombarder | purge shells, two a volley | 16 (not under 4) | 22 each | blast 2.8 | 2 | 150 |
 
 **The Cruiser** is a missile cruiser: 1.4 swarm hulls, 20 firewall, speed 2.7, and it turns like
@@ -1546,7 +1547,7 @@ Battles are not saved, so arcs and turn rates need no save version.
 ## After milestone 8: enemy tactics
 
 Purgers and black-hats now fight the way their strain is built (`tacticalMove()` in battle.cpp,
-called from `aiPlot()`). Each round a unit weighs its plan, holding (turned toward its target),
+called from `aiPlot()`). Warden Prime does not (see "Warden Prime" in the last section). Each round a unit weighs its plan, holding (turned toward its target),
 a back-off on its thrusters and half and full moves in 16 ways, and takes the one that scores
 best a round ahead:
 
@@ -1628,7 +1629,7 @@ rounds for the salvo. Rounds are whole, so after each shot `restAfterShot()` (ba
 rests the mount one round or two and carries the fraction (`Combatant::reloadCarry`) to the
 next shot: 20 rounds hold 13 or 14 salvos, where a one-round rest held 10. `gunValue()` and
 `energyDemand()` count the interval, so the AI weighs the salvo at its new worth. Each salvo
-still deals 13 once, as one shot.
+deals its damage once, as one shot: 13 here, 10 since "Broods and Cruisers" below.
 
 **The look.** A salvo draws as twelve missiles from two launch banks (it was four). The banks
 flare as they fire; each missile pops out of the hull, climbs wide, weaves, and dives in on a
@@ -2254,3 +2255,93 @@ hull bars that battles have.
 - **Rift bars** (`Hud::drawRift()`): the battles' bars under the rig and every daemon, hull in
   green or red with the firewall or shield in cyan below it. Smaller daemons get shorter bars. The
   boss and a Warden keep their bars at the top of the screen and get none underneath.
+
+## Balance pass: Broods and Cruisers
+
+`tools/balance/strain_grid.sh` plays each strain against the matching rigs. Two strains stood
+far under the rest: two Broods in a pack of four beat the Mk II Bulwark 92% of the time (two of
+any other strain lost at least 90% of theirs), and six Cruisers beat the Mk III Arbiter 98% of the
+time (six Husks, Lancers or Hexes lost each time).
+
+- **Targeting.** Rigs on autopilot, wingmen and daemons shot the nearest hostile, so mites
+  soaked up their fire while the Brood compiled more. `aiTarget()` now counts a mite as
+  `kMiteShun` (6) farther off than it is. A mite still gets shot when its Brood is out of reach.
+  A lock you set by hand wins, as before.
+- **The Brood** compiles a mite every sixth round (`kMiteEvery`, was fourth) and has 1.3
+  swarm hulls (was 1.5). It still keeps two mites alive at most.
+- **The Cruiser's salvo** deals 10 (was 13). At its faster pace that is 6.75 a round, close to the
+  6.5 it dealt before the barrage.
+
+Fight probe (400 seeds, autopilot on both sides, K of the pack forced to the strain):
+
+| Fight | Brood | Cruiser | Husk, for scale |
+|---|---|---|---|
+| Bulwark Mk II vs 4 (2 forced), cycle 150 | 8% → 83% | 95% → 100% | 90% → 93% |
+| Bulwark Mk II vs 6 (2 forced), cycle 150 | 0% → 3% | 14% → 50% | 5% → 7% |
+| Arbiter Mk III vs 6 (all forced), cycle 200 | 3% → 88% | 2% → 75% | 100% → 100% |
+| Arbiter Mk III vs 6 Mk III (2 forced), cycle 200 | 1% → 46% | 4% → 23% | 24% → 32% |
+
+| Mixed pack | Rig won |
+|---|---|
+| starting rig vs 3, cycle 20 | 85% → 85% |
+| Bulwark Mk II vs 6, cycle 100 | 30% → 30% |
+| Bulwark Mk II vs 6, cycle 150 | 32% → 40% |
+| Arbiter Mk III vs 8, cycle 200 | 91% → 98% |
+| Leviathan Mk IV vs 8 Mk IV, cycle 250 | 24% → 31% |
+
+This step changes nothing before cycle 110, when the first Broods spawn. The war without the player
+(`network_size`) holds its pace: fallen shares stay within a point on every network.
+
+Tried on the way: the targeting rule alone took the first Brood fight to 51%; one mite at a time
+took it to 87%, but two mites are the strain's look. Salvo damage 11 left the Arbiter 32%
+against six Cruisers, and 9 gave it 99.7%.
+
+### Husks
+
+The Mk II Bulwark still beat a pack of six with two Husks 7% of the time. The rig spent its fire
+on the armour in front while the soft Purgers behind it dealt the damage. `aiTarget()` now
+counts a Husk as `kHuskShun` (2) farther off than it is, for rigs on autopilot, wingmen and
+daemons. The Husk's own numbers stay. It still draws fire when it stands well ahead of the pack.
+
+Fight probe (400 seeds; Broods and Cruisers above → this rule):
+
+| Fight | Rig won |
+|---|---|
+| Bulwark Mk II vs 6, 2 Husks, cycle 150 | 7% → 20% |
+| Bulwark Mk II vs 6, 2 plain swarms, cycle 150 | 34% → 47% |
+| Bulwark Mk II vs 6, 2 Hex, cycle 150 | 22% → 35% |
+| Bulwark Mk II vs 6, 2 Broods, cycle 150 | 3% → 5% |
+| Bulwark Mk II vs 6, cycle 100 | 30% → 48% |
+| Bulwark Mk II vs 6, cycle 150 | 40% → 57% |
+| Arbiter Mk III vs 6 Mk III, 2 Husks, cycle 200 | 32% → 50% |
+| Arbiter Mk III vs 8, cycle 200 | 98% → 99% |
+| Leviathan Mk IV vs 8 Mk IV, cycle 250 | 31% → 36% |
+
+Mixed packs change because the cycle's draw holds Husks from cycle 35 on; fights before that
+play the same. The Bulwark's mixed fight at cycle 100 is back at its odds from before enemy
+formations (49%). The war without the player does not move.
+
+Tried on the way: 1.3 hulls (was 1.7) took the first fight to 13%, no firewall to 14%, a slower
+Husk (2.3) to 8%. Counting it 4 farther gave the same 20%.
+
+### Warden Prime
+
+Enemy tactics (fb63542) gave Warden Prime a pack's footwork, and nobody reran its probe. Its two
+Mk III spikes stayed on the target, its damage went from 15 a round to 31, and a bare Mk III
+Bulwark fell from 35 wins in 40 to 3. `aiPlot()` now leaves the kernel out of `tacticalMove()`:
+it lumbers straight along its plan, as it did before. Its swarms and Vex Corrin keep their tactics.
+
+`tools/balance/skills_vs_prime.cpp`, wins in 40 seeds at cycle 80 (before → now):
+
+| Rig | Bare | Targeting 5, Evasion 2 | Botnet Command 5 |
+|---|---|---|---|
+| Starting rig | 0 | 0 | 0 |
+| Bulwark Mk II | 0 → 13 | 0 → 29 | 2 → 32 |
+| Bulwark Mk III | 2 → 34 | 23 → 38 | 24 → 38 |
+| Arbiter Mk III | 38 now | 39 now | 38 now |
+
+Cycle 100 is within 4 wins of these. A Mk II Bulwark does better bare than Milestone 6 planned
+(2 in 40): firing arcs and energy cores came in between, and it won 12 before enemy tactics too.
+
+Tried on the way: the kernel keeps its tactics and stands off at 90% of its logic-bombs' reach.
+The odds come out close, but it never uses its spikes and the fights pass 40 rounds.
