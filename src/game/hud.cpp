@@ -19,6 +19,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace cr {
 
@@ -1856,6 +1857,10 @@ void Hud::rigTab(fx::Painter& p, const fx::Box& in, float y)
 		p.text({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf, sick ? ui::corrupt : rate < 1.f ? ui::warn : ui::good, fx::Align::Right, true);
 		std::snprintf(buf, sizeof buf, "Your rig draws %.1f energy a round at full rate; the core makes %.1f%s", energyDemand(me),
 			float(coreSpec(me.core).output) * systems, sick ? " after corruption's cut" : "");
+		if (rate < 1.f) {	// a rift asks less of the core
+			const size_t used = std::strlen(buf);
+			std::snprintf(buf + used, sizeof buf - used, ". In a rift the guns fire at %d%%", int(riftFireRate(me) * 100.f + 0.5f));
+		}
 		tip({ in.x1 - 170.f, y, in.x1, y + 16.f }, buf);
 		if (systems < 1.f) {
 			const CoreSpec& cs = coreSpec(me.core);

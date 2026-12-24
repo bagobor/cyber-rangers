@@ -981,8 +981,8 @@ module added to it, and each weapon fired as often as its reload allowed.
   `fireRate()` is what the modules leave of the core's output over the mounts' draw, at most 1. The Mk I just feeds the starting Pathfinder (laser, frag,
   logic-bomb: 6.3 a round), so a new player sees no change. A Bulwark with four guns on a
   Mk I runs at 91%, with two frags and two lasers at 70%; a Mk II feeds both sets. The
-  Rig tab shows the rate ("guns at 91%"). Zero-Day Rifts slow every gun's reload by the same
-  rate, and `riftPower()` counts it.
+  Rig tab shows the rate ("guns at 91%"). Zero-Day Rifts slow every gun's reload by a quarter
+  of the shortfall ("Big rigs in the rifts"), and `riftPower()` counts it.
 - **Shops.** Every hub sells each core mark its tech reaches, listed under the chassis, with no
   random draw (so shop stocks and the war play as before). The old core counts in at half its
   price, and a core cannot be sold off on its own. A chassis whose bay is smaller than the
@@ -1276,7 +1276,8 @@ Autopilot, 30 seeds a grade (Targeting and Evasion 5 and three relics on the las
 | the same, maxed | 4.55 | SS | 30 | 30 | 30 | 30 | 30 | 30 | 7 |
 
 SSS runs end in the last wave, well inside the clock. `tools/balance/rift_ladder.cpp` makes this
-table; rerun it after touching the daemons or the gear.
+table; rerun it after touching the daemons or the gear. "Big rigs in the rifts" has the table as
+of 2026-12-24.
 
 ## After milestone 8: repairs scale with the rig
 
@@ -2558,3 +2559,40 @@ Fights against Mk I packs and the war without the player do not change.
 Tried on the way, for the Leviathan vs the usual mix: 25% a mark on every Purger gun gave 46%, but
 raised eight plain swarms to 85% and left two Cruisers at 26%. 10% hull a mark (now 15%) gave 51%
 and took the plain swarms to 88%. Less on the lance alone gave 40%.
+
+### Big rigs in the rifts
+
+A maxed Mk IV Leviathan rates SS, and at cycle 150 the war moves new rifts up a grade from there,
+to SSS. It cleared none of 30. The table in "the steep top grades" gives it 7. The energy rules
+made the difference: after that table, a gun's cost went up by 1 energy a mark, and a core of the
+rig's own mark no longer feeds the big chassis. An Arbiter's guns run at 60% and a Leviathan's
+at 64%. The fights have been tuned on those rates since, but the rifts had not been measured again.
+
+A rift now charges a rig a quarter of its shortfall (`kRiftShortfall`, `riftFireRate()`): the
+Arbiter's guns fire at 90% there and the Leviathan's at 91%. Corruption's cut to the core counts in
+full, as before. The tip on "guns at 64%" in the Rig tab gives the rift's rate too. Battles do not
+change, and each rig below keeps its grade, so it meets the same rifts as before.
+
+Autopilot, 30 seeds a grade (standard rifts, before → now where it moved):
+
+| Rig | Power | Grade | D | C | B | A | S | SS | SSS |
+|---|---|---|---|---|---|---|---|---|---|
+| starting | 1.00 | D | 26 | 13 | 7 | 0 | 0 | 0 | 0 |
+| Mk II Bulwark | 1.68 → 1.80 | A | 30 | 30 | 30 | 27 → 29 | 0 → 1 | 0 | 0 |
+| Mk III Arbiter | 1.76 → 2.24 | A | 30 | 30 | 30 | 30 | 8 → 16 | 0 | 0 |
+| Mk IV Leviathan | 2.56 → 3.17 | S | 30 | 30 | 30 | 30 | 27 → 30 | 1 → 14 | 0 |
+| the same, maxed | 3.49 → 4.31 | SS | 30 | 30 | 30 | 30 | 30 | 29 → 30 | 0 → 8 |
+
+Carrier rifts, 60 seeds:
+
+| Rig | A | S | SS | SSS |
+|---|---|---|---|---|
+| Mk II Bulwark | 63% → 80% | 0% | 0% | 0% |
+| Mk III Arbiter | 90% → 97% | 0% → 15% | 0% | 0% |
+| Mk IV Leviathan | 100% | 52% → 85% | 0% → 15% | 0% |
+| the same, maxed | 100% | 98% → 100% | 50% → 78% | 0% → 43% |
+
+Tried on the way: half the shortfall gave the maxed Leviathan 7% at SSS and the plain one 33% at
+SS. No shortfall at all gave 25% and 55%, and a rig would not need its core in a rift. More core
+output for the two chassis (5 for the Arbiter, 9 for the Leviathan) gave 20% and 50%, but moved the
+Leviathan's fight with eight Mk IV Purgers from 46% to 62%.

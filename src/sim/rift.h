@@ -87,6 +87,9 @@ constexpr float kShockGapWidth = 0.6f;
 const char* gradeName(int grade);
 /// A grade from its name or number ("B", "b", "4"); -1 if none.
 int parseGrade(const std::string& s);
+/// How fast a rig's guns fire in a rift, 0 to 1. A core too small for its rig costs a
+/// quarter of what it costs in battle (fireRate()); corruption's cut counts in full.
+float riftFireRate(const Agent& a);
 /// How a rig's guns and hull compare with a new pilot's: 1 for the starting rig.
 float riftPower(const Agent& a);
 /// The grade a rig clears about four times in five, from riftPower.
@@ -262,7 +265,7 @@ struct RiftRun {
 	float damageMul = 1.f;
 	float takenMul = 1.f;			///< the rig's Evasion skill
 	float patchRate = 0.f;			///< hull per second from an Auto-Patcher
-	float reloadMul = 1.f;			///< stretches every gun's reload when the energy core cannot keep up (fireRate())
+	float reloadMul = 1.f;			///< stretches every gun's reload when the energy core cannot keep up (riftFireRate())
 	std::vector<RiftGun> guns;
 
 	std::vector<RiftEnemy> enemies;

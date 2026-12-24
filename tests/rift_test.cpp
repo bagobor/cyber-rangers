@@ -292,6 +292,75 @@ TEST_CASE("a better rig rates higher, and the starting rig handles D rifts")
 	CHECK(riftRating(late, late.me()) == riftSkill(late.me()) + 2);
 }
 
+namespace {
+
+/// A rig of one mark with every mount and slot full (the setup of tools/balance/rift_ladder.cpp).
+void fullRig(Agent& a, int chassis, int mark, bool maxed)
+{
+	if (maxed) {
+		a.skills[size_t(Skill::Targeting)] = a.skills[size_t(Skill::Evasion)] = 5;
+		a.relics = { Relic::PayloadAmp, Relic::GhostHandshake, Relic::FirewallSnap };
+	}
+	a.chassis = chassis;
+	a.core = mark;
+	const Weapon guns[] = { Weapon::Icebreaker, Weapon::FragPacket, Weapon::LogicBomb };
+	const ModuleKind kinds[] = { ModuleKind::FirewallGen, ModuleKind::AutoPatcher, ModuleKind::Router, ModuleKind::PingRadar,
+		ModuleKind::DataSiphon };
+	a.mounts.clear();
+	a.modules.clear();
+	for (int i = 0; i < chassisSpec(chassis).mounts; ++i) a.mounts.push_back({ guns[i % 3], mark });
+	for (int i = 0; i < chassisSpec(chassis).slots; ++i) a.modules.push_back({ kinds[i], mark });
+	refit(a);
+	a.hull = a.maxHull;
+}
+
+/// How many of 30 rifts of a grade that rig clears on autopilot.
+int riftClears(int chassis, int mark, bool maxed, int grade)
+{
+	int clears = 0;
+	for (uint64_t seed = 1; seed <= 30; ++seed) {
+		World w = generate(seed);
+		fullRig(w.me(), chassis, mark, maxed);
+		w.rifts.clear();
+		openRift(w, w.me().subnet, grade, 8, RiftKind::Standard);
+		RiftRun r = startRift(w);
+		autopilot(r);
+		clears += r.outcome == RiftOutcome::Cleared;
+	}
+	return clears;
+}
+
+} // namespace
+
+TEST_CASE("a rift costs a rig a quarter of its energy shortfall, and all of corruption's cut")
+{
+	World w = generate(1);
+	Agent& me = w.me();
+	CHECK(riftFireRate(me) == 1.f);	// the starting rig is fed
+	fullRig(me, kLeviathan, 4, false);
+	const float clean = fireRate(me);
+	REQUIRE(clean < 0.7f);
+	CHECK(riftFireRate(me) == doctest::Approx(1.f - 0.25f * (1.f - clean)));
+	const float fed = riftFireRate(me);
+	me.corruption = 0.5f;
+	CHECK(fireRate(me) < clean);
+	CHECK(riftFireRate(me) == doctest::Approx(fed - (clean - fireRate(me))));
+	// a core the modules drain dry still fires in a rift
+	me.corruption = 0.f;
+	me.core = 1;
+	CHECK(fireRate(me) == 0.f);
+	CHECK(riftFireRate(me) == doctest::Approx(0.75f));
+}
+
+TEST_CASE("the big rigs on autopilot reach the grades they were built for")
+{
+	CHECK(riftClears(5, 3, false, 6) >= 14);			// a Mk III Arbiter, S
+	CHECK(riftClears(kLeviathan, 4, false, 7) >= 9);	// a Mk IV Leviathan, SS
+	const int top = riftClears(kLeviathan, 4, true, 8);	// the same, maxed, SSS: a long shot
+	CHECK(top >= 4);
+	CHECK(top <= 15);
+}
+
 TEST_CASE("new rifts open around the player's rating")
 {
 	int below = 0, near = 0, above = 0, n = 0;
