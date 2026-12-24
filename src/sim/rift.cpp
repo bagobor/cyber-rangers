@@ -63,12 +63,13 @@ float rawFirepower(const Agent& a)
 		case Weapon::PurgeShell: break;	// Purger weapons: never on a rig
 		}
 	}
-	return f * rigBonus(a).damage * fireRate(a);	// a small core slows every gun
+	return f * rigBonus(a).damage * riftFireRate(a);	// a small core slows every gun
 }
 float rawToughness(const Agent& a) { return (float(a.maxHull) + 1.5f * float(a.maxFirewall)) / std::max(0.2f, riftDamageTaken(a)); }
 
 // the starting rig's numbers: Mk I guns (on a Mk I core, which feeds them all), 120 hull, 30 firewall
 constexpr float kStartFire = 72.f, kStartTough = 165.f;
+constexpr float kRiftShortfall = 0.25f;		///< the part of an energy shortfall that slows the guns in a rift
 constexpr float kStartGrade = 2.f;			///< the starting rig clears D rifts four times in five
 constexpr float kGradesPerDoubling = 5.3f;	///< grades a doubling of riftPower adds (autopilot, 20 seeds)
 constexpr float kCyclesPerGrade = 150.f;	///< the war's progress moves new rifts up a grade this often
@@ -609,6 +610,14 @@ int parseGrade(const std::string& s)
 	return -1;
 }
 
+float riftFireRate(const Agent& a)
+{
+	Agent clean = a;
+	clean.corruption = 0.f;
+	const float fed = fireRate(clean);
+	return 1.f - kRiftShortfall * (1.f - fed) - (fed - fireRate(a));
+}
+
 float riftPower(const Agent& a)
 {
 	const float fire = std::max(0.05f, rawFirepower(a) / kStartFire);
@@ -728,7 +737,7 @@ RiftRun startRift(World& w)
 	r.damageMul = bonus.damage;
 	r.takenMul = riftDamageTaken(me);
 	r.patchRate = 0.25f * float(bonus.patchPerRound);
-	r.reloadMul = 1.f / std::max(0.1f, fireRate(me));
+	r.reloadMul = 1.f / std::max(0.1f, riftFireRate(me));
 	r.magnet = 4.f + 2.f * moduleStrength(me, ModuleKind::DataSiphon);
 	for (int i = 0; i < int(me.mounts.size()); ++i) {
 		const Mount& m = me.mounts[size_t(i)];
