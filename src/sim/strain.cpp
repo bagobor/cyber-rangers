@@ -22,16 +22,16 @@ const StrainSpec kTable[kStrains] = {
 	{ "Leech", "Frail and quick, but infects a subnet twice as fast. Delete it first.",
 		0.55f, 0.6f, 4.6f, 0.15f, 2.8f, 0, Weapon::PurgeSpike, 2.2f, 120, 0, 3 },
 	{ "Husk", "Slow and armoured, with a firewall: it soaks fire for the rest.",
-		1.7f, 0.7f, 2.7f, 0.f, 1.3f, 20, Weapon::PurgeSpike, 0.6f, 260, 35, 2 },
+		1.3f, 0.7f, 2.7f, 0.f, 1.3f, 10, Weapon::PurgeSpike, 0.6f, 260, 35, 2 },
 	{ "Lancer", "Fires a purge lance from far off; fragile up close.",
 		0.75f, 1.1f, 3.4f, 0.05f, 1.5f, 0, Weapon::PurgeLance, 0.8f, 200, 50, 2 },
 	{ "Hex", "Hex spikes strip firewalls and leave thick corruption.",
 		0.9f, 0.9f, 3.8f, 0.1f, 2.4f, 10, Weapon::HexSpike, 1.f, 220, 80, 2 },
-	{ "Brood", "Compiles a mite every sixth round, and more swarms where it holds ground.",
-		1.3f, 0.8f, 3.f, 0.f, 1.1f, 15, Weapon::PurgeSpike, 1.f, 300, 110, 1 },
-	{ "Cruiser", "A missile cruiser: homing salvos from past your guns' reach. Slow; close in on it.",
+	{ "Brood", "Thin-hulled. Compiles a mite every eighth round, and more swarms where it holds ground.",
+		0.75f, 0.8f, 3.f, 0.f, 1.1f, 15, Weapon::PurgeSpike, 1.f, 300, 110, 1 },
+	{ "Cruiser", "A missile cruiser: homing salvos from past your guns' reach. Slow to turn and fires only ahead; get on its flank.",
 		1.4f, 1.1f, 2.7f, 0.f, 0.9f, 20, Weapon::PurgeMissile, 0.7f, 320, 130, 1 },
-	{ "Bombarder", "Lobs purge shells that land a round later in a wide blast. Steer clear of the marks; up close it cannot fire.",
+	{ "Bombarder", "Lobs purge shells that land a round later in a wide blast. Steer clear of the marks; up close it has only a purge spike.",
 		1.5f, 1.2f, 2.4f, 0.f, 0.8f, 10, Weapon::PurgeShell, 0.6f, 280, 150, 1 },
 };
 
@@ -65,6 +65,7 @@ void detail::makePurger(World& w, Agent& a, Strain strain)
 	a.hull = a.maxHull = std::max(10, int(std::lround(float(60 + std::min(60, w.cycle)) * s.hull)));
 	a.attack = std::max(3, int(std::lround(float(10 + std::min(10, w.cycle / 10)) * s.attack)));
 	a.mounts = { { s.weapon } };
+	if (strain == Strain::Bombarder) a.mounts.push_back({ Weapon::PurgeSpike });	// for what its shells cannot reach
 	a.modules.clear();
 	a.relics.clear();
 	a.maxFirewall = s.firewall;

@@ -85,6 +85,7 @@ struct WeaponSpec {
 	float minRange;		///< it cannot fire at anything closer (a lobbed purge shell)
 	float arc;			///< how far off the nose it can fire, either way, radians (3.1416: all round)
 	float pace = 1.f;	///< shots per `reload + 1` rounds, times this (the missile salvo: 1.35)
+	float perMark = 0.3f;	///< damage each mark past the first adds, as a share of `damage` (special Purger guns: less)
 };
 /// A WeaponSpec::arc that fires in every direction.
 constexpr float kAllRound = 3.1416f;
@@ -632,6 +633,8 @@ struct Quote {
 Quote quoteBuy(const World& w, int agent, Good g, int qty);
 Quote quoteSell(const World& w, int agent, Good g, int qty);
 
+/// An ordinary black-hat's hull (docs/DESIGN.md, "Two black-hats").
+constexpr int kBlackHatHull = 70;
 /// Gives an agent the rig (or the stats) of its kind.
 void outfit(Agent& a, Rng& rng);
 /// Derives a rig's maxHull, capacity, maxFirewall, speed and evasion from its

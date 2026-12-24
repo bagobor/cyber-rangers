@@ -266,6 +266,66 @@ TEST_CASE("a Mk III Bulwark on autopilot beats Warden Prime more often than not"
 	CHECK(won >= 7);
 }
 
+TEST_CASE("the starting rig on autopilot has an even chance against two black-hats")
+{
+	int won = 0;
+	for (uint64_t seed = 1; seed <= 200; ++seed) {
+		World w = generate(seed);
+		Agent& me = w.me();
+		me.docked = -1;
+		int hats = 0;
+		for (Agent& a : w.agents) {
+			if (a.kind == AgentKind::Player) continue;
+			a.alive = a.kind == AgentKind::Pirate && hats < 2;
+			if (!a.alive) continue;
+			a.subnet = me.subnet;
+			++hats;
+		}
+		REQUIRE(hats == 2);
+		w.subnets[size_t(me.subnet)].fleet = 0;
+		Battle b = startBattle(w, me.subnet);
+		autoplay(b, 150);
+		won += b.outcome == BattleOutcome::Won;
+	}
+	CHECK(won >= 80);
+	CHECK(won <= 150);	// a pair stays a threat
+}
+
+TEST_CASE("a Mk III Bulwark on autopilot beats Vex Corrin and his bodyguards three times in four")
+{
+	int won = 0;
+	for (uint64_t seed = 1; seed <= 48; ++seed) {
+		World w = generate(seed);
+		for (Agent& a : w.agents)
+			if (a.kind != AgentKind::Player) a.alive = false;
+		Agent& buyer = w.me();
+		for (int k = 0; k < int(w.servers.size()); ++k)
+			if (w.servers[size_t(k)].kind == ServerKind::Darknet) {
+				buyer.docked = k;
+				buyer.subnet = w.servers[size_t(k)].subnet;
+				break;
+			}
+		w.research.stage = 3;
+		buyer.credits = kTracePrice;
+		const int at = traceVex(w, w.player);
+		REQUIRE(at >= 0);
+		w.subnets[size_t(at)].fleet = 0;
+		Agent& me = w.me();
+		me.docked = -1;
+		me.subnet = at;
+		me.chassis = 3;
+		me.core = 3;
+		me.mounts = { { Weapon::Icebreaker, 3 }, { Weapon::FragPacket, 3 }, { Weapon::LogicBomb, 3 }, { Weapon::LogicBomb, 3 } };
+		me.modules = { { ModuleKind::FirewallGen, 3 }, { ModuleKind::AutoPatcher, 3 }, { ModuleKind::PingRadar, 3 } };
+		refit(me);
+		me.hull = me.maxHull;
+		Battle b = startBattle(w, at);
+		autoplay(b, 150);
+		won += b.outcome == BattleOutcome::Won;
+	}
+	CHECK(won >= 36);
+}
+
 TEST_CASE("the handshake stops the fight, and the player decides")
 {
 	auto setUp = [](World& w) {

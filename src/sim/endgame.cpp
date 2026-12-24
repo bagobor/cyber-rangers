@@ -199,7 +199,7 @@ int traceVex(World& w, int agent, std::string* why)
 	};
 	w.vexCorrin = add("Vex Corrin", 260, 22);
 	Agent& vex = w.agents[size_t(w.vexCorrin)];
-	vex.mounts = { { Weapon::Icebreaker, 3 }, { Weapon::FragPacket, 3 }, { Weapon::LogicBomb, 2 } };
+	vex.mounts = { { Weapon::Icebreaker, 2 }, { Weapon::FragPacket, 2 }, { Weapon::LogicBomb, 2 } };
 	vex.maxFirewall = 60;
 	vex.speed = 3.6f;
 	vex.evasion = 0.15f;

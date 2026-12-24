@@ -224,7 +224,8 @@ float systemsFactor(const Agent& a) { return 1.f - corruptionPenalty(a.corruptio
 
 int weaponDamage(const Mount& m)
 {
-	return int(std::lround(float(weaponSpec(m.weapon).damage) * (1.f + 0.3f * float(tierIndex(m.tier)))));
+	const WeaponSpec& s = weaponSpec(m.weapon);
+	return int(std::lround(float(s.damage) * (1.f + s.perMark * float(tierIndex(m.tier)))));
 }
 
 float weaponAccuracy(const Mount& m) { return weaponSpec(m.weapon).accuracy + 0.04f * float(tierIndex(m.tier)); }
