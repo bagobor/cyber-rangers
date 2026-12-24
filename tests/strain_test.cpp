@@ -1,3 +1,4 @@
+#include "sim/fitting.h"
 #include "sim/strain.h"
 #include "sim/battle.h"
 #include "sim/internal.h"
@@ -79,7 +80,7 @@ TEST_CASE("a strain sets the swarm's name, hull, weapon and bounty")
 	CHECK(swarm.name.rfind("Swarm #", 0) == 0);
 	CHECK(husk.name.rfind("Husk #", 0) == 0);
 	CHECK(swarm.maxHull == 120);
-	CHECK(husk.maxHull > swarm.maxHull * 3 / 2);
+	CHECK(husk.maxHull > swarm.maxHull * 5 / 4);
 	CHECK(leech.maxHull < swarm.maxHull);
 	CHECK(leech.speed > swarm.speed);
 	CHECK(husk.maxFirewall > 0);
@@ -118,7 +119,7 @@ TEST_CASE("a leech infects a subnet faster than a plain swarm")
 	CHECK(infectionAfter(Strain::Husk) < swarm);
 }
 
-TEST_CASE("a Brood compiles mites in battle, three of its own at most")
+TEST_CASE("a Brood compiles mites in battle, two of its own at most")
 {
 	World w = arena(Strain::Brood, 110);
 	w.me().hull = w.me().maxHull = 100000;
@@ -149,6 +150,135 @@ TEST_CASE("a Brood compiles mites in battle, three of its own at most")
 	b.outcome = BattleOutcome::Won;
 	finishBattle(w, b);
 	CHECK(w.subnets[size_t(b.subnet)].fleet == fleet);
+}
+
+enum class Rig { Bulwark, Arbiter, Leviathan };
+
+// The rig on autopilot against a pack, the first `forced` of it of `strain`: its wins in 100
+// fights (the setup of tools/balance/strain_fight.cpp). A Mk II Bulwark meets six Mk I Purgers of
+// cycle 150 (1 6 1 150 100 STRAIN K), a Mk III Arbiter six Mk III of cycle 200 (2 6 3 200 100
+// STRAIN K), a Mk IV Leviathan eight Mk IV of cycle 250 (3 8 4 250 100 STRAIN K). Without `dodge` it never steers clear of a purge shell's mark.
+static int packWins(Rig rig, Strain strain, int forced, bool dodge = true)
+{
+	const bool leviathan = rig == Rig::Leviathan, big = rig != Rig::Bulwark;
+	const int t = leviathan ? 4 : big ? 3 : 2, cycle = leviathan ? 250 : big ? 200 : 150;
+	int won = 0;
+	for (int i = 0; i < 100; ++i) {
+		World w = generate(uint64_t(500 + i));
+		Agent& me = w.me();
+		const int s = me.subnet;
+		me.docked = -1;
+		for (Agent& a : w.agents)
+			if (a.kind != AgentKind::Player) a.alive = false;
+		w.subnets[size_t(s)].fleet = 0;
+		w.cycle = cycle;
+		me.chassis = leviathan ? 6 : big ? 5 : 3;
+		me.core = t;
+		me.mounts = { { Weapon::Icebreaker, t }, { Weapon::FragPacket, t }, { Weapon::LogicBomb, t }, { Weapon::LogicBomb, t } };
+		me.modules = { { ModuleKind::FirewallGen, t }, { ModuleKind::AutoPatcher, t }, { ModuleKind::PingRadar, t } };
+		if (big) {
+			me.mounts.push_back({ Weapon::Icebreaker, t });
+			me.modules.push_back({ ModuleKind::Router, t });
+			me.modules.push_back({ ModuleKind::FirewallGen, t });
+		}
+		if (leviathan) me.mounts.push_back({ Weapon::FragPacket, t });
+		refit(me);
+		me.hull = me.maxHull;
+		for (int k = 0; k < (leviathan ? 8 : 6); ++k) {
+			Agent a;
+			a.id = int(w.agents.size());
+			a.subnet = s;
+			detail::makePurger(w, a, k < forced ? strain : pickStrain(w.rng, cycle));
+			if (big) detail::raisePurger(a, t);
+			w.agents.push_back(a);	// `me` dangles from here on
+		}
+		Battle b = startBattle(w, s);
+		for (int r = 0; r < 200 && !b.over(); ++r) {
+			const std::vector<Strike> marks = b.strikes;
+			if (!dodge) b.strikes.clear();
+			aiPlot(b, b.player);
+			b.strikes = marks;
+			battleRound(b);
+		}
+		won += b.outcome == BattleOutcome::Won;
+	}
+	return won;
+}
+
+TEST_CASE("a Mk II Bulwark on autopilot has a chance against six Purgers, two of them Husks")
+{
+	CHECK(packWins(Rig::Bulwark, Strain::Husk, 2) >= 27);
+}
+
+TEST_CASE("a Husk is still the toughest of the close fighters")
+{
+	for (Strain s : { Strain::Swarm, Strain::Leech, Strain::Hex, Strain::Brood }) {
+		CHECK(strainSpec(Strain::Husk).hull > strainSpec(s).hull);
+		CHECK(strainSpec(Strain::Husk).speed < strainSpec(s).speed);
+	}
+}
+
+TEST_CASE("a Mk II Bulwark on autopilot has a chance against six Purgers, two of them Broods")
+{
+	CHECK(packWins(Rig::Bulwark, Strain::Brood, 2) >= 27);
+}
+
+TEST_CASE("a Mk III Arbiter on autopilot has a chance against six Mk III Purgers, four of them Cruisers")
+{
+	CHECK(packWins(Rig::Arbiter, Strain::Cruiser, 4) >= 25);
+}
+
+TEST_CASE("a Cruiser aims its salvo with its whole body: it cannot fire at its flank")
+{
+	World w = arena(Strain::Cruiser, 160);
+	Battle b = startBattle(w, w.me().subnet);
+	const int u = purgerUnit(b);
+	REQUIRE(u >= 0);
+	Combatant& c = b.units[size_t(u)];
+	c.heading = { 1.f, 0.f };
+	b.units[size_t(b.player)].pos = c.pos + glm::vec2(6.f, 0.f);
+	CHECK(fireTarget(b, u, 0) == b.player);
+	b.units[size_t(b.player)].pos = c.pos + glm::vec2(0.f, 6.f);
+	CHECK(fireTarget(b, u, 0) == -1);
+}
+
+TEST_CASE("a Mk IV Leviathan on autopilot has a chance against eight Mk IV Purgers, whatever the strains")
+{
+	CHECK(packWins(Rig::Leviathan, Strain::Swarm, 0) >= 38);	// the cycle's usual mix
+	CHECK(packWins(Rig::Leviathan, Strain::Lancer, 2) >= 33);
+	CHECK(packWins(Rig::Leviathan, Strain::Cruiser, 2) >= 33);
+}
+
+TEST_CASE("a mark adds less to the special Purger guns than to a purge spike")
+{
+	auto grown = [](Weapon w) { return weaponDamage({ w, 4 }); };
+	CHECK(grown(Weapon::PurgeSpike) == 19);
+	CHECK(grown(Weapon::PurgeLance) == 32);
+	CHECK(grown(Weapon::HexSpike) == 14);
+	CHECK(grown(Weapon::PurgeShell) == 22);
+	CHECK(grown(Weapon::PurgeMissile) == 13);
+	CHECK(weaponDamage({ Weapon::PurgeMissile, 1 }) == 10);	// Mk I as before
+	CHECK(grown(Weapon::LogicBomb) == 34);	// a rig's own guns too
+}
+
+TEST_CASE("dodging a Bombarder's shells pays, and a rig that never does still has a chance")
+{
+	const int dodging = packWins(Rig::Bulwark, Strain::Bombarder, 2), standing = packWins(Rig::Bulwark, Strain::Bombarder, 2, false);
+	CHECK(standing >= 25);
+	CHECK(dodging >= standing + 15);
+}
+
+TEST_CASE("a Bombarder's purge spike reaches what its shells cannot")
+{
+	World w = arena(Strain::Bombarder, 160);
+	Battle b = startBattle(w, w.me().subnet);
+	const int u = purgerUnit(b);
+	REQUIRE(u >= 0);
+	REQUIRE(b.units[size_t(u)].mounts.size() == 2);
+	CHECK(b.units[size_t(u)].mounts[1].weapon == Weapon::PurgeSpike);
+	b.units[size_t(b.player)].pos = b.units[size_t(u)].pos - glm::vec2(weaponSpec(Weapon::PurgeShell).minRange * 0.5f, 0.f);
+	CHECK(fireTarget(b, u, 0) == -1);
+	CHECK(fireTarget(b, u, 1) == b.player);
 }
 
 TEST_CASE("a rig goes for the Brood past its mites, unless the Brood is far off")

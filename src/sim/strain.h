@@ -8,12 +8,12 @@
 //   Husk      slow, armoured, a firewall of its own; soaks fire for the rest
 //   Lancer    a purge lance from far off; fragile up close
 //   Hex       hex spikes strip firewalls and leave thick corruption
-//   Brood     compiles a mite every sixth round of a battle; spawns more
+//   Brood     compiles a mite every eighth round of a battle; spawns more
 //             swarms where it holds fallen ground
 //   Cruiser   a missile cruiser: homing salvos from past a rig's reach;
-//             slow, it turns like a rig
+//             slow, it turns like a rig and fires only ahead
 //   Bombarder lobs purge shells that land a round later in a wide blast;
-//             it cannot fire at anything close
+//             a purge spike for what is too close to shell
 //
 // A strain scales the swarm's hull (which grows with the war) and its attack
 // in off-screen fights, and sets its speed, evasion, firewall, weapon, how fast
@@ -43,7 +43,7 @@ const char* strainName(Strain s);
 
 /// A battle mite: what a Brood compiles.
 constexpr int kMiteHull = 16;
-constexpr int kMiteEvery = 6;		///< a Brood compiles one every this many rounds
+constexpr int kMiteEvery = 8;		///< a Brood compiles one every this many rounds
 constexpr int kMitesPerBrood = 2;	///< at most this many of its mites alive at once
 constexpr float kMiteDamage = 0.5f;	///< a mite's purge spike hits for this share
 /// Rigs, wingmen and daemons count a mite as this much farther off than it is, so they
@@ -70,7 +70,7 @@ constexpr int kDigMax = 3;			///< marks above Mk I
 constexpr int kGrowCap = 3;
 constexpr int kGrowPerMark = 1;
 /// Each mark a swarm digs in: its hull and off-screen attack grow by these, its
-/// firewall by this much; its weapon's tier rises too (30% more damage a mark, fitting.h).
+/// firewall by this much; its weapon's tier rises too (10 to 30% more damage a mark, WeaponSpec::perMark).
 constexpr float kMarkHull = 1.15f;
 constexpr float kMarkAttack = 1.1f;
 constexpr int kMarkFirewall = 5;

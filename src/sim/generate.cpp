@@ -397,7 +397,7 @@ World generate(uint64_t seed, const GenOptions& o)
 		a.kind = AgentKind::Pirate;
 		a.faction = Faction::None;
 		a.subnet = open[size_t(rng.below(int(open.size())))];
-		a.hull = a.maxHull = 80;
+		a.hull = a.maxHull = kBlackHatHull;
 		a.attack = 9;
 		a.credits = 300;
 		outfit(a, rng);

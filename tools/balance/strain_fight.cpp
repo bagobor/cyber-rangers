@@ -2,8 +2,8 @@
 //   strain_fight RIG SWARMS MARK CYCLE [SEEDS] [STRAIN K]
 // RIG: 0 the starting rig, 1 Bulwark Mk II, 2 Arbiter Mk III, 3 Leviathan Mk IV.
 // SWARMS of the cycle's strain mix, dug in to MARK; K of them of STRAIN (world.h's order,
-// 6 Cruiser, 7 Bombarder) when given. NODODGE=1: the player's autopilot ignores purge
-// shells' marks, as a player who never steers clear would. Prints won, lost and broke off,
+// 6 Cruiser, 7 Bombarder) when given. DODGE=0.4: the player's autopilot steers clear of
+// purge shells' marks in that share of rounds (1 when not given, 0 never). Prints won, lost and broke off,
 // hull left after a win, and how often shells and missiles hit. docs/DESIGN.md has results.
 #include "sim/battle.h"
 #include "sim/fitting.h"
@@ -23,7 +23,7 @@ int main(int argc, char** argv)
 	const int rig = std::atoi(argv[1]), swarms = std::atoi(argv[2]), mark = std::atoi(argv[3]), cycle = std::atoi(argv[4]);
 	const int seeds = argc > 5 ? std::atoi(argv[5]) : 200;
 	const int force = argc > 6 ? std::atoi(argv[6]) : -1, forced = argc > 7 ? std::atoi(argv[7]) : swarms;
-	const bool noDodge = std::getenv("NODODGE") != nullptr;
+	const float dodge = std::getenv("DODGE") ? float(std::atof(std::getenv("DODGE"))) : 1.f;
 	int won = 0, lost = 0, fled = 0;
 	long shells = 0, shellHits = 0, missiles = 0, missileHits = 0;
 	double hull = 0, rounds = 0;
@@ -63,7 +63,7 @@ int main(int argc, char** argv)
 		me.hull = me.maxHull;
 		Battle b = startBattle(w, s);
 		for (int r = 0; r < 200 && !b.over(); ++r) {
-			if (noDodge) {
+			if (dodge < 1.f && w.rng.range(0.f, 1.f) >= dodge) {
 				const std::vector<Strike> marks = b.strikes;
 				b.strikes.clear();
 				aiPlot(b, b.player);

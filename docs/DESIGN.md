@@ -278,7 +278,7 @@ The rules live in `src/sim/endgame.h`; the war now has an end.
   stops, and back on the map the player chooses: reroute the swarms home, or delete the kernel
   through its open ports.
 - **Vex Corrin.** After the third finding a darknet relay sells a trace for 2500 credits. It
-  pins Vex (260 hull, Mk III guns) and two bodyguards to a quiet subnet at least two cycles away;
+  pins Vex (260 hull, Mk II guns) and two bodyguards to a quiet subnet at least two cycles away;
   jumping in starts the fight at once. Wiping him pays 3000 credits.
 - **The Mesh falls** when the Purgers hold 85% of the subnets. Left alone, the war ends this way
   around cycle 150 to 250 on most seeds; on some the front holds.
@@ -817,13 +817,13 @@ Play feedback: more kinds of enemy, and bigger groups in the enemy's advances la
   |---|---|---|---|---|---|---|---|---|
   | Swarm | 0 | 6 | 1× | 0 | purge spike | 1× | 150 | the plain one |
   | Leech | 0 | 3 | 0.55× | 0 | purge spike | 2.2× | 120 | quick and frail; kill it before the subnet falls |
-  | Husk | 35 | 2 | 1.7× | 20 | purge spike | 0.6× | 260 | slow and armoured; closes in and soaks fire |
+  | Husk | 35 | 2 | 1.3× | 10 | purge spike | 0.6× | 260 | slow and armoured; closes in and soaks fire |
   | Lancer | 50 | 2 | 0.75× | 0 | purge lance | 0.8× | 200 | stands off at 90% of the lance's range of 9 |
   | Hex | 80 | 2 | 0.9× | 10 | hex spike | 1× | 220 | each hit strips 12 more firewall, corrupts 3× |
-  | Brood | 110 | 1 | 1.3× | 15 | purge spike | 1× | 300 | compiles mites; spawns swarms where it holds ground |
+  | Brood | 110 | 1 | 0.75× | 15 | purge spike | 1× | 300 | compiles mites; spawns swarms where it holds ground |
 
   The purge lance hits for 20 at 80% and rests a round; the hex spike hits for 9. A Brood
-  compiles a mite every sixth round of a battle (every fourth until "Broods and Cruisers" below), two of its own alive at most: hull
+  compiles a mite every eighth round of a battle ("Brood packs" below), two of its own alive at most: hull
   16 + the Brood's hull / 20, a purge spike at half damage, gone with the fight. A Brood
   on fallen ground adds 10% (× pressure) to the spawn chance there. The swarms that open
   the war stay plain swarms.
@@ -1380,7 +1380,7 @@ Swarms got the looser limit because the rig's limit alone tilted fights toward t
 or security daemon with them counts the cycles (`Subnet::heldFor`). Every `kDigEvery` (12)
 cycles its swarms go up a mark (`Subnet::dug`, to Mk IV at most): each mark adds 15% hull
 (`kMarkHull`), 10% off-screen attack (`kMarkAttack`), 5 firewall (`kMarkFirewall`) and a weapon
-tier, so 30% more damage in battle. Every `kGrowEvery` (10) cycles one more swarm compiles
+tier, so 30% more damage in battle (less for the special guns, "Mk IV packs" below). Every `kGrowEvery` (10) cycles one more swarm compiles
 there at the subnet's mark, up to 3 plus one a mark, within a quarter over the network's swarm
 cap. New swarms that spawn in fallen ground join at its mark. A defender stops the clock; the
 marks stay on the swarms that earned them, and a subnet with no swarms left forgets them. A
@@ -1428,18 +1428,20 @@ now outrange the rigs (`src/sim/strain.cpp`, weapons in `src/sim/rules.cpp`):
 | Strain | Weapon | Range | Damage | Hit | Reload | From cycle |
 |---|---|---|---|---|---|---|
 | Cruiser | missile salvo, homing | 14 | 10 (13 until "Broods and Cruisers" below) | 70% | 1 | 130 |
-| Bombarder | purge shells, two a volley | 16 (not under 4) | 22 each | blast 2.8 | 2 | 150 |
+| Bombarder | purge shells, two a volley | 16 (not under 4) | 14 each (22 until "Bombarders" below) | blast 2.8 | 2 | 150 |
 
 **The Cruiser** is a missile cruiser: 1.4 swarm hulls, 20 firewall, speed 2.7, and it turns like
 a rig (`kMaxTurn`), not like a swarm. It stands off at 70% of its reach from its target, about
 an icebreaker's range: a first try at 85% kept it out at the ring's edge, where fights ran to the
 200-round cap with the rig's guns worn out. Homing salvos lose no accuracy with range.
+Since "Late Cruisers" below it fires only ahead.
 
 **The Bombarder** lobs purge shells (`Strike`, battle.h). A volley is a bracket of two: one
 where its target would be if it held its course, one where it is now (or beside that, when it
 hardly moves). The shells land after the next round's moves and hit every hostile within
 `kShellBlast` (2.8) of the mark, whoever fired them still alive or not. It cannot fire at
-anything nearer than 4 (`WeaponSpec::minRange`), so a rig that closes in is safe from it. The
+anything nearer than 4 (`WeaponSpec::minRange`); since "Bombarders" below it carries a purge spike
+for a rig that closes in. The
 AI (wingmen, botnet, daemons and the autopilot) picks the nearest move that ends clear of every
 mark (`aiPlot()`); a dodge never takes it out through the ring.
 
@@ -1485,7 +1487,8 @@ in battle.cpp). `fireTarget()` skips a hostile outside the arc.
 |---|---|---|
 | Laser-icebreaker (a forward beam) | 92 degrees (1.6) | 10 (was 8) |
 | Fragmentation packet (a broadside launcher) | 149 degrees (2.6) | 13 (was 11) |
-| Homing logic-bomb, purge spike, hex spike, missile salvo | all round | as before |
+| Homing logic-bomb, purge spike, hex spike | all round | as before |
+| Missile salvo (all round until "Late Cruisers" below) | 26 degrees (0.45) | as before |
 | Purge lance (the Lancer aims its whole body) | 26 degrees (0.45) | as before |
 | Purge shell (the Bombarder's barrel) | 92 degrees (1.6) | as before |
 
@@ -1510,7 +1513,7 @@ daemons also keep out of the reach of enemies they outrange; Purgers press in (s
 
 **What you see.** Each gun's reach draws as a wedge the way the rig faces (the logic-bomb as a
 ring), at the rig and at the end of a plotted move. A hostile gets a tick ring for a gun only
-when it lies in range and in that gun's arc. Lancers and Bombarders show their wedges near you.
+when it lies in range and in that gun's arc. Lancers, Cruisers and Bombarders show their wedges near you.
 The battle panel lists each gun's arc and says "out of its arc: turn toward a target" when a
 hostile is in range but not in front. Speed, turn and evasion show in the battle panel, the rig
 tab (with corruption's cut) and every chassis line, in degrees.
@@ -2345,3 +2348,213 @@ Cycle 100 is within 4 wins of these. A Mk II Bulwark does better bare than Miles
 
 Tried on the way: the kernel keeps its tactics and stands off at 90% of its logic-bombs' reach.
 The odds come out close, but it never uses its spikes and the fights pass 40 rounds.
+
+### Vex Corrin
+
+Vex got the same footwork from enemy tactics, and nobody had measured his fight. A Mk III Bulwark
+fell from 99.5% to 49% against him and his two bodyguards. He now carries a Mk II Icebreaker and
+Mk II Frag Packet (were Mk III) and keeps his tactics.
+
+`tools/balance/black_hat_fight.cpp` (before enemy tactics, 200 seeds → with them, 400 → Mk II
+guns, 400):
+
+| Rig | Won against Vex and two bodyguards |
+|---|---|
+| Starting rig | 0% → 0% → 0% |
+| Bulwark Mk II | 19% → 0% → 1% |
+| Bulwark Mk III | 99.5% → 49% → 88% |
+| Arbiter Mk III | 100% → 98% → 99.8% |
+| Leviathan Mk IV | 100% → 100% → 100% |
+
+Tried on the way (200 seeds, Mk III Bulwark): walking straight like Warden Prime gave 100% and
+let a Mk II Bulwark win 72%. 180 hull gave 68%, a slower Vex (3.0) 48%.
+
+Ordinary black-hats kept their numbers here ("Two black-hats" below changes them). Enemy tactics took the starting rig from 71% to 25%
+against two of them; against one it wins every fight, and a Mk II Bulwark beats three.
+
+### Brood packs
+
+A Mk II Bulwark still beat a pack of six with two Broods 5% of the time. The mites decide that
+fight: with none it wins 57%, more than against two plain swarms (47%). A Brood now compiles a
+mite every eighth round (`kMiteEvery`, was sixth) and has 1 swarm hull (was 1.3). It keeps its
+firewall, its two mites at most and their damage.
+
+Fight probe (400 seeds, Vex Corrin above → this rule):
+
+| Fight | Rig won |
+|---|---|
+| Bulwark Mk II vs 6, 2 Broods, cycle 150 | 5% → 22% |
+| Bulwark Mk II vs 6, 2 Husks, cycle 150 | 20% → 23% |
+| Bulwark Mk II vs 4, 2 Broods, cycle 150 | 84% → 98% |
+| Arbiter Mk III vs 6 Mk III, 2 Broods, cycle 200 | 51% → 60% |
+| Arbiter Mk III vs 6 Broods, cycle 200 | 88% → 94% |
+| Bulwark Mk II vs 6, cycle 150 | 57% → 61% |
+| Leviathan Mk IV vs 8 Mk IV, cycle 250 | 36% → 37% |
+
+Nothing changes before cycle 110. In the war without the player the fallen shares stay within
+3 points on every network.
+
+Tried on the way, for the first fight: every eighth round alone gave 10%, 1 hull alone 12%, mites
+at a quarter damage 19%, one mite at a time 14%. Every tenth round with 1.1 hulls gave 30%, but
+leaves a 20-round fight only two waves of mites. Targeting did not help: counting Broods or mites
+nearer or farther moved the fight by 2 points at most.
+
+### Two black-hats
+
+Over the first 60 cycles about one occupied subnet in nine holds two black-hats, and three are
+rare. Enemy tactics left the starting rig a 26% chance against a pair. A black-hat now has 70 hull
+(`kBlackHatHull`, was 80) and 5 firewall (was 15); its guns, speed and tactics stay.
+
+`tools/balance/black_hat_fight.cpp` (400 seeds, Brood packs above → this rule):
+
+| Fight | Rig won |
+|---|---|
+| Starting rig vs 1 | 100% → 100% |
+| Starting rig vs 2 | 26% → 56% |
+| Starting rig vs 3 | 0% → 0.2% |
+| Bulwark Mk II vs 4 | 36% → 81% |
+| Bulwark Mk II vs Vex Corrin | 1% → 4% |
+| Bulwark Mk III vs Vex Corrin | 88% → 92% |
+
+Vex and his bodyguards keep their hull. The bodyguards wear the same firewall as other black-hats,
+so his fight eases a little too. In the war without the player the fallen shares drop by up to 5
+points on the small networks and 2 on Standard.
+
+Tried on the way, for the starting rig vs 2: 70 hull alone gave 38%, 5 firewall alone 42%, no
+evasion 38%. Standing off at the full reach of its guns (was 75%) gave 70%, but 95% gave 35% and
+105% gave 25%, so that number would not hold.
+
+### Bombarders
+
+A Bombarder was the easiest late strain for a rig that dodged and the hardest for one that did not:
+a Mk II Bulwark beat six Purgers with two of them 82% of the time on autopilot, 5% if it ignored
+the marks. A dodged Bombarder did no harm at all. Its shells now do 14 damage each (was 22), and it
+carries a purge spike (range 4.5) for what is too close to shell.
+
+`strain_fight` takes `DODGE=0.4`: the autopilot steers clear of the marks in that share of rounds.
+400 seeds, Two black-hats above → this rule:
+
+| Fight | Dodges every round | 40% of rounds | Never |
+|---|---|---|---|
+| Bulwark Mk II vs 6, 2 Bombarders, cycle 150 | 82% → 69% | 32% → 50% | 5% → 37% |
+| Bulwark Mk II vs 4, 2 Bombarders, cycle 150 | 99% → 100% | 90% → 99% | 77% → 99% |
+| Arbiter Mk III vs 6 Mk III, 2 Bombarders, cycle 200 | 95% → 62% | 29% → 29% | 2% → 9% |
+| Arbiter Mk III vs 6 Bombarders, cycle 200 | 100% → 100% | 81% → 95% | 0% → 99% |
+| Leviathan Mk IV vs 8 Mk IV, 2 Bombarders, cycle 250 | 80% → 38% | 15% → 11% | 2% → 1% |
+| Bulwark Mk II vs 6, cycle 150 | 61% → 57% | 49% → 52% | 43% → 51% |
+| Leviathan Mk IV vs 8 Mk IV, cycle 250 | 37% → 29% | 24% → 23% | 19% → 20% |
+
+The cycle's mix holds Bombarders from cycle 150, so the other fights of `strain_grid.sh` at cycle
+200 lose 2 to 5 points. The war without the player does not change: off-screen fights use the
+strain's attack, not its guns.
+
+Tried on the way, for the first fight (every round / never): 12 damage alone gave 95% / 77%, a
+second gun with a Lancer's reach 26% / 8%, a missile salvo 16% / 1%, the spike with 22 damage
+50% / 5%.
+
+### Late Cruisers
+
+Two Cruisers made a pack of six a little easier for a Mk II Bulwark at cycle 150 and much harder for
+a Mk III Arbiter at cycle 200. Every Cruiser in a pack hit from its first round, from any side and
+out of reach, and each mark added 30% to the salvo: with four of them the Arbiter lost all 400
+fights in 13 rounds. Two changes, both on the salvo:
+
+- **It fires only ahead**, 26 degrees either way (0.45, a Lancer's arc; it was all round). A
+  Cruiser turns 0.9 a round, slower than any rig, so you can get on its flank. The battle view
+  draws its wedge as it does for a Lancer.
+- **A mark adds 20% damage** (`WeaponSpec::perMark`; 30% for every other gun; 10% since "Mk IV
+  packs" below). A Mk III salvo does
+  14 (was 16), a Mk IV 16 (was 19). A Mk I still does 10.
+
+Fight probe (400 seeds, Bombarders above → this rule; rounds in brackets):
+
+| Fight | Rig won |
+|---|---|
+| Arbiter Mk III vs 6 Mk III, 2 Cruisers, cycle 200 | 23% (20) → 46% (27) |
+| Arbiter Mk III vs 6 Mk III, 4 Cruisers, cycle 200 | 0% (13) → 41% (28) |
+| Arbiter Mk III vs 6 Mk III Cruisers, cycle 200 | 0% (8) → 0% (13) |
+| Arbiter Mk III vs 6 Cruisers, cycle 200 | 75% (41) → 100% (34) |
+| Leviathan Mk IV vs 8 Mk IV, 2 Cruisers, cycle 250 | 4% (14) → 18% (21) |
+| Leviathan Mk IV vs 8 Mk III, 2 Cruisers, cycle 250 | 59% (30) → 80% (31) |
+| Bulwark Mk II vs 6, 2 Cruisers, cycle 150 | 61% (48) → 74% (34) |
+
+Two plain swarms in the Mk III pack leave the Arbiter 39%. The other fights of `strain_grid.sh`
+move by up to 7 points, most by 3 or less. The war without the player does not change.
+
+Tried on the way, for the Arbiter vs 2 and 4 Cruisers and the Bulwark vs 2: the arc alone gave 33%,
+15% and 74%; 9 damage at every mark with the arc 46%, 41% and 83%, too easy at cycle 150. A range
+of 12, less hull, less firewall and another stand-off distance left the four-Cruiser fight under
+2%.
+
+### Mk II packs
+
+Two Husks or two Broods in a pack of six still beat the Mk II Bulwark four times in five. Its guns
+took too long to get through them: a Husk soaked up fire while the rest shot, and a Brood lived
+to compile more mites.
+
+- **The Husk** has 1.3 swarm hulls (was 1.7) and a firewall of 10 (was 20). It is still the slowest
+  close fighter with the most hull.
+- **The Brood** has 0.75 swarm hulls (was 1). Its mites do not change.
+
+Fight probe (400 seeds, Late Cruisers above → this rule):
+
+| Fight | Rig won |
+|---|---|
+| Bulwark Mk II vs 6, 2 Husks, cycle 150 | 19% → 41% |
+| Bulwark Mk II vs 6, 2 Broods, cycle 150 | 20% → 39% |
+| Bulwark Mk II vs 6, 4 Husks, cycle 150 | 0% → 11% |
+| Bulwark Mk II vs 6, 4 Broods, cycle 150 | 1% → 19% |
+| Bulwark Mk II vs 5, 2 Husks, cycle 150 | 72% → 92% |
+| Bulwark Mk II vs 5, 2 Broods, cycle 150 | 73% → 91% |
+| Bulwark Mk II vs 6, cycle 150 | 57% → 63% |
+| Start rig vs 3, 1 Husk, cycle 50 | 27% → 42% |
+| Arbiter Mk III vs 6 Mk III, 2 Husks, cycle 200 | 47% → 59% |
+| Arbiter Mk III vs 6 Mk III, 2 Broods, cycle 200 | 61% → 75% |
+| Leviathan Mk IV vs 8 Mk IV, cycle 250 | 32% → 33% |
+
+The other fights of `strain_grid.sh` gain 9 points at most, because the cycle's draw puts Husks and
+Broods in them too. Two plain swarms in the Bulwark's pack leave it 51%, two Hexes 36%. In the war
+without the player the fallen shares stay within 3 points on every network.
+
+Tried on the way, for the 2-Husk fight: 1.4 hulls alone gave 27%, no firewall alone 32%, a slower
+Husk (2.2) 25%. For the 2-Brood fight: a mite every tenth round gave 30%, one mite at a time 28%,
+no firewall 29%. A purge spike of 9 (now 10) took them to 36% and 32%, but raised two plain swarms
+from 47% to 66%.
+
+### Mk IV packs
+
+Eight Mk IV Purgers of the usual mix beat a Mk IV Leviathan two times in three, but eight plain Mk IV
+swarms lost to it 67% of the time. The special guns made the difference: each mark added 30% to
+them too, so a Mk IV lance hit for 38 from out of reach. A mark now adds less to those guns
+(`WeaponSpec::perMark`). Mk I packs and the rigs' own guns do not change.
+
+| Gun | Damage a mark | At Mk I | At Mk IV |
+|---|---|---|---|
+| Purge spike | 30% | 10 | 19 |
+| Purge lance | 30% → 20% | 20 | 38 → 32 |
+| Hex spike | 30% → 20% | 9 | 17 → 14 |
+| Purge shell | 30% → 20% | 14 | 27 → 22 |
+| Missile salvo | 20% → 10% | 10 | 16 → 13 |
+
+Fight probe (400 seeds, Mk II packs above → this rule):
+
+| Fight | Rig won |
+|---|---|
+| Leviathan Mk IV vs 8 Mk IV, cycle 250 | 33% → 48% |
+| the same, 2 Lancers | 24% → 47% |
+| the same, 2 Cruisers | 21% → 43% |
+| the same, 2 Hexes | 32% → 48% |
+| the same, 2 Bombarders | 42% → 57% |
+| the same, 4 Cruisers | 11% → 46% |
+| Leviathan Mk IV vs 9 Mk IV, cycle 250 | 19% → 27% |
+| Leviathan Mk IV vs 8 Mk III, cycle 250 | 90% → 94% |
+| Arbiter Mk III vs 6 Mk III, cycle 200 | 56% → 65% |
+| Arbiter Mk III vs 6 Mk III, 2 Cruisers, cycle 200 | 52% → 74% |
+| Arbiter Mk III vs 6 Mk III, 2 Lancers, cycle 200 | 41% → 58% |
+| Arbiter Mk III vs 6 Mk III Cruisers, cycle 200 | 0% → 38% |
+
+Fights against Mk I packs and the war without the player do not change.
+
+Tried on the way, for the Leviathan vs the usual mix: 25% a mark on every Purger gun gave 46%, but
+raised eight plain swarms to 85% and left two Cruisers at 26%. 10% hull a mark (now 15%) gave 51%
+and took the plain swarms to 88%. Less on the lance alone gave 40%.

@@ -98,21 +98,23 @@ const WeaponSpec& weaponSpec(Weapon w)
 	// rig gun; a shell lands a round after it is fired, in a kShellBlast blast
 	// (battle.h), and cannot be lobbed at anything nearer than its minimum range.
 	// Arc: how far off the nose a mount fires. The icebreaker is a forward beam, the
-	// frag packet a broadside launcher, the logic-bomb and the missiles go up and home
-	// in from any side; the purge lance is a spine weapon the Lancer has to aim with its
-	// whole body, the Bombarder's barrel swings a quarter turn either way.
+	// frag packet a broadside launcher, the logic-bomb goes up and homes in from any side;
+	// the purge lance and the missile pods point along the spine, so the Lancer and the
+	// Cruiser aim with their whole body; the Bombarder's barrel swings a quarter turn either way.
 	// Pace: the Cruiser reloads its salvo 35% faster than a one-round rest, so it fires
 	// after one round or two, 1.48 rounds apart on average.
-	//                          name               range dmg  acc  homing splash reload wear energy min range arc
+	// Per mark: the special Purger guns gain less than the purge spike and the rigs' guns, the
+	// salvo least, or a dug-in mix of strains deletes a rig before it closes in.
+	//                          name               range dmg  acc  homing splash reload wear energy min range arc pace per mark
 	static const WeaponSpec specs[kWeapons] = {
 		{ "Laser-icebreaker", 9.f, 10, 0.85f, false, 0.f, 0, 0.015f, 2, 0.f, 1.6f },
 		{ "Fragmentation packet", 5.f, 13, 0.7f, false, 2.f, 0, 0.02f, 3, 0.f, 2.6f },
 		{ "Homing logic-bomb", 12.f, 18, 0.9f, true, 0.f, 2, 0.04f, 4, 0.f, kAllRound },
 		{ "Purge spike", 4.5f, 10, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
-		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f, 0, 0.f, 0.45f },
-		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound },
-		{ "Missile salvo", 14.f, 10, 0.7f, true, 0.f, 1, 0.f, 0, 0.f, kAllRound, 1.35f },
-		{ "Purge shell", 16.f, 22, 1.f, false, 0.f, 2, 0.f, 0, 4.f, 1.6f },
+		{ "Purge lance", 9.f, 20, 0.8f, false, 0.f, 1, 0.f, 0, 0.f, 0.45f, 1.f, 0.2f },
+		{ "Hex spike", 5.f, 9, 0.85f, false, 0.f, 0, 0.f, 0, 0.f, kAllRound, 1.f, 0.2f },
+		{ "Missile salvo", 14.f, 10, 0.7f, true, 0.f, 1, 0.f, 0, 0.f, 0.45f, 1.35f, 0.1f },
+		{ "Purge shell", 16.f, 14, 1.f, false, 0.f, 2, 0.f, 0, 4.f, 1.6f, 1.f, 0.2f },
 	};
 	return specs[int(w)];
 }
@@ -142,7 +144,7 @@ void outfit(Agent& a, Rng& rng)
 		break;
 	case AgentKind::Pirate:
 		a.mounts = { { Weapon::Icebreaker }, { Weapon::FragPacket } };
-		a.maxFirewall = 15;
+		a.maxFirewall = 5;
 		a.speed = 3.4f;
 		a.evasion = 0.1f;
 		break;
@@ -1132,7 +1134,7 @@ void spawn(World& w)
 			a.kind = AgentKind::Pirate;
 			a.faction = Faction::None;
 			a.subnet = fringe[size_t(w.rng.below(int(fringe.size())))];
-			a.hull = a.maxHull = 80;
+			a.hull = a.maxHull = kBlackHatHull;
 			a.attack = 9 + std::min(6, w.cycle / 15);
 			outfit(a, w.rng);
 			w.agents.push_back(a);
