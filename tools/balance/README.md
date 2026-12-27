@@ -18,6 +18,10 @@ c++ -std=c++20 -O2 -Isrc -Ibuild/sim/_deps/glm-src tools/balance/levelling.cpp b
   against 1 to 4 black-hats ("Vex Corrin"). Rerun it after any change to enemy movement.
 - `skills_small_fight.cpp SWARMS [TIER]`: what each combat skill does in a small fight.
 - `ai_rangers.cpp SKILLS`: the war without the player, AI Ranger skills on (1) or wiped (0).
+- `income.cpp [SEEDS] [HOLD] [CREDITS]`: what trade, deliveries and smuggling pay a cycle from each hub
+  ("Trade and big holds"). Rerun it after any change to markets, holds or contract pay.
+- `smuggling.cpp [SEEDS] [CREDITS] [BY_HAND]`: flies each posted delivery and smuggling run and counts
+  scans, fines and cycles ("Smuggling pay"). Rerun it after any change to scans, daemons or contract pay.
 - `network_size.cpp`: the war without the player on the test default and each campaign size.
 - `strain_fight.cpp RIG SWARMS MARK CYCLE [SEEDS] [STRAIN K]`: one rig against a pack, a strain
   forced on part of it (the long-range Purgers; `DODGE=0` ignores the shells' marks, `DODGE=0.4`

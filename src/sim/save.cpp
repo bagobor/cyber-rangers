@@ -684,6 +684,8 @@ bool readSave(std::istream& in, World& w, std::string* why)
 	}
 	// and from before faction standing: the OS faction Friendly, the rest Neutral
 	if (info.version < 15) detail::initStanding(loaded);
+	// and from before deeper markets: twice the stock at the same prices
+	if (info.version < 19) detail::deepenMarkets(loaded);
 	w = std::move(loaded);
 	return true;
 }

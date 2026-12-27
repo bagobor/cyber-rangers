@@ -578,6 +578,10 @@ float stockFlow(const Server& s, Good g);
 /// It sells only what it produces and buys only what it does not: the other
 /// price is 0.
 int marketPrice(const Server& s, Good g);
+/// How many times deeper every market is than its first-rolled stock (deepenMarkets): the
+/// stock and the level it is priced against grow together, so prices hold and a big load
+/// moves them less.
+constexpr int kMarketDepth = 2;
 int buyPrice(const Server& s, Good g);
 int sellPrice(const Server& s, Good g);
 /// The same for one rig: its Market-Ops skill moves both (skills.h).

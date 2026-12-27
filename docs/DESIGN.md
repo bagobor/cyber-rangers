@@ -43,7 +43,8 @@ the others).
   made. This holds for the player and AI Rangers. A hub makes nothing above its tier (firmware
   and bandwidth are tier 1, medical algorithms and luxury sims tier 2, blueprints and compute
   tier 3), so its faction's higher goods wait until it climbs; a hub left with nothing makes
-  firmware or bandwidth. Darknet relays make the two contraband goods. A glut in the news hits a maker, a shortage a server that imports.
+  firmware or bandwidth. In a new network, a hub whose neighbours make all its goods takes up one
+  more that they do not (`addSpecialties`). Darknet relays make the two contraband goods. A glut in the news hits a maker, a shortage a server that imports.
 - Turns: the player plots a jump to a linked subnet or docks at a server; End turn advances
   one cycle for everyone.
 - A living network: AI Rangers trade and hunt Purgers, Purger swarms spread from the Deep
@@ -157,9 +158,9 @@ take them off the same boards, and the boards repost every 15 cycles with the sh
   take hold space and cannot be sold. Docking at the target pays 200 credits, plus 180 a cycle of
   travel and 20 a unit. The deadline gives twice the travel time and 5 cycles more.
 - **Smuggling** (darknet relays): the same with contraband to a hub, for twice the pay and 400
-  more. Each turn the smuggler ends in a subnet Coalition security guards, outside a relay,
-  security may scan the hold: 12% per daemon, at most 40%. A scan seizes the packages and fines
-  half the reward.
+  more. In each subnet Coalition security guards, security may scan the hold: 4% per daemon, at
+  most 12%. A rig faces that once in a subnet it flies through and each cycle it stays in one,
+  unless it sits docked at a relay. A scan seizes the packages and fines half the reward.
 - **Bounty** (hubs): delete 2 to 4 swarms anywhere for 600 credits each, or 1 or 2 in a named
   subnet nearby for 1,000 each, on top of the usual 150 a kill.
 - **Tier pay.** A job posted at a tier 2 server pays 1.6 times the numbers above, at tier 3
@@ -640,7 +641,7 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
   The two climbing projects ask for tier 2 goods, since a young network has few tier 3 makers.
   A new campaign gives every legal good at least one hub that makes it.
 
-  Each cycle the project takes up to 4 units of each needed good from stock (stock / 12 + 1,
+  Each cycle the project takes up to 4 units of each needed good from stock (stock / 24 + 1,
   so a full store feeds it fastest). The market counts those goods as wanted, and their
   prices climb as the project eats the stock, which draws AI traders in. A boost tops out at
   5 a cycle. After a project the hub picks another for its tier, never the same one twice in
@@ -660,7 +661,7 @@ development tree. The code is `src/sim/tech.*` (tests in `tests/tech_test.cpp`) 
 - **AI Rangers plan for it**: `bestTrade()` values a good sold to a hub whose project needs
   it at the posted price × `projectAppeal()`: 1.15, plus up to 0.35 for a trader (low
   aggression), plus 0.15 at a hub of the Ranger's own faction. The appeal drops to 1 while
-  the work stalls (infection over 30%, quarantine) or the store already holds 48 units, so
+  the work stalls (infection over 30%, quarantine) or the store already holds 96 units, so
   Rangers do not flood a hub that cannot use it. Over 60 seeds of 300 idle-player cycles,
   Rangers sell about 50% more project goods than without the appeal, yet hubs finish about
   the same 2.8 projects each: infection stalls half of all hub-cycles, and a running hub's
@@ -2596,3 +2597,98 @@ Tried on the way: half the shortfall gave the maxed Leviathan 7% at SSS and the 
 SS. No shortfall at all gave 25% and 55%, and a rig would not need its core in a rift. More core
 output for the two chassis (5 for the Arbiter, 9 for the Leviathan) gave 20% and 50%, but moved the
 Leviathan's fight with eight Mk IV Purgers from 46% to 62%.
+
+### Trade and big holds
+
+`tools/balance/income.cpp` prices what a stop at each hub offers, in credits a cycle of travel
+(40 seeds, the war running without the player). A market priced its goods against 60 units of
+stock, so one 40-unit load closed most of the gap between two hubs. A Hauler's 110 units earned
+little more than a Pathfinder's 40, and either earned about half of what one delivery pays.
+
+Markets are now twice as deep (`kMarketDepth`, `deepenMarkets()`): the stock and the level it is
+priced against double together, so prices start where they did and a load moves them half as
+far. What hubs make and use a cycle has not changed. Median pay a cycle for the best trade
+within 8 cycles of a hub, against 415 to 550 for a delivery:
+
+| Hold | Credits to spend | Cycle 25 | Cycle 50 | Cycle 100 |
+|---|---|---|---|---|
+| 40 | 1,500 | 200 → 246 | 189 → 260 | 189 → 240 |
+| 60 | 4,000 | 225 → 353 | 225 → 374 | 225 → 328 |
+| 110 | 12,000 | 237 → 413 | 237 → 452 | 237 → 434 |
+
+A delivery takes 4 to 12 units of hold, so a trader carries both.
+
+- **Hub projects** feed on the share of a full store, so `kFullStore` doubled as well (48 to 96).
+  Hubs change projects 3.2 times in 200 cycles (2.7 before), because AI Rangers carry more:
+  their trade profit rises from 2,600 to 4,800 each.
+- **The war** without the player holds: fallen shares move by 3 points or less on every network
+  size, and the Mesh falls in 16 games of 20 on the test network (18 before), 9 on Small (8).
+- **Short hops** stayed thin after this change: at cycle 50, 60% of hubs had no cargo worth 20
+  credits a cycle one jump away (65% before). "Short hops" below has the fix.
+- **Save version 19** marks the change. An older save loads with its stock doubled at the same
+  prices.
+
+### Smuggling pay
+
+A smuggling run posts about twice what a delivery does. `tools/balance/smuggling.cpp` flies each
+posted job to its end (60 networks, the war running without the player, 4,000 credits in hand)
+and counts what is left after scans and fines.
+
+A rig in flight was never scanned, and a plotted route orders its next jump as it passes through
+a subnet, so a routed run met one scan, at its last stop. The same run flown jump by jump met one
+at each guarded stop. That scan was 12% a daemon up to 40%, and security has four daemons in most
+subnets on the way by cycle 100: smuggling started out ahead of deliveries and ended behind.
+
+Now each guarded subnet on the way scans once, passing through or stopping, at `kScanPerDaemon`
+(4%) a daemon up to `kScanLimit` (12%). Net credits a cycle, fines counted:
+
+| Cycle | Delivery | Smuggling before, routed | Before, jump by jump | Now | Caught now |
+|---|---|---|---|---|---|
+| 0 | 498 | 731 | 606 | 800 | 9% |
+| 25 | 425 | 529 | 142 | 545 | 27% |
+| 50 | 460 | 441 | 87 | 622 | 21% |
+| 100 | 343 | 225 | -454 | 283 | 44% |
+| 150 | 425 | 279 | -102 | 503 | 25% |
+
+- **Routes count.** The odds add up by the subnet, so a run past four guarded ones (cycle 100,
+  where the jobs still open are 8 cycles long) loses to a delivery. A short run, or a way around
+  the daemons, beats one. Six jobs make up the cycle 100 row, so read it as a rough figure.
+- **Standing** is the other price: a run costs about 3.5 points, where a delivery earns 3.
+- **The war** without the player does not change: `network_size` prints the same figures.
+
+### Short hops
+
+A hub buys nothing it makes, and two links in three join hubs of one faction, which make the
+same goods. Four factions of five make firmware. In 57% of one-jump trips the seller made
+nothing the buyer would take. AI Rangers closed the rest: they trade one jump out, and they
+carried on down to 4 credits a unit. With the Rangers taken out, short trade held for the whole
+war.
+
+- **Local goods** (`addSpecialties()`): in a new network, a hub whose goods its neighbours all
+  make takes up one more, which none of them makes and a newcomer's standing lets the player buy.
+  Hubs with a good of their own one jump around rise from 15% to 78%. The rest have neighbours
+  who make every good on offer to a newcomer.
+- **Choosy Rangers** (`kRangerMargin`): an AI Ranger carries a cargo for half its price or more
+  in profit, a project's appeal counted. They earn more this way: 12,400 credits of trade
+  profit each by cycle 200, against 7,200.
+
+Median credits a cycle from `tools/balance/income.cpp 40` (40 units of hold, 1,500 credits), and
+the share of hubs with no cargo worth 20 credits a cycle one jump away:
+
+| Cycle | One jump, before | Now | No cargo, before | Now | Within 8 cycles, before | Now |
+|---|---|---|---|---|---|---|
+| 0 | 126 | 266 | 35% | 7% | 221 | 284 |
+| 25 | 9 | 192 | 56% | 12% | 246 | 306 |
+| 50 | 3 | 154 | 60% | 17% | 260 | 322 |
+| 100 | 0 | 141 | 68% | 24% | 240 | 325 |
+| 150 | 0 | 85 | 80% | 35% | 200 | 247 |
+
+- **Big holds** gain on long hauls: 110 units and 12,000 credits make 559 a cycle at cycle 50
+  (452 before), about what a delivery posts (575).
+- **Hub projects** finish more often, since hubs sit nearer to makers: each Ranger has 4.9 builds
+  by cycle 200 (2.0 before).
+- **The war** without the player holds: fallen shares move by 3 points or less on every network
+  size. The Mesh falls in 15 games of 20 on the test network (16 before) and in 9 on Small (9).
+- **Smuggling** keeps its lead over deliveries at cycles 0, 25, 50 and 150. At cycle 100, with 12
+  jobs in the sample, it falls to 95 a cycle against 388.
+- **Older saves** keep the goods their hubs make. Their Rangers turn choosy.

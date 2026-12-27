@@ -579,6 +579,10 @@ void sellEverything(World& w, Agent& a)
 		if (a.cargo[size_t(g)] > 0) sell(w, a.id, Good(g), a.cargo[size_t(g)]);
 }
 
+/// What an AI Ranger wants to make on a cargo, as a share of its price. At a few credits a unit
+/// they traded each gap between neighbours shut and left the player none (docs/DESIGN.md, "Short hops").
+constexpr float kRangerMargin = 0.5f;
+
 /// Best buy here, sold at a server one jump away: (good, target server, profit per unit).
 struct TradePlan { int good = -1, server = -1, perUnit = 0; };
 
@@ -597,7 +601,7 @@ TradePlan bestTrade(const World& w, const Agent& a)
 				// a hub's project counts its goods above the posted price: the admins pay builders a bonus
 				const float worth = float(sellPrice(w.servers[size_t(sv)], Good(g))) * projectAppeal(w, a, sv, Good(g));
 				const int gain = int(worth) - cost;
-				if (gain > best.perUnit) best = { g, sv, gain };
+				if (gain > best.perUnit && float(gain) >= kRangerMargin * float(cost)) best = { g, sv, gain };
 			}
 		}
 	}

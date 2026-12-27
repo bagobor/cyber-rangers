@@ -1,4 +1,5 @@
 #include "sim/save.h"
+#include "sim/tech.h"
 #include "sim/battle.h"
 #include "sim/skills.h"
 #include "sim/rift.h"
@@ -355,6 +356,8 @@ TEST_CASE("a version 1 save still loads, without a route")
 		a.agents[i].projectsBuilt = 0;
 		a.agents[i].strain = back.agents[i].strain;	// strains came with version 11
 	}
+	// markets got deeper with version 19
+	detail::deepenMarkets(a);
 	// and every rift loads as a standard one (kinds came with version 16)
 	for (const Rift& r : back.rifts) CHECK(r.kind == RiftKind::Standard);
 	for (Rift& r : a.rifts) r.kind = RiftKind::Standard;

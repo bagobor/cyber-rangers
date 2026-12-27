@@ -455,10 +455,12 @@ void detail::scanSmugglers(World& w)
 		const Contract& c = w.contracts[i];
 		if (c.holder < 0 || c.kind != ContractKind::Smuggle) continue;
 		Agent& a = w.agents[size_t(c.holder)];
-		if (a.travelling()) continue;
+		// in flight nobody can scan it, but a plotted route that has only now ordered its next jump
+		// (no cycle of it flown yet) leaves the rig in the subnet it passes through
+		if (a.travelling() && a.travelLeft < a.travelTotal) continue;
 		if (a.docked >= 0 && w.servers[size_t(a.docked)].kind == ServerKind::Darknet) continue;
 		const Subnet& s = w.subnets[size_t(a.subnet)];
-		if (s.fleet <= 0 || !w.rng.chance(std::min(0.4f, 0.12f * float(s.fleet)))) continue;
+		if (s.fleet <= 0 || !w.rng.chance(std::min(kScanLimit, kScanPerDaemon * float(s.fleet)))) continue;
 		const int fine = std::min(a.credits, c.reward / 2);
 		a.credits -= fine;
 		if (a.kind == AgentKind::Player) detail::shiftStanding(w, s.owner, kStandCaught);

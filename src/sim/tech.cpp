@@ -6,6 +6,7 @@
 #include "sim/standing.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace cr {
@@ -157,6 +158,41 @@ int pricesAge(const World& w, int server)
 {
 	const Server& s = w.servers[size_t(server)];
 	return s.seenAt < 0 ? -1 : w.cycle - s.seenAt;
+}
+
+void detail::addSpecialties(World& w)
+{
+	for (size_t i = 0; i < w.servers.size(); ++i) {
+		Server& s = w.servers[i];
+		if (s.kind != ServerKind::Hub) continue;
+		std::array<bool, kGoods> nearby{};	// made one jump away
+		for (int l : w.subnets[size_t(s.subnet)].links)
+			for (int k : w.subnets[size_t(l)].servers)
+				for (int g = 0; g < kGoods; ++g)
+					nearby[size_t(g)] |= w.servers[size_t(k)].kind == ServerKind::Hub && produces(w.servers[size_t(k)], Good(g));
+		bool own = false;
+		std::vector<int> open;
+		const int cap = goodsCap(w, int(i));	// a good a newcomer may buy
+		for (int g = 0; g < kGoods; ++g) {
+			if (goodContraband(Good(g)) || nearby[size_t(g)]) continue;
+			if (produces(s, Good(g))) own = true;
+			else if (goodTech(Good(g)) <= cap) open.push_back(g);
+		}
+		if (own || open.empty()) continue;
+		Rng r = streamFor(w, i, 5);
+		const size_t g = size_t(open[size_t(r.below(int(open.size())))]);
+		s.flow[g] = r.range(2.45f, 4.f);	// as much as a faction's own goods (generate.cpp)
+		s.stock[g] = 80 + r.below(40);
+	}
+}
+
+void detail::deepenMarkets(World& w)
+{
+	for (Server& s : w.servers)
+		for (int g = 0; g < kGoods; ++g) {
+			s.equilibrium[size_t(g)] *= kMarketDepth;
+			s.stock[size_t(g)] *= kMarketDepth;
+		}
 }
 
 void detail::assignTech(World& w, bool shapeMarkets)

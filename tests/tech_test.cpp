@@ -1,4 +1,5 @@
 #include "sim/tech.h"
+#include "sim/standing.h"
 #include "sim/fitting.h"
 #include "sim/save.h"
 #include "sim/internal.h"
@@ -459,4 +460,142 @@ TEST_CASE("tiers and the price log save; an older save gets tiers and keeps its 
 			CHECK(back.servers[i].seenAt == -1);
 		}
 	}
+}
+
+namespace {
+
+/// The most one load of up to `hold` units earns between two hubs of the network.
+int bestHaul(const World& w, int hold)
+{
+	int best = 0;
+	for (const Server& from : w.servers)
+		for (const Server& to : w.servers) {
+			if (from.kind != ServerKind::Hub || to.kind != ServerKind::Hub || from.subnet == to.subnet) continue;
+			for (int g = 0; g < kGoods; ++g) {
+				Server a = from, b = to;
+				int gain = 0;
+				for (int i = 0; i < hold && a.stock[size_t(g)] > 0; ++i) {
+					const int cost = buyPrice(a, Good(g)), pay = sellPrice(b, Good(g));
+					if (cost <= 0 || pay <= cost) break;
+					gain += pay - cost;
+					--a.stock[size_t(g)];
+					++b.stock[size_t(g)];
+				}
+				best = std::max(best, gain);
+			}
+		}
+	return best;
+}
+
+} // namespace
+
+TEST_CASE("markets are deep enough that a Hauler's hold earns more than a Pathfinder's")
+{
+	int small = 0, big = 0;
+	for (uint64_t seed = 1; seed <= 6; ++seed) {
+		const World w = generate(seed);
+		small += bestHaul(w, chassisSpec(1).capacity);
+		big += bestHaul(w, chassisSpec(2).capacity);
+	}
+	CHECK(float(big) > 1.3f * float(small));	// 1.1 times in the shallow markets before
+}
+
+TEST_CASE("a version-18 save loads with deeper markets at the same prices")
+{
+	World w = generate(3);
+	std::stringstream old;
+	detail::writeSaveVersion(w, old, 18);
+	World back;
+	REQUIRE(readSave(old, back));
+	REQUIRE(back.servers.size() == w.servers.size());
+	for (size_t i = 0; i < w.servers.size(); ++i)
+		for (int g = 0; g < kGoods; ++g) {
+			CHECK(back.servers[i].equilibrium[size_t(g)] == w.servers[i].equilibrium[size_t(g)] * kMarketDepth);
+			CHECK(marketPrice(back.servers[i], Good(g)) == marketPrice(w.servers[i], Good(g)));
+		}
+	std::stringstream now;
+	writeSave(w, now);
+	REQUIRE(readSave(now, back));
+	CHECK(back.servers[0].equilibrium == w.servers[0].equilibrium);
+}
+
+namespace {
+
+bool linkedHubMakes(const World& w, const Server& s, Good g)
+{
+	for (int l : w.subnets[size_t(s.subnet)].links)
+		for (int k : w.subnets[size_t(l)].servers) {
+			const Server& t = w.servers[size_t(k)];
+			if (t.kind == ServerKind::Hub && produces(t, g)) return true;
+		}
+	return false;
+}
+
+/// Whether a trader Ranger docked at a hub takes its luxury sims to a neighbour that holds
+/// `stock` units of them against a normal 100. The hub asks 96 credits.
+bool rangerHauls(int stock)
+{
+	World w = generate(1);
+	w.contracts.clear();
+	Agent* r = nullptr;
+	for (Agent& a : w.agents) {
+		if (a.kind == AgentKind::Player) continue;
+		if (a.kind == AgentKind::Ranger && !r) r = &a;
+		else a.alive = false;
+	}
+	REQUIRE(r);
+	r->docked = w.me().docked;
+	r->subnet = w.me().subnet;
+	r->aggression = 0.f;
+	r->credits = 5000;
+	r->cargo = {};
+	const size_t lux = size_t(Good::LuxurySims);
+	for (Server& s : w.servers) {
+		if (s.kind != ServerKind::Hub) continue;
+		const bool here = &s == &w.servers[size_t(r->docked)];
+		s.project = -1;
+		s.tech = 2;
+		for (int g = 0; g < kGoods; ++g) {
+			s.flow[size_t(g)] = -2.f;
+			s.stock[size_t(g)] = 0;
+			s.equilibrium[size_t(g)] = 100;
+		}
+		s.flow[lux] = here ? 3.f : -2.f;
+		s.stock[lux] = here ? 100 : stock;
+	}
+	REQUIRE(buyPrice(w.servers[size_t(r->docked)], Good::LuxurySims) == 96);
+	endTurn(w);
+	return r->cargo[lux] > 0;
+}
+
+} // namespace
+
+TEST_CASE("a hub makes a good that no hub one jump away makes, if there is one it can sell")
+{
+	int hubs = 0, own = 0;
+	for (uint64_t seed = 1; seed <= 30; ++seed) {
+		const World w = generate(seed);
+		for (int i = 0; i < int(w.servers.size()); ++i) {
+			const Server& s = w.servers[size_t(i)];
+			if (s.kind != ServerKind::Hub) continue;
+			CAPTURE(seed);
+			CAPTURE(s.name);
+			bool has = false, could = false;
+			for (int g = 0; g < kGoods; ++g) {
+				if (goodContraband(Good(g)) || linkedHubMakes(w, s, Good(g))) continue;
+				has |= produces(s, Good(g));
+				could |= goodTech(Good(g)) <= goodsCap(w, i);
+			}
+			CHECK((has || !could));
+			++hubs;
+			own += has;
+		}
+	}
+	CHECK(own * 100 >= hubs * 75);
+}
+
+TEST_CASE("AI Rangers leave a thin trade to others")
+{
+	CHECK(rangerHauls(10));	// sells for about 153: over half the price again
+	CHECK_FALSE(rangerHauls(60));	// about 105: not worth the trip
 }

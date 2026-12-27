@@ -169,7 +169,6 @@ TEST_CASE("rifts open on the map, age out, and draw AI Rangers in")
 			const std::string& s = w.news[i].text;
 			if (s.find("tears open") != std::string::npos) ++opened;
 			if (s.find("collapses.") != std::string::npos) ++collapsed;
-			if (w.news[i].kind == NewsKind::Ranger && s.find("rift") != std::string::npos) ++dived;
 		}
 		CHECK(w.rifts.size() <= 2);
 		for (const Rift& r : w.rifts) {
@@ -177,7 +176,9 @@ TEST_CASE("rifts open on the map, age out, and draw AI Rangers in")
 			CHECK_FALSE(w.subnets[size_t(r.subnet)].deep);
 		}
 	}
-	MESSAGE("opened " << opened << ", collapsed " << collapsed << ", AI dives " << dived);
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Ranger) dived += a.riftsCleared;
+	MESSAGE("opened " << opened << ", collapsed " << collapsed << ", cleared by AI Rangers " << dived);
 	CHECK(opened > 3);
 	CHECK(collapsed > 0);
 	CHECK(dived > 0);

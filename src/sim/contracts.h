@@ -24,6 +24,11 @@ constexpr int kMaxContracts = 3;
 /// Experience for a finished contract (a smuggling run counts as Darknet).
 constexpr int kContractXp = 100;
 constexpr int kSmuggleXp = 130;
+/// The chance that Coalition security scans a smuggler's hold in a subnet it guards: this much
+/// for each daemon there, up to the limit. The rig faces it once in a subnet it flies through
+/// and each cycle it stays in one, unless it sits docked at a relay.
+constexpr float kScanPerDaemon = 0.04f;
+constexpr float kScanLimit = 0.12f;
 
 const char* contractKindName(ContractKind k);
 

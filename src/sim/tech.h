@@ -36,7 +36,7 @@ namespace cr {
 
 constexpr int kStarveCycles = 12;	///< cycles a project can go hungry before the hub slips back
 constexpr int kProjectFeed = 4;		///< most units of each needed good a project takes a cycle
-constexpr int kFullStore = 48;		///< stock of a needed good at which the project takes kProjectFeed a cycle
+constexpr int kFullStore = 48 * kMarketDepth;		///< stock of a needed good at which the project takes kProjectFeed a cycle
 constexpr int kCoreUpkeep = 3;		///< units a cycle a tier-3 core's project must get, or it goes hungry
 constexpr int kBuildBonus = 6;		///< credits for each unit of a project's goal a builder's share stands for
 
@@ -85,6 +85,12 @@ namespace detail {
 /// the hubs' flows and restocks their shops for the tier; an older save gets
 /// tiers and projects with its markets as they were.
 void assignTech(World& w, bool shapeMarkets);
+/// Multiplies every market's stock and price level by kMarketDepth: a new network, and
+/// a save from before version 19.
+void deepenMarkets(World& w);
+/// Gives each hub of a new network a good to sell next door: a hub whose goods the hubs one
+/// jump away all make takes up another that none of them does.
+void addSpecialties(World& w);
 /// Once a cycle: hubs feed their projects, finish them, starve, change tier.
 void develop(World& w);
 /// `a` sold `qty` of `g` at the server: counts toward the project it needs.
