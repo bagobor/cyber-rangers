@@ -43,7 +43,7 @@ void GameApp::touchDown(int id, glm::vec2 p)
 	f.id = id;
 	f.start = f.at = p;
 
-	if (m_rift) {
+	if (flying()) {
 		const auto has = [&](Finger::Role r) {
 			return std::any_of(t.fingers.begin(), t.fingers.end(), [&](const Finger& g) { return g.role == r; });
 		};
@@ -110,7 +110,7 @@ void GameApp::touchMove(int id, glm::vec2 p)
 	const glm::vec2 last = it->at;
 	it->at = p;
 
-	if (m_rift) {
+	if (flying()) {
 		switch (it->role) {
 		case Finger::Role::MoveStick:
 		case Finger::Role::AimStick: {
@@ -188,7 +188,7 @@ void GameApp::touchUp(int id, glm::vec2 p)
 	const Finger f = *it;
 	t.fingers.erase(it);
 
-	if (m_rift) {
+	if (flying()) {
 		switch (f.role) {
 		case Finger::Role::MoveStick:
 			m_keys.stick = glm::vec2(0.f);
@@ -252,7 +252,7 @@ void GameApp::touchTick(float dt)
 	if (t.park > 0 && --t.park == 0 && t.fingers.empty()) onCursor(-1e4, -1e4);
 	m_keys.bombTap = std::max(0.f, m_keys.bombTap - dt);
 	m_keys.fireTap = std::max(0.f, m_keys.fireTap - dt);
-	if (m_rift || t.mode != TouchState::Mode::Pending || t.fingers.size() != 1) return;
+	if (flying() || t.mode != TouchState::Mode::Pending || t.fingers.size() != 1) return;
 	t.held += dt;
 	if (t.held < kLongPress) return;
 	// a long press: the right button (jump to a subnet, plot a move)

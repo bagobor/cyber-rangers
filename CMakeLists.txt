@@ -58,6 +58,10 @@ add_library(crsim STATIC
 	src/sim/quest.cpp
 	src/sim/rift.h
 	src/sim/rift.cpp
+	src/sim/flight.h
+	src/sim/sortie.h
+	src/sim/sortie.cpp
+	src/sim/sortie_sector.cpp
 	src/sim/endgame.h
 	src/sim/endgame.cpp
 	src/sim/skills.h
@@ -96,7 +100,7 @@ if(CR_BUILD_TESTS)
 		SOURCE_SUBDIR  none)
 	FetchContent_MakeAvailable(doctest)
 	enable_testing()
-	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp tests/fitting_test.cpp tests/contracts_test.cpp tests/quest_test.cpp tests/rift_test.cpp tests/endgame_test.cpp tests/skills_test.cpp tests/save_test.cpp tests/route_test.cpp tests/wing_test.cpp tests/finance_test.cpp tests/salvage_test.cpp tests/tech_test.cpp tests/offensive_test.cpp tests/strain_test.cpp tests/standing_test.cpp tests/prototypes_test.cpp)
+	add_executable(crsim_tests tests/main.cpp tests/sim_test.cpp tests/battle_test.cpp tests/fitting_test.cpp tests/contracts_test.cpp tests/quest_test.cpp tests/rift_test.cpp tests/sortie_test.cpp tests/endgame_test.cpp tests/skills_test.cpp tests/save_test.cpp tests/route_test.cpp tests/wing_test.cpp tests/finance_test.cpp tests/salvage_test.cpp tests/tech_test.cpp tests/offensive_test.cpp tests/strain_test.cpp tests/standing_test.cpp tests/prototypes_test.cpp)
 	target_include_directories(crsim_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
 	target_link_libraries(crsim_tests PRIVATE crsim)
 	target_compile_definitions(crsim_tests PRIVATE CR_QUEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/quests")
@@ -132,12 +136,12 @@ if(CR_BUILD_GAME AND EMSCRIPTEN)
 		src/game/game_app.h src/game/game_app.cpp src/game/game_touch.cpp
 		src/game/meshes.h src/game/meshes.cpp
 		src/game/map_view.h src/game/map_view.cpp
-		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp
+		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp src/game/hud_sortie.cpp src/game/game_sortie.cpp
 		src/game/hud_endgame.cpp src/game/hud_ranger.cpp src/game/hud_menu.cpp src/game/hud_wing.cpp src/game/hud_exchange.cpp src/game/hud_salvage.cpp src/game/hud_tech.cpp src/game/hud_standing.cpp
 		src/game/menu_screens.cpp src/game/market_screen.cpp src/game/shop_screen.cpp src/game/subnet_screen.cpp src/game/hud_shop.cpp
 		src/game/effects.h src/game/effects.cpp
 		src/game/battle_view.h src/game/battle_view.cpp
-		src/game/rift_view.h src/game/rift_view.cpp
+		src/game/rift_view.h src/game/rift_view.cpp src/game/ground_lines.h src/game/sortie_view.h src/game/sortie_view.cpp
 		web/src/backend.h web/src/backend.cpp
 		web/src/scene_plan.h web/src/scene_plan.cpp
 		web/src/web_gpu.h web/src/web_gpu.cpp
@@ -201,12 +205,12 @@ elseif(CR_BUILD_GAME)
 		src/game/game_app.h src/game/game_app.cpp src/game/game_touch.cpp
 		src/game/meshes.h src/game/meshes.cpp
 		src/game/map_view.h src/game/map_view.cpp
-		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp
+		src/game/hud.h src/game/hud.cpp src/game/hud_style.h src/game/hud_icons.h src/game/hud_icons.cpp src/game/hud_jobs.cpp src/game/hud_rift.cpp src/game/hud_sortie.cpp src/game/game_sortie.cpp
 		src/game/hud_endgame.cpp src/game/hud_ranger.cpp src/game/hud_menu.cpp src/game/hud_wing.cpp src/game/hud_exchange.cpp src/game/hud_salvage.cpp src/game/hud_tech.cpp src/game/hud_standing.cpp
 		src/game/menu_screens.cpp src/game/market_screen.cpp src/game/shop_screen.cpp src/game/subnet_screen.cpp src/game/hud_shop.cpp
 		src/game/effects.h src/game/effects.cpp
 		src/game/battle_view.h src/game/battle_view.cpp
-		src/game/rift_view.h src/game/rift_view.cpp
+		src/game/rift_view.h src/game/rift_view.cpp src/game/ground_lines.h src/game/sortie_view.h src/game/sortie_view.cpp
 		# fxforge's gamegui host and 2D painter
 		${fxforge_SOURCE_DIR}/src/editor/gui_host.cpp
 		${fxforge_SOURCE_DIR}/src/editor/draw2d.cpp)

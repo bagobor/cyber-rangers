@@ -61,21 +61,9 @@ float nearness(const std::vector<int>& hops, int subnet)
 	return far <= 1 ? 1.f : std::clamp(1.f - float(h - 1) / float(far - 1), 0.f, 1.f);
 }
 
-int pick(Rng& r, const std::array<float, kSalvage>& weights)
-{
-	float sum = 0.f;
-	for (float x : weights) sum += x;
-	float at = r.uniform() * sum;
-	for (int k = 0; k < kSalvage; ++k) {
-		at -= weights[size_t(k)];
-		if (at < 0.f) return k;
-	}
-	return kSalvage - 1;
-}
-
 void fill(PacketField& f, Rng& r, int units, const std::array<float, kSalvage>& mix)
 {
-	for (int i = 0; i < units; ++i) ++f.units[size_t(pick(r, mix))];
+	for (int i = 0; i < units; ++i) ++f.units[size_t(detail::pickSalvage(r, mix))];
 }
 
 /// The field here, made when there is none.
@@ -299,6 +287,25 @@ bool analyseSalvage(World& w, int agent, std::string* why)
 
 // --- the network's fields ------------------------------------------------------
 
+int detail::pickSalvage(Rng& r, const std::array<float, kSalvage>& weights)
+{
+	float sum = 0.f;
+	for (float x : weights) sum += x;
+	float at = r.uniform() * sum;
+	for (int k = 0; k < kSalvage; ++k) {
+		at -= weights[size_t(k)];
+		if (at < 0.f) return k;
+	}
+	return kSalvage - 1;
+}
+
+std::array<float, kSalvage> detail::salvageMix(const World& w, int subnet)
+{
+	return mixFor(nearDeep(w, subnet));
+}
+
+float detail::nearDeep(const World& w, int subnet) { return nearness(hopsFromDeep(w), subnet); }
+
 void detail::seedPackets(World& w)
 {
 	w.fields.clear();
@@ -353,7 +360,7 @@ void detail::updatePackets(World& w)
 		for (int i = 0; i < n; ++i) {
 			std::array<float, kSalvage> left{};
 			for (int k = 0; k < kSalvage; ++k) left[size_t(k)] = float(f.units[size_t(k)]);
-			const int k = pick(r, left);
+			const int k = detail::pickSalvage(r, left);
 			--f.units[size_t(k)];
 			++got[size_t(k)];
 			++a.salvage[size_t(k)];

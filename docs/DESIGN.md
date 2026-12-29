@@ -2692,3 +2692,59 @@ the share of hubs with no cargo worth 20 credits a cycle one jump away:
 - **Smuggling** keeps its lead over deliveries at cycles 0, 25, 50 and 150. At cycle 100, with 12
   jobs in the sample, it falls to 95 a cycle against 388.
 - **Older saves** keep the goods their hubs make. Their Rangers turn choosy.
+
+## Sorties
+
+A sortie is a live flight inside one subnet, with the rift's controls. The subnet panel's FLY IN
+button starts it: the rig must be in the subnet, no hostile may share it, and the subnet must be
+neither deep nor quarantined. A subnet can be flown again 8 cycles later (`kSortieRefill`). The rules live in
+`src/sim/sortie.{h,cpp}` and `sortie_sector.cpp`, on the flight code rifts use (`flight.h`).
+
+- **The sector** is a floor of 120 by 80 units with walls, a landmark for each server, and packet
+  clusters of 4 units or more, 30 units or more from the gate. It holds up to 20 units of the
+  subnet's real packet field, and 2 more a grade. Loose salvage tops a poorer floor up to 12, in the
+  same common kinds everywhere. Fog covers what the rig has not come within 14 units of.
+- **Towing.** Flying over a cluster hooks it. A rig tows three at most, and each takes 12% off its
+  speed. A hit on the hull shakes the last one loose. The gate loads them into the hold.
+- **Alert** climbs a level each 30 seconds, up to 5, then a pack comes each 20 seconds. Packs at
+  grade 0: 3 drones; 3 and a sentinel; 5 and a sentinel; 4 and two sentinels; 4 and a Warden; after
+  that 4 and two sentinels. Each grade adds a drone and a sentinel to a pack, and past grade 0 one
+  sentinel more. Half the clusters have a turret, and every second grade guards one more.
+- **Grade** is infection × 4, plus the dug-in level, plus one per 150 cycles of war, plus up to 3
+  for nearness to the Deep Subnet, 0 to 8. Fields near it hold the dearest salvage, so the best pay
+  comes with danger. The rig does not count, so a better rig makes flights easier. The panel shows
+  the rifts' risk word.
+- **Leaving.** 1.5 seconds in the gate cost nothing. Jacking out loses the clusters in tow and a
+  tenth of the hull. A crash restores the last snapshot and leaves the field as it was. The flight
+  ends the cycle.
+- **The foundry** (Iron-Nodes subnets). Docking at its pad starts 45 seconds of work and raises the
+  alert by one. It works with the rig within 12 units, and packs go for it. While it works, packs
+  bring one extra sentinel every second grade, no more. Its hull grows with the daemons' hits and by
+  half its base for each grade. A finished part goes to the nearest hub with a project (12 units and
+  3 standing) or into the rig (its most worn part like new and a quarter of the hull). Both take 5
+  points off the subnet's infection.
+- **Saves** are version 20: the cycle each subnet was last flown, and a part still to be given.
+
+`tools/balance/sortie_pay.cpp 100`: a new pilot's rig on autopilot, salvage at its best buyer, a
+crash counted as nothing. A front subnet is the one nearest the Deep Subnet.
+
+| Flight | Infection | Grade | Median pay | Crashes | Hull left | Seconds | Foundry built |
+|---|---|---|---|---|---|---|---|
+| Rim, no field | 0% | 0 | 246 | 0% | 100% | 69 | |
+| Front, no field | 0% | 3 | 249 | 4% | 59% | 75 | |
+| Rim, field | 0% | 0 | 425 | 0% | 100% | 75 | |
+| Rim, field | 50% | 2 | 492 | 0% | 74% | 90 | |
+| Middle, field | 0% | 2 | 829 | 3% | 75% | 88 | |
+| Middle, field | 25% | 3 | 841 | 12% | 43% | 87 | |
+| Front, field | 0% | 3 | 1,128 | 8% | 37% | 87 | |
+| Front, field | 25% | 4 | 1,012 | 12% | 27% | 78 | |
+| Front, field | 50% | 5 | 617 | 30% | 11% | 60 | |
+| Front, field | 75% | 6 | 0 | 52% | 0% | 54 | |
+| Rim, foundry | 0% | 0 | 407 | 0% | 100% | 125 | 100% |
+| Rim, foundry | 75% | 3 | 252 | 10% | 37% | 95 | 57% |
+| Front, foundry | 0% | 3 | 684 | 5% | 44% | 102 | 67% |
+
+A delivery makes 575 a cycle and CAPTURE 90 to 200. The part comes on top of the pay: 408 credits
+of goods for the hub's project, or 36 credits of hull work and one part like new. The autopilot
+flies straight lines and knows the walls, so a player takes longer than these times. Before
+nearness counted, the best pay came at the front's grades 1 to 4, where a new pilot never crashed.

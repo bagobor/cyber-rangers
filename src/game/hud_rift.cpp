@@ -15,21 +15,11 @@ namespace {
 
 const glm::vec4 kViolet{ 0.8f, 0.45f, 1.f, 1.f };
 
-std::string clock(float seconds)
-{
-	const int s = int(std::ceil(std::max(0.f, seconds)));
-	char buf[16];
-	std::snprintf(buf, sizeof buf, "%d:%02d", s / 60, s % 60);
-	return buf;
-}
-
-glm::vec2 centre(const fx::Box& b) { return { (b.x0 + b.x1) * 0.5f, (b.y0 + b.y1) * 0.5f }; }
-
 } // namespace
 
 void Hud::drawSticks(fx::Painter& p, const fx::Box& area)
 {
-	if (!touch || !rift || rift->over()) return;
+	if (!touch || !fight() || fight()->over()) return;
 	auto draw = [&](const Stick& s, glm::vec2 rest, glm::vec4 c, bool firing) {
 		if (!s.on) {
 			// where the thumb goes: a faint base in its half of the screen
@@ -52,55 +42,34 @@ void Hud::drawSticks(fx::Painter& p, const fx::Box& area)
 	draw(aimStick, { area.x1 - 150.f, y }, ui::warn, aimStick.on && aimed >= kFireDeflect);
 }
 
-void Hud::drawRift(fx::Painter& p, const fx::Box& area)
+/// The battles' bars under the rig and every daemon: hull, then the thinner firewall or shield.
+void Hud::flightBars(fx::Painter& p, const fx::Box& area, const RiftView::Shown& shown)
 {
-	const RiftRun& r = *rift;
-	char buf[160];
-
-	// the battles' bars under the rig and every daemon: hull, then the thinner firewall or
-	// shield. The boss and a Warden have theirs at the top of the screen.
-	if (riftView) {
-		auto bars = [&](glm::vec2 pos, float radius, float w, float hull, glm::vec4 c, float shield) {
-			glm::vec2 at, mid;
-			if (!riftView->project(RiftView::toWorld(pos + glm::vec2(0.f, radius + 0.5f)), area, at) ||
-				!riftView->project(RiftView::toWorld(pos), area, mid))
-				return;
-			at.x = mid.x;	// straight below, where the camera's perspective leans too
-			bar(p, { at.x - w * 0.5f, at.y, at.x + w * 0.5f, at.y + 4.f }, hull, c);
-			if (shield >= 0.f) bar(p, { at.x - w * 0.5f, at.y + 5.f, at.x + w * 0.5f, at.y + 7.f }, shield, ui::cyan);
-		};
-		for (const RiftEnemy& e : r.enemies) {
-			if (!e.active() || e.boss || e.kind == RiftFoe::Warden) continue;
-			const float w = e.kind == RiftFoe::Drone ? 24.f : e.kind == RiftFoe::Turret ? 34.f : 44.f;
-			bars(e.pos, e.radius, w, e.hp / e.maxHp, ui::bad, e.shielded() ? e.shield[0] / e.maxShield[0] : -1.f);
-		}
-		if (r.hull > 0.f) bars(r.pos, 0.9f, 44.f, r.hull / r.maxHull, ui::good, r.maxFirewall > 0.f ? r.firewall / r.maxFirewall : -1.f);
-	}
-
-	// top bar
-	const fx::Box top{ area.x0, area.y0, area.x1, area.y0 + 40.f };
-	m_panels.push_back(top);
-	p.rect(top, glm::vec4(0.03f, 0.01f, 0.05f, 0.92f));
-	p.rect({ top.x0, top.y1 - 1.f, top.x1, top.y1 }, ui::withAlpha(kViolet, 0.7f));
-	float x = top.x0 + 16.f;
-	auto item = [&](const std::string& label, const std::string& value, glm::vec4 c) {
-		p.text({ x, top.y0 + 4.f, x + 200.f, top.y0 + 18.f }, label, ui::dim, fx::Align::Left, true);
-		p.text({ x, top.y0 + 17.f, x + 200.f, top.y1 - 3.f }, value, c);
-		x += std::max(p.textWidth(value), p.textWidth(label, true)) + 28.f;
+	if (!riftView) return;
+	const RiftRun& r = *fight();
+	// the boss and a Warden have theirs at the top of the screen
+	auto bars = [&](glm::vec2 pos, float radius, float w, float hull, glm::vec4 c, float shield) {
+		glm::vec2 at, mid;
+		if (!riftView->project(RiftView::toWorld(pos + glm::vec2(0.f, radius + 0.5f)), area, at) ||
+			!riftView->project(RiftView::toWorld(pos), area, mid))
+			return;
+		at.x = mid.x;	// straight below, where the camera's perspective leans too
+		bar(p, { at.x - w * 0.5f, at.y, at.x + w * 0.5f, at.y + 4.f }, hull, c);
+		if (shield >= 0.f) bar(p, { at.x - w * 0.5f, at.y + 5.f, at.x + w * 0.5f, at.y + 7.f }, shield, ui::cyan);
 	};
-	const std::string title = std::string(r.kind == RiftKind::Carrier ? "CARRIER RIFT  " : "ZERO-DAY RIFT  ") + gradeName(r.grade);
-	p.text({ x, top.y0, x + 300.f, top.y1 }, title, ui::gradeColor(r.grade));
-	x += p.textWidth(title) + 32.f;
-	item("Subnet", m_w.subnets[size_t(r.subnet)].name, ui::text);
-	item("Wave", r.exitOpen ? "clear" : r.wave == 0 ? "incoming" : std::to_string(r.wave) + " / " + std::to_string(r.waves), ui::text);
-	const int left = int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; }));
-	item("Daemons", std::to_string(left), left ? ui::bad : ui::good);
-	item("Shards", thousands(r.shardCredits) + " cr", ui::warn);
-	if (r.won) item("Rift", "won, stable", ui::good);
-	else item("Collapse in", clock(r.timeLeft()), r.timeLeft() < 15.f ? ui::bad : ui::text);
-	if (riftAutopilot) p.text({ x, top.y0, top.x1 - 16.f, top.y1 }, "AUTOPILOT", ui::cyan, fx::Align::Right);
+	for (const RiftEnemy& e : r.enemies) {
+		if (!e.active() || e.boss || (e.kind == RiftFoe::Warden && !sortie) || (shown && !shown(e.pos))) continue;
+		const float w = e.kind == RiftFoe::Drone ? 24.f : e.kind == RiftFoe::Turret ? 34.f : 44.f;
+		bars(e.pos, e.radius, w, e.hp / e.maxHp, ui::bad, e.shielded() ? e.shield[0] / e.maxShield[0] : -1.f);
+	}
+	if (r.hull > 0.f) bars(r.pos, 0.9f, 44.f, r.hull / r.maxHull, ui::good, r.maxFirewall > 0.f ? r.firewall / r.maxFirewall : -1.f);
+}
 
-	// the rig, bottom left
+/// The rig's hull, firewall and guns, bottom left.
+void Hud::flightRig(fx::Painter& p, const fx::Box& area)
+{
+	const RiftRun& r = *fight();
+	char buf[160];
 	const fx::Box rb{ area.x0 + 12.f, area.y1 - 140.f, area.x0 + 332.f, area.y1 - 12.f };
 	panel(p, rb, "Rig");
 	if (const Agent& me = m_w.me(); me.corruption > 0.f) {
@@ -134,8 +103,12 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 			y += 16.f;
 		}
 	}
+}
 
-	// the controls, bottom right
+/// The keys or the touch buttons and the way out, bottom right.
+void Hud::flightControls(fx::Painter& p, const fx::Box& area, const std::string& leave, bool hot)
+{
+	const RiftRun& r = *fight();
 	const fx::Box cb{ area.x1 - 262.f, area.y1 - 140.f, area.x1 - 12.f, area.y1 - 12.f };
 	panel(p, cb, "Controls");
 	{
@@ -158,9 +131,42 @@ void Hud::drawRift(fx::Painter& p, const fx::Box& area)
 				y += 14.f;
 			}
 		}
-		const std::string leave = r.won ? "LEAVE THE RIFT" : "JACK OUT";
-		if (!r.over() && button(p, { in.x0, in.y1 - 24.f, in.x1, in.y1 }, touch ? leave : leave + "  [Esc]", true, r.won) && onLeaveRift) onLeaveRift();
+		if (!r.over() && button(p, { in.x0, in.y1 - 24.f, in.x1, in.y1 }, touch ? leave : leave + "  [Esc]", true, hot) && onLeaveRift) onLeaveRift();
 	}
+}
+
+void Hud::drawRift(fx::Painter& p, const fx::Box& area)
+{
+	const RiftRun& r = *rift;
+	char buf[160];
+
+	flightBars(p, area);
+
+	// top bar
+	const fx::Box top{ area.x0, area.y0, area.x1, area.y0 + 40.f };
+	m_panels.push_back(top);
+	p.rect(top, glm::vec4(0.03f, 0.01f, 0.05f, 0.92f));
+	p.rect({ top.x0, top.y1 - 1.f, top.x1, top.y1 }, ui::withAlpha(kViolet, 0.7f));
+	float x = top.x0 + 16.f;
+	auto item = [&](const std::string& label, const std::string& value, glm::vec4 c) {
+		p.text({ x, top.y0 + 4.f, x + 200.f, top.y0 + 18.f }, label, ui::dim, fx::Align::Left, true);
+		p.text({ x, top.y0 + 17.f, x + 200.f, top.y1 - 3.f }, value, c);
+		x += std::max(p.textWidth(value), p.textWidth(label, true)) + 28.f;
+	};
+	const std::string title = std::string(r.kind == RiftKind::Carrier ? "CARRIER RIFT  " : "ZERO-DAY RIFT  ") + gradeName(r.grade);
+	p.text({ x, top.y0, x + 300.f, top.y1 }, title, ui::gradeColor(r.grade));
+	x += p.textWidth(title) + 32.f;
+	item("Subnet", m_w.subnets[size_t(r.subnet)].name, ui::text);
+	item("Wave", r.exitOpen ? "clear" : r.wave == 0 ? "incoming" : std::to_string(r.wave) + " / " + std::to_string(r.waves), ui::text);
+	const int left = int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; }));
+	item("Daemons", std::to_string(left), left ? ui::bad : ui::good);
+	item("Shards", thousands(r.shardCredits) + " cr", ui::warn);
+	if (r.won) item("Rift", "won, stable", ui::good);
+	else item("Collapse in", clock(r.timeLeft()), r.timeLeft() < 15.f ? ui::bad : ui::text);
+	if (riftAutopilot) p.text({ x, top.y0, top.x1 - 16.f, top.y1 }, "AUTOPILOT", ui::cyan, fx::Align::Right);
+
+	flightRig(p, area);
+	flightControls(p, area, r.won ? "LEAVE THE RIFT" : "JACK OUT", r.won);
 
 	// banners
 	// below the boss bars; a Carrier's stack (two shields, hull, fury) runs deeper

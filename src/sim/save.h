@@ -42,7 +42,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 19;
+constexpr int kSaveVersion = 20;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

@@ -22,6 +22,8 @@ c++ -std=c++20 -O2 -Isrc -Ibuild/sim/_deps/glm-src tools/balance/levelling.cpp b
   ("Trade and big holds"). Rerun it after any change to markets, holds or contract pay.
 - `smuggling.cpp [SEEDS] [CREDITS] [BY_HAND]`: flies each posted delivery and smuggling run and counts
   scans, fines and cycles ("Smuggling pay"). Rerun it after any change to scans, daemons or contract pay.
+- `sortie_pay.cpp [SEEDS]`: what a sortie pays a new pilot's rig on autopilot, by place and grade, with
+  crashes, time and the foundry ("Sorties"). Rerun it after any change to sorties, rifts or salvage prices.
 - `network_size.cpp`: the war without the player on the test default and each campaign size.
 - `strain_fight.cpp RIG SWARMS MARK CYCLE [SEEDS] [STRAIN K]`: one rig against a pack, a strain
   forced on part of it (the long-range Purgers; `DODGE=0` ignores the shells' marks, `DODGE=0.4`

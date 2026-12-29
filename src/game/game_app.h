@@ -16,6 +16,7 @@
 #include "game/map_view.h"
 #include "game/meshes.h"
 #include "game/rift_view.h"
+#include "game/sortie_view.h"
 #include "sim/battle.h"
 #include "sim/endgame.h"
 #include "sim/quest.h"
@@ -122,6 +123,27 @@ private:
 	/// Jacks out of a running rift (its summary stays up), or closes a finished one.
 	void leaveRift();
 	void frameRift();
+	/// A rift run or a sortie: the player flies the rig.
+	bool flying() const { return m_rift || m_sortie; }
+	RiftRun* fight() { return m_rift ? &*m_rift : m_sortie ? &m_sortie->fight : nullptr; }
+	/// Fresh keys, sticks and aim as a flight starts.
+	void takeControls();
+	void leaveFight();
+	/// The bursts of one frame of a fight, where `shown` lets them be seen.
+	void fightEffects(const RiftRun& r, const RiftView::Shown& shown = {});
+	/// Flies into the subnet the rig is in.
+	void flySortie();
+	/// Jacks out of a running sortie (its summary stays up), or closes a finished one.
+	void leaveSortie();
+	/// Puts the summary away; the cycle the flight took ends.
+	void closeSortieReport();
+	void givePart(PartUse use);
+	/// Ends the cycle a sortie took once nothing stands in the way.
+	void sortieEndTick();
+	/// One frame of the sortie; returns the aim.
+	glm::vec2 sortieTick(float dt);
+	void frameSortie();
+	bool debugSortie(int subnet);
 	/// The player's controls this frame, or the autopilot's.
 	RiftInput riftInput();
 	/// A fresh network from `seed`, the screens reset.
@@ -133,7 +155,7 @@ private:
 	void startCampaign(const GenOptions& options, uint64_t seed);
 	std::string slotPath(const std::string& slot) const;
 	/// Only on the map: not in a battle, a rift or a console quest.
-	bool canSave() const { return !m_battle && !m_rift && !m_quest; }
+	bool canSave() const { return !m_battle && !flying() && !m_quest; }
 	/// `quiet`: no toast when it works (autosaves).
 	bool saveSlot(const std::string& slot, bool quiet);
 	bool loadSlot(const std::string& slot);
@@ -278,10 +300,14 @@ private:
 	float m_riftEndAge = 0.f;
 	std::optional<RiftRun> m_rift;		///< while the rig is inside a Zero-Day Rift
 	RiftView m_rview{ m_meshes };
+	std::optional<Sortie> m_sortie;		///< while the rig flies in a subnet
+	SortieView m_sview{ m_rview };
 	struct RiftKeys {
 		bool up = false, down = false, left = false, right = false, bomb = false;	///< keyboard, held
 		bool fire = false, bombMouse = false;										///< mouse buttons, held
 		bool autopilot = false;
+		bool mouseAims = false;			///< the mouse moved since the flight began
+		bool scriptAims = false;		///< a script's `aim` set the point
 		glm::vec2 stick{ 0.f };			///< touch: the move stick, length up to 1
 		glm::vec2 aimStick{ 0.f };		///< touch: the aim stick in screen space, length up to 1; 0 when lifted
 		glm::vec2 aimDir{ 0.f };		///< touch: the arena direction the aim stick last pointed; 0 = mouse aims

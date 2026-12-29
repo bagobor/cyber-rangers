@@ -1274,6 +1274,7 @@ Engage engageRisk(const World& w, bool ifUndocked)
 
 void endTurn(World& w)
 {
+	w.sortieEnd = {};
 	if (w.ending != Ending::None) return;
 	w.events.clear();
 	// decisions

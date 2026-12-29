@@ -287,6 +287,12 @@ violet to gold SSS). Fly there and press JACK IN in the subnet panel:
 | Esc | Jack out (keep the shards, lose a tenth of the hull); after the win, leave with everything |
 | Enter | Back to the network at once when the run is over |
 
+FLY IN in the subnet panel takes your rig into a live flight through the subnet, with the rift's
+controls. Fly over packet clusters to hook up to three and bring them to the gate, where they load
+into your hold; stay in the gate for a moment to leave. The defense grows every 30 seconds. In
+Iron-Nodes subnets, dock at the foundry's pad and guard it while it makes a part. Esc jacks out
+from anywhere: you lose the clusters in tow and a tenth of the hull.
+
 On a Mac touchpad the right button is a two-finger click, or Control-click when secondary click
 is off. Every right-button action has another way in: the JUMP HERE and PLOT ROUTE buttons on
 the map, a click on the arena in a battle, and Space in a rift. On a touch screen a long press

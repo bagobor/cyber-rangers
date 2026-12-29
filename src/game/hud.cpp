@@ -271,8 +271,9 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 		m_lastPanels = m_panels;
 		return;
 	}
-	if (rift) {
-		drawRift(p, area);
+	if (flying()) {
+		if (rift) drawRift(p, area);
+		else drawSortie(p, area);
 		drawSticks(p, area);
 		drawTip(p, area);
 		m_lastPanels = m_panels;
@@ -291,8 +292,9 @@ void Hud::drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in)
 	m_deciding = !m_ended && m_w.handshakeSent;
 	m_restoring = m_w.restore.pending && !quest && !m_ended && !m_deciding;
 	m_reporting = m_w.riftReport.pending && !quest && !m_ended && !m_deciding && !m_restoring;
-	m_confirming = !m_w.settled.empty() && !quest && !m_ended && !m_deciding && !m_restoring && !m_reporting;
-	if (quest || m_ended || m_deciding || rangerOpen || m_restoring || m_reporting || m_confirming || menu != Menu::None) m_in = &m_blocked;
+	m_sortieReporting = m_w.sortieReport.pending && !quest && !m_ended && !m_deciding && !m_restoring && !m_reporting;
+	m_confirming = !m_w.settled.empty() && !quest && !m_ended && !m_deciding && !m_restoring && !m_reporting && !m_sortieReporting;
+	if (quest || m_ended || m_deciding || rangerOpen || m_restoring || m_reporting || m_sortieReporting || m_confirming || menu != Menu::None) m_in = &m_blocked;
 
 	labels(p, area);
 	youTag(p, area);
@@ -338,6 +340,9 @@ void Hud::drawOverScreens(fx::Painter& p, const fx::Box& area, const UiInput& in
 	} else if (m_reporting) {
 		m_in = &in;
 		riftReportPanel(p, area);
+	} else if (m_sortieReporting) {
+		m_in = &in;
+		sortieReportPanel(p, area);
 	} else if (m_confirming) {
 		m_in = &in;
 		paidPanel(p, area);
@@ -754,7 +759,7 @@ fx::Box Hud::subnetBody(const fx::Box& box)
 
 bool Hud::subnetShown()
 {
-	if (battle || rift) return false;
+	if (battle || flying()) return false;
 	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) return false;
 	if (selected < 0) selected = m_w.me().travelling() ? m_w.me().destination : m_w.me().subnet;
 	return selected >= 0 && selected < int(m_w.subnets.size());
@@ -1247,7 +1252,7 @@ std::vector<std::pair<std::string, std::string>> Hud::dockTabs()
 
 bool Hud::marketShown()
 {
-	if (battle || rift || m_w.me().docked < 0) return false;
+	if (battle || flying() || m_w.me().docked < 0) return false;
 	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) return false;
 	dockTabs();
 	return m_tab == "market";
@@ -1255,7 +1260,7 @@ bool Hud::marketShown()
 
 bool Hud::shopShown()
 {
-	if (battle || rift || m_w.me().docked < 0) return false;
+	if (battle || flying() || m_w.me().docked < 0) return false;
 	if (menu == Menu::Title || menu == Menu::NewGame || (menu != Menu::None && m_menuFrom == Menu::Title)) return false;
 	dockTabs();
 	return m_tab == "shop";
@@ -1264,7 +1269,7 @@ bool Hud::shopShown()
 bool Hud::panelsBlocked() const
 {
 	return quest || rangerOpen || menu != Menu::None || m_w.ending != Ending::None || m_w.handshakeSent || m_w.restore.pending ||
-		m_w.riftReport.pending || !m_w.settled.empty();
+		m_w.riftReport.pending || m_w.sortieReport.pending || !m_w.settled.empty();
 }
 
 void Hud::dockPanel(fx::Painter& p, const fx::Box& b)

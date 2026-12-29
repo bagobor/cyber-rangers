@@ -10,6 +10,7 @@
 
 #include <render/camera.h>
 
+#include <functional>
 #include <vector>
 
 namespace cr {
@@ -27,13 +28,22 @@ public:
 	/// A Carrier's shield layer as a shell round it, in world units: the outer one wide, the inner one close.
 	static float shieldRadius(const RiftEnemy& e, int layer) { return e.radius * kScale * (layer == 0 ? 1.35f : 1.08f); }
 
-	/// Frames the arena inside `free` (window units) of the view `vp`.
-	void frame(const RiftRun& r, const fx::Box& vp, const fx::Box& free);
+	/// Frames the floor `half` to each side of `centre` inside `free` (window units) of the view `vp`.
+	void frame(glm::vec2 centre, glm::vec2 half, const fx::Box& vp, const fx::Box& free);
 	/// `r`: the run on screen, if any; its state sets how fast the floor's data flows.
 	void update(float dt, const RiftRun* r = nullptr);
 
 	/// `aim`: the arena point the guns point at.
 	void build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
+
+	/// Whether a point of the floor may be seen; empty when all of it may.
+	using Shown = std::function<bool(glm::vec2)>;
+	/// The rig with its aim, the daemons and every shot, on whatever floor lies under them.
+	void actors(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std::vector<fx::LineVertex>& lines, const Shown& shown = {}) const;
+	/// One mesh: its body, and its neon trim in `trimColor`.
+	void put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
+		glm::vec4 bodyTint = glm::vec4(1.f)) const;
+	const Meshes& meshes() const { return m_meshes; }
 
 	bool project(glm::vec3 p, const fx::Box& vp, glm::vec2& out) const { return projectPoint(camera, p, vp, out); }
 	/// The arena point under a point in window units.
@@ -45,8 +55,6 @@ private:
 	/// Carrier rift), which flash when a wave comes in, warn before the next one,
 	/// glitch and crack as the collapse clock runs down and calm once the exit opens.
 	void backdrop(const RiftRun& r, fx::RenderList& list, std::vector<fx::LineVertex>& lines) const;
-	void put(fx::RenderList& list, uint32_t id, const Shape& s, const glm::mat4& m, glm::vec4 trimColor, float glow,
-		glm::vec4 bodyTint = glm::vec4(1.f)) const;
 
 	static constexpr uint32_t kGroundId = 600000u;
 	static constexpr uint32_t kShipId = 600001u;

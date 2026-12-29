@@ -6,6 +6,8 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 
@@ -78,6 +80,15 @@ inline std::string thousands(int v)
 
 /// "1 cycle", "3 cycles"
 inline std::string count(int n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
+
+inline glm::vec2 centre(const fx::Box& b) { return { (b.x0 + b.x1) * 0.5f, (b.y0 + b.y1) * 0.5f }; }
+
+/// Seconds as 1:05, rounded up.
+inline std::string clock(float seconds)
+{
+	const int s = int(std::ceil(std::max(0.f, seconds)));
+	return std::to_string(s / 60) + (s % 60 < 10 ? ":0" : ":") + std::to_string(s % 60);
+}
 
 inline fx::Box row(const fx::Box& b, float y, float h) { return { b.x0, y, b.x1, y + h }; }
 

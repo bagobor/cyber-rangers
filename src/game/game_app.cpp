@@ -321,7 +321,10 @@ bool GameApp::init(const GameOptions& o, std::string& error)
 	m_hud.onStartQuest = [this](int contract) { startQuestConsole(contract); };
 	m_hud.onCloseQuest = [this] { closeQuestConsole(); };
 	m_hud.onDive = [this] { diveRift(); };
-	m_hud.onLeaveRift = [this] { leaveRift(); };
+	m_hud.onFly = [this] { flySortie(); };
+	m_hud.onLeaveRift = [this] { leaveFight(); };
+	m_hud.onUsePart = [this](PartUse use) { givePart(use); };
+	m_hud.onCloseSortie = [this] { closeSortieReport(); };
 	m_hud.onRiftBomb = [this] { m_keys.bombTap = 0.3f; };
 	m_hud.onRiftAutopilot = [this] { m_hud.riftAutopilot = m_keys.autopilot = !m_keys.autopilot; };
 	m_hud.onHandshake = [this] { handshake(); };
@@ -408,10 +411,12 @@ void GameApp::resetScreens()
 	m_battle.reset();
 	m_quest.reset();
 	m_rift.reset();
+	m_sortie.reset();
 	m_hud.battle = nullptr;
 	m_hud.battleView = nullptr;
 	m_hud.quest = nullptr;
 	m_hud.rift = nullptr;
+	m_hud.sortie = nullptr;
 	m_hud.riftView = nullptr;
 	m_hud.rangerOpen = false;
 	m_reframe = false;
@@ -487,7 +492,7 @@ bool GameApp::saveSlot(const std::string& slot, bool quiet)
 
 bool GameApp::loadSlot(const std::string& slot)
 {
-	if (m_battle || m_rift || m_quest) return false;
+	if (m_battle || flying() || m_quest) return false;
 	World w;
 	std::string why;
 	if (!loadFromFile(slotPath(slot), w, &why)) {
@@ -500,6 +505,12 @@ bool GameApp::loadSlot(const std::string& slot)
 	m_seed = m_world.seed;
 	m_playing = true;
 	m_hud.selected = m_world.me().travelling() ? m_world.me().destination : m_world.me().subnet;
+	// saved at a sortie's summary: the flight is over and its cycle still due
+	if (m_world.sortieEnd.cycleDue) {
+		m_world.sortieReport = {};
+		m_world.sortieReport.pending = true;
+		m_world.sortieReport.subnet = m_world.sortieEnd.subnet;
+	}
 	m_hud.menu = Hud::Menu::None;
 	frameMap(false, true);
 	m_hud.toast("Loaded " + m_world.me().name + ", cycle " + std::to_string(m_world.cycle));
@@ -553,7 +564,7 @@ void GameApp::endWarNow(bool terminate)
 
 void GameApp::endTurnAnimated()
 {
-	if (m_map.animating() || m_battle || m_quest || m_rift || m_world.pendingBattle >= 0 || campaignHeld()) return;
+	if (m_map.animating() || m_battle || m_quest || flying() || m_world.pendingBattle >= 0 || campaignHeld()) return;
 	m_map.beforeTurn(m_world);
 	const auto charted = [&] { return std::count_if(m_world.charts.begin(), m_world.charts.end(), [](Chart c) { return c != Chart::Hidden; }); };
 	const auto before = charted();
@@ -736,8 +747,8 @@ void GameApp::flightTick()
 {
 	if (!m_flying || m_map.animating()) return;
 	// a fight, a summary to read or the end of the war: the player takes over
-	if (m_battle || m_rift || m_quest || campaignHeld() || !m_world.me().travelling() || m_hud.settledOpen() || m_hud.restoreOpen() ||
-		m_hud.riftReportOpen()) {
+	if (m_battle || flying() || m_quest || campaignHeld() || !m_world.me().travelling() || m_hud.settledOpen() || m_hud.restoreOpen() ||
+		m_hud.riftReportOpen() || m_hud.sortieReportOpen()) {
 		m_flying = false;
 		return;
 	}
@@ -750,22 +761,27 @@ void GameApp::flightTick()
 
 void GameApp::diveRift()
 {
-	if (m_rift || m_battle || m_quest || m_map.animating()) return;
+	if (flying() || m_battle || m_quest || m_map.animating()) return;
 	std::string why;
 	if (!canDive(m_world, &why)) {
 		m_hud.toast(why, true);
 		return;
 	}
 	m_rift = startRift(m_world);
+	m_hud.rift = &*m_rift;
+	takeControls();
+	frameRift();
+}
+
+void GameApp::takeControls()
+{
 	m_keys = RiftKeys{};
 	m_hud.moveStick = m_hud.aimStick = Hud::Stick{};
-	m_keys.aim = m_rift->pos + glm::vec2(4.f, 0.f);
+	m_keys.aim = fight()->pos + glm::vec2(4.f, 0.f);
 	m_keys.lastMouse = m_ui.mouse;
-	m_hud.rift = &*m_rift;
 	m_hud.riftView = &m_rview;
 	m_hud.riftAutopilot = false;
 	m_riftEndAge = 0.f;
-	frameRift();
 }
 
 void GameApp::leaveRift()
@@ -788,13 +804,13 @@ void GameApp::frameRift()
 	if (!m_rift) return;
 	// the HUD covers a strip at the top and two panels at the bottom
 	const fx::Box vp = view();
-	m_rview.frame(*m_rift, vp, { vp.x0 + 8.f, vp.y0 + 84.f, vp.x1 - 8.f, vp.y1 - 150.f });
+	m_rview.frame(glm::vec2(0.f), m_rift->half, vp, { vp.x0 + 8.f, vp.y0 + 84.f, vp.x1 - 8.f, vp.y1 - 150.f });
 }
 
 RiftInput GameApp::riftInput()
 {
-	const RiftRun& r = *m_rift;
-	if (m_keys.autopilot) return riftAutopilot(r);
+	const RiftRun& r = *fight();
+	if (m_keys.autopilot) return m_sortie ? sortieAutopilot(*m_sortie) : riftAutopilot(r);
 	RiftInput in;
 	in.move = { float(m_keys.right) - float(m_keys.left), float(m_keys.down) - float(m_keys.up) };
 	if (m_keys.stick != glm::vec2(0.f)) in.move = m_keys.stick;
@@ -808,11 +824,17 @@ RiftInput GameApp::riftInput()
 			m_keys.aimDir = glm::normalize(g - r.pos);
 	}
 	if (m_ui.mouse != m_keys.lastMouse && !mouseFromTouch()) {
+		m_keys.aimDir = glm::vec2(0.f);	// the mouse aims again
+		m_keys.mouseAims = true;
+	}
+	// a sortie's camera moves with the rig: the point under a still mouse moves too
+	if (m_keys.mouseAims && (m_sortie || m_ui.mouse != m_keys.lastMouse)) {
 		glm::vec2 g;
 		if (m_rview.ground(m_ui.mouse, view(), g)) m_keys.aim = g;
-		m_keys.aimDir = glm::vec2(0.f);	// the mouse aims again
 	}
 	m_keys.lastMouse = m_ui.mouse;
+	// until something aims, a sortie's guns point where the rig flies: its start is soon far behind
+	if (m_sortie && !m_keys.mouseAims && !m_keys.scriptAims && in.move != glm::vec2(0.f)) m_keys.aimDir = glm::normalize(in.move);
 	// a stick holds its direction as the rig moves; a logic-bomb homes on the daemon nearest the
 	// point kStickAimReach ahead
 	in.aim = m_keys.aimDir != glm::vec2(0.f) ? r.pos + m_keys.aimDir * kStickAimReach : m_keys.aim;
@@ -852,7 +874,7 @@ void GameApp::onCursor(double x, double y)
 
 fx::OrbitCamera* GameApp::panCamera()
 {
-	if (m_rift || m_quest || m_hud.menu != Hud::Menu::None) return nullptr;
+	if (flying() || m_quest || m_hud.menu != Hud::Menu::None) return nullptr;
 	if (m_battle) return &m_bview.camera;
 	return campaignHeld() ? nullptr : &m_map.camera;
 }
@@ -917,7 +939,7 @@ void GameApp::clampPan()
 void GameApp::onButton(int button, bool down)
 {
 	m_checkSave = 2;	// a panel takes the click in this frame's draw, or the next
-	if (m_rift) {
+	if (flying()) {
 		if (button == 0) {
 			m_ui.down = down;
 			if (down) {
@@ -1011,7 +1033,7 @@ void GameApp::onButton(int button, bool down)
 
 void GameApp::onScroll(double dy)
 {
-	if (m_rift) return;
+	if (flying()) return;
 	if (m_hud.overPanel(m_ui.mouse)) {
 		if (!m_battle) m_hud.scroll(float(dy));
 		return;
@@ -1056,7 +1078,7 @@ void GameApp::onKey(int key, bool down)
 {
 	if (down) m_checkSave = 2;
 	// arrows pan the camera while held (WASD too on the map; in battle A is the autopilot)
-	if (!m_rift) {
+	if (!flying()) {
 		const bool wasd = !m_battle;
 		switch (key) {
 		case GLFW_KEY_LEFT: m_pan.left = down; break;
@@ -1072,10 +1094,10 @@ void GameApp::onKey(int key, bool down)
 	}
 	if (down && (key == GLFW_KEY_F5 || key == GLFW_KEY_F9) && !canSave()) {
 		m_hud.toast(std::string(key == GLFW_KEY_F5 ? "Saving" : "Loading") + " waits until the " +
-			(m_battle ? "battle" : m_rift ? "rift run" : "console job") + " is over", true);
+			(m_battle ? "battle" : m_rift ? "rift run" : m_sortie ? "sortie" : "console job") + " is over", true);
 		return;
 	}
-	if (m_rift) {
+	if (flying()) {
 		switch (key) {
 		case GLFW_KEY_W:
 		case GLFW_KEY_UP: m_keys.up = down; break;
@@ -1092,9 +1114,9 @@ void GameApp::onKey(int key, bool down)
 		default: break;
 		}
 		if (!down) return;
-		if (key == GLFW_KEY_ESCAPE || (key == GLFW_KEY_ENTER && m_rift->over())) leaveRift();
+		if (key == GLFW_KEY_ESCAPE || (key == GLFW_KEY_ENTER && fight()->over())) leaveFight();
 		else if (key == GLFW_KEY_P) m_hud.riftAutopilot = m_keys.autopilot = !m_keys.autopilot;
-		else if (key == GLFW_KEY_F) frameRift();
+		else if (key == GLFW_KEY_F && m_rift) frameRift();
 		return;
 	}
 	// the new-game screen's text boxes edit and move the focus themselves
@@ -1158,6 +1180,11 @@ void GameApp::onKey(int key, bool down)
 	}
 	if (m_hud.riftReportOpen()) {
 		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) m_hud.closeRiftReport();
+		return;
+	}
+	if (m_hud.sortieReportOpen()) {
+		if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE || key == GLFW_KEY_ESCAPE) closeSortieReport();
+		else if (m_world.sortieEnd.partDue && (key == GLFW_KEY_1 || key == GLFW_KEY_2)) givePart(key == GLFW_KEY_1 ? PartUse::Hub : PartUse::Rig);
 		return;
 	}
 	if (m_hud.settledOpen()) {
@@ -1368,7 +1395,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 		int grade = 0;
 		if (in >> name && (grade = parseGrade(name)) < 0) return false;
 		const RiftKind kind = op == "carrier" ? RiftKind::Carrier : RiftKind::Standard;
-		if (m_battle || m_rift || m_quest) return false;
+		if (m_battle || flying() || m_quest) return false;
 		Agent& me = m_world.me();
 		me.docked = -1;
 		me.downTurns = 0;
@@ -1386,7 +1413,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 			else if ((grade = parseGrade(name)) < 0) return false;
 		}
 		if (kind.empty() && in >> kind && kind != "carrier") return false;
-		if (m_battle || m_rift || m_quest) return false;
+		if (m_battle || flying() || m_quest) return false;
 		const Agent& me = m_world.me();
 		const int i = riftIn(m_world, me.subnet);
 		if (i >= 0) m_world.rifts.erase(m_world.rifts.begin() + i);
@@ -1404,20 +1431,41 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 	} else if (op == "dive") {	// dive: into the rift in the rig's subnet
 		diveRift();
 		if (!m_rift) return false;
+	} else if (op == "sortie") {	// sortie [SUBNET]: (debug) fly into the subnet, or the one the rig is in
+		int subnet = m_world.me().subnet;
+		in >> subnet;
+		if (!debugSortie(subnet)) return false;
+	} else if (op == "foundry") {	// foundry SECONDS|lost: (debug) sortie: dock at the foundry, with so much of its work done
+		std::string how;
+		if (!m_sortie || !m_sortie->sector.foundry || !(in >> how)) return false;
+		m_sortie->fight.pos = *m_sortie->sector.foundry;
+		sortieStep(*m_sortie, RiftInput{});
+		if (how == "lost" && m_sortie->fight.lure) m_sortie->fight.lure->hull = 0.f;
+		else m_sortie->foundry.done = float(std::atof(how.c_str()));
+	} else if (op == "alert") {	// alert N: (debug) sortie: the alert climbs to N, with its packs
+		int n = 0;
+		if (!m_sortie || !(in >> n)) return false;
+		while (m_sortie->alert < std::min(n, kAlertMax)) {
+			m_sortie->nextPack = 0.f;
+			sortieStep(*m_sortie, RiftInput{});
+			if (m_sortie->over()) break;
+		}
 	} else if (op == "hold" || op == "release") {	// hold KEY / release KEY: keep a key down across frames
 		std::string name;
 		if (!(in >> name)) return false;
 		const int k = keyByName(name);
 		if (k < 0) return false;
 		onKey(k, op == "hold");
-	} else if (op == "aim") {	// aim X Y: rift: point the guns at an arena point
-		if (!m_rift || !(in >> m_keys.aim.x >> m_keys.aim.y)) return false;
-	} else if (op == "fire") {	// fire on|off: rift: hold the trigger
+	} else if (op == "aim") {	// aim X Y: rift, sortie: point the guns at a point of the floor
+		if (!flying() || !(in >> m_keys.aim.x >> m_keys.aim.y)) return false;
+		m_keys.scriptAims = true;
+		m_keys.mouseAims = false;
+	} else if (op == "fire") {	// fire on|off: rift, sortie: hold the trigger
 		std::string v;
-		if (!m_rift || !(in >> v)) return false;
+		if (!flying() || !(in >> v)) return false;
 		m_keys.fire = v == "on";
-	} else if (op == "autopilot") {	// autopilot: rift: the autopilot flies, or stops flying
-		if (!m_rift) return false;
+	} else if (op == "autopilot") {	// autopilot: rift, sortie: the autopilot flies, or stops flying
+		if (!flying()) return false;
 		m_hud.riftAutopilot = m_keys.autopilot = !m_keys.autopilot;
 	} else if (op == "handshake") {	// handshake: battle: broadcast the handshake to Warden Prime
 		if (!m_battle || !canHandshake(m_world, *m_battle)) return false;
@@ -1551,7 +1599,7 @@ bool GameApp::inputStep(const std::string& step, int& wait, std::string& shot)
 			onChar(c);
 		}
 	} else if (op == "skills") {	// skills: open or close the Ranger panel
-		if (m_battle || m_rift || m_quest) return false;
+		if (m_battle || flying() || m_quest) return false;
 		m_hud.rangerOpen = !m_hud.rangerOpen;
 	} else if (op == "learn") {	// learn SKILL: spend a point (targeting, evasion, systems, market, social, botnet)
 		std::string key;
@@ -1786,7 +1834,7 @@ void GameApp::frame(float dt, bool capture)
 	m_bview.update(battleDt);
 	if (m_battle) m_bview.steerYaws(*m_battle, battleDt);
 	if (m_stepping && !m_bview.animating()) m_stepping = false;
-	m_rview.update(dt, m_rift ? &*m_rift : nullptr);
+	m_rview.update(dt, fight());
 	m_hud.tick(dt);
 	glm::vec2 riftAim{ 0.f };
 	if (m_rift) {
@@ -1794,66 +1842,15 @@ void GameApp::frame(float dt, bool capture)
 		const RiftInput in = riftInput();
 		riftAim = in.aim;
 		riftAdvance(r, in, dt);
-		int sparks = 0, flares = 0, hullHits = 0;
-		// a Carrier's shield layers ripple like a battle firewall: the honeycomb shows
-		// where the shot met the layer and runs out from there (the effect's shell is
-		// kFlareShell across at scale 1); the inner layer in its own colour
-		constexpr float kFlareShell = 0.55f;
-		auto shell = [&](const RiftEvent& e) {
-			const RiftEnemy* c = nullptr;
-			for (const RiftEnemy& o : r.enemies)
-				if (o.alive && o.kind == e.foe && glm::length(o.pos - e.pos) < 0.5f) c = &o;
-			RiftEnemy probe;
-			probe.radius = c ? c->radius : 2.6f;
-			const glm::vec2 d = e.from - e.pos;
-			const float yaw = Effects::facing(glm::vec3(d.x, 0.f, d.y));
-			// the effect's cyan shell, turned to ui::shieldLayer[1] for the inner layer
-			const glm::vec4 tint = e.layer == 0 ? glm::vec4(1.f) : glm::vec4(1.55f, 0.59f, 1.f, 1.f);
-			return std::tuple(RiftView::shieldRadius(probe, e.layer) / kFlareShell, yaw, tint);
-		};
-		for (const RiftEvent& e : r.events) {
-			switch (e.type) {
-			case RiftEvent::Type::ShieldHit:
-				if (flares++ < 3) {
-					const auto [scale, yaw, tint] = shell(e);
-					m_effects.spawn("shield_flare", RiftView::toWorld(e.pos), 0.f, tint, scale, yaw);
-				}
-				break;
-			case RiftEvent::Type::Hit:
-				if (sparks++ < 4) m_effects.spawn("hit_spark", RiftView::toWorld(e.pos));
-				break;
-			case RiftEvent::Type::Kill: m_effects.spawn("purge_burst", RiftView::toWorld(e.pos)); break;
-			case RiftEvent::Type::PlayerHit:	// a spark, and a hull hit behind it once the firewall is down
-				m_effects.spawn("hit_spark", RiftView::toWorld(e.pos));
-				if (r.firewall <= 0.f && hullHits++ < 2) m_effects.spawn("hull_hit", RiftView::toWorld(e.pos), 0.f, glm::vec4(1.f), 0.8f);
-				break;
-			case RiftEvent::Type::ExitOpen: m_effects.spawn("liberation", RiftView::toWorld(e.pos, 0.f)); break;
-			case RiftEvent::Type::ShieldBreak: {
-				const auto [scale, yaw, tint] = shell(e);
-				m_effects.spawn("firewall_break", RiftView::toWorld(e.pos), 0.f, tint, scale, yaw);
-				break;
-			}
-			case RiftEvent::Type::Launch: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f), 0.f, glm::vec4(1.f), 1.6f); break;
-			case RiftEvent::Type::Radial: m_effects.spawn("purge_burst", RiftView::toWorld(e.pos, 0.2f), 0.f, ui::shock, 1.2f); break;
-			case RiftEvent::Type::Shock: m_effects.spawn("logic_blast", RiftView::toWorld(e.pos, 0.1f), 0.f, ui::shock, 2.2f); break;
-			case RiftEvent::Type::Rockets: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f), 0.f, ui::shock, 1.2f); break;
-			case RiftEvent::Type::RocketDown: m_effects.spawn("frag_burst", RiftView::toWorld(e.pos), 0.f, ui::shock, 0.5f); break;
-			case RiftEvent::Type::Fury:	// the fury rises: a blast that grows with it
-				m_effects.spawn("logic_blast", RiftView::toWorld(e.pos, 0.2f), 0.f, glm::mix(ui::shock, ui::bad, float(e.layer) / float(kCarrierFury)),
-					1.6f + 0.35f * float(e.layer));
-				break;
-			case RiftEvent::Type::Bomb: m_effects.spawn("muzzle_flash", RiftView::toWorld(e.pos, 0.2f), 0.f, weaponColor(Weapon::LogicBomb), 1.f); break;
-			case RiftEvent::Type::Blast: m_effects.spawn("logic_blast", RiftView::toWorld(e.pos, 0.1f), 0.f, glm::vec4(1.f), 1.f); break;
-			default: break;
-			}
-		}
-		if (r.outcome == RiftOutcome::Crashed && !r.finished) m_effects.spawn("rig_crash", RiftView::toWorld(r.pos));
+		fightEffects(r);
 		if (r.over() && !r.finished) finishRift(m_world, r);
 		// a moment to read the outcome, then back to the net and the rift summary
 		if (r.over() && (m_riftEndAge += dt) > kRiftEndHold) leaveRift();
+	} else if (m_sortie) {
+		riftAim = sortieTick(dt);
 	}
 	// hostiles engaged during the turn: fight once the rigs get there
-	if (!m_battle && !m_rift && m_world.pendingBattle >= 0 && !m_map.animating()) openBattle();
+	if (!m_battle && !flying() && m_world.pendingBattle >= 0 && !m_map.animating()) openBattle();
 	// the battle clock: the next round starts as soon as the last has played out
 	if (m_battle && !m_battlePaused && !m_battle->over() && !m_bview.animating()) {
 		if (m_battleAuto) aiPlot(*m_battle, m_battle->player);
@@ -1861,8 +1858,9 @@ void GameApp::frame(float dt, bool capture)
 	}
 	m_clickAge += dt;
 	flightTick();
-	m_hud.busy = m_rift ? false : m_battle ? m_bview.animating() : m_map.animating();
-	if (m_reframe && !m_map.animating() && !m_battle && !m_rift) {
+	sortieEndTick();
+	m_hud.busy = flying() ? false : m_battle ? m_bview.animating() : m_map.animating();
+	if (m_reframe && !m_map.animating() && !m_battle && !flying()) {
 		m_reframe = false;
 		frameMap(true);
 	}
@@ -1872,6 +1870,8 @@ void GameApp::frame(float dt, bool capture)
 	m_lines.clear();
 	if (m_rift) {
 		m_rview.build(*m_rift, riftAim, m_list, m_lines);
+	} else if (m_sortie) {
+		m_sview.build(m_world, *m_sortie, riftAim, m_list, m_lines);
 	} else if (m_battle) {
 		glm::vec2 hover;
 		const bool hovering = !m_hud.overPanel(m_ui.mouse) && m_bview.ground(m_ui.mouse, view(), hover);
@@ -1881,8 +1881,8 @@ void GameApp::frame(float dt, bool capture)
 	}
 	m_effects.collect(m_list);
 
-	const glm::vec3 background = m_rift || m_battle ? glm::vec3(0.005f, 0.012f, 0.025f) : MapView::kFloorClear;
-	const fx::OrbitCamera* camera = m_rift ? &m_rview.camera : m_battle ? &m_bview.camera : &m_map.camera;
+	const glm::vec3 background = flying() || m_battle ? glm::vec3(0.005f, 0.012f, 0.025f) : MapView::kFloorClear;
+	const fx::OrbitCamera* camera = flying() ? &m_rview.camera : m_battle ? &m_bview.camera : &m_map.camera;
 #ifdef __EMSCRIPTEN__
 	(void)capture;
 	int fbw = 0, fbh = 0;

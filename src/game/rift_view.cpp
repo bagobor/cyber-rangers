@@ -1,6 +1,7 @@
 #include "game/rift_view.h"
 #include "game/battle_view.h"
 #include "game/corruption_fx.h"
+#include "game/ground_lines.h"
 #include "game/hud_style.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -13,35 +14,6 @@ namespace cr {
 
 namespace {
 
-constexpr float kPi = 3.14159265358979f;
-
-void segment(std::vector<fx::LineVertex>& lines, glm::vec3 a, glm::vec3 b, glm::vec4 ca, glm::vec4 cb)
-{
-	lines.push_back({ a, ca });
-	lines.push_back({ b, cb });
-}
-
-void circle(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, glm::vec4 col, int segments = 48, float turn = 0.f,
-	bool dashed = false)
-{
-	for (int i = 0; i < segments; ++i) {
-		if (dashed && i % 2) continue;
-		const float a0 = turn + 2.f * kPi * float(i) / float(segments), a1 = turn + 2.f * kPi * float(i + 1) / float(segments);
-		lines.push_back({ c + glm::vec3(std::cos(a0), 0.f, std::sin(a0)) * r, col });
-		lines.push_back({ c + glm::vec3(std::cos(a1), 0.f, std::sin(a1)) * r, col });
-	}
-}
-
-/// An arc in the ground plane from angle a0 to a1 (arena angles: x along x, y along z).
-void arc(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, float a0, float a1, glm::vec4 col, int segments = 12)
-{
-	for (int i = 0; i < segments; ++i) {
-		const float b0 = a0 + (a1 - a0) * float(i) / float(segments), b1 = a0 + (a1 - a0) * float(i + 1) / float(segments);
-		lines.push_back({ c + glm::vec3(std::cos(b0), 0.f, std::sin(b0)) * r, col });
-		lines.push_back({ c + glm::vec3(std::cos(b1), 0.f, std::sin(b1)) * r, col });
-	}
-}
-
 /// A shockwave's ring with its kShockGaps gaps left open.
 void gappedRing(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, float gapAt, glm::vec4 col)
 {
@@ -50,16 +22,6 @@ void gappedRing(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, float 
 		const float g = gapAt + step * float(k);
 		arc(lines, c, r, g + 0.5f * kShockGapWidth, g + step - 0.5f * kShockGapWidth, col, 20);
 	}
-}
-
-void diamond(std::vector<fx::LineVertex>& lines, glm::vec3 c, float r, glm::vec4 col)
-{
-	const glm::vec3 n{ 0, 0, -r }, e{ r, 0, 0 }, s{ 0, 0, r }, w{ -r, 0, 0 }, up{ 0, r * 1.4f, 0 };
-	segment(lines, c + n, c + e, col, col);
-	segment(lines, c + e, c + s, col, col);
-	segment(lines, c + s, c + w, col, col);
-	segment(lines, c + w, c + n, col, col);
-	segment(lines, c + up, c - up, col, col * glm::vec4(1, 1, 1, 0.3f));
 }
 
 const glm::vec4 kViolet{ 0.75f, 0.25f, 1.f, 1.f };
@@ -140,14 +102,14 @@ glm::vec4 foeColor(RiftFoe f)
 	return glm::vec4(1.f);
 }
 
-void RiftView::frame(const RiftRun& r, const fx::Box& vp, const fx::Box& free)
+void RiftView::frame(glm::vec2 centre, glm::vec2 half, const fx::Box& vp, const fx::Box& free)
 {
 	camera.yaw = 0.f;
 	camera.pitch = 66.f;
 	camera.fov = 36.f;
 	camera.farZ = 200.f;
-	const glm::vec2 h = r.half * kScale;
-	fitCamera(camera, glm::vec3(-h.x, 0.f, -h.y), glm::vec3(h.x, 0.f, h.y), vp, free);
+	const glm::vec2 h = half * kScale, c = centre * kScale;
+	fitCamera(camera, glm::vec3(c.x - h.x, 0.f, c.y - h.y), glm::vec3(c.x + h.x, 0.f, c.y + h.y), vp, free);
 }
 
 bool RiftView::ground(glm::vec2 mouse, const fx::Box& vp, glm::vec2& out) const
@@ -486,9 +448,16 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 		if (r.won) segment(lines, at, toWorld(r.pos, 0.25f), col * glm::vec4(1, 1, 1, 0.55f), col * glm::vec4(1, 1, 1, 0.f));
 	}
 
+	actors(r, aim, list, lines);
+}
+
+void RiftView::actors(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std::vector<fx::LineVertex>& lines, const Shown& shown) const
+{
+	const float pulse = 0.5f + 0.5f * std::sin(m_time * 3.f);
+
 	// daemons
 	for (const RiftEnemy& e : r.enemies) {
-		if (!e.alive) continue;
+		if (!e.alive || (shown && !shown(e.pos))) continue;
 		const glm::vec3 at = toWorld(e.pos);
 		const glm::vec4 col = foeColor(e.kind);
 		if (e.spawnIn > 0.f) {
@@ -601,6 +570,7 @@ void RiftView::build(const RiftRun& r, glm::vec2 aim, fx::RenderList& list, std:
 
 	// shots
 	for (const RiftBullet& b : r.bullets) {
+		if (shown && !shown(b.pos)) continue;
 		const glm::vec3 p = toWorld(b.pos);
 		if (b.hostile && b.homing) {
 			// a Carrier's rocket: a small arrowhead and a long exhaust trail
