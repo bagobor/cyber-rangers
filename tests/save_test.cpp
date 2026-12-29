@@ -1,4 +1,5 @@
 #include "sim/save.h"
+#include "sim/tech.h"
 #include "sim/battle.h"
 #include "sim/skills.h"
 #include "sim/rift.h"
@@ -355,6 +356,8 @@ TEST_CASE("a version 1 save still loads, without a route")
 		a.agents[i].projectsBuilt = 0;
 		a.agents[i].strain = back.agents[i].strain;	// strains came with version 11
 	}
+	// markets got deeper with version 19
+	detail::deepenMarkets(a);
 	// and every rift loads as a standard one (kinds came with version 16)
 	for (const Rift& r : back.rifts) CHECK(r.kind == RiftKind::Standard);
 	for (Rift& r : a.rifts) r.kind = RiftKind::Standard;
@@ -398,4 +401,49 @@ TEST_CASE("how long the swarms have held a subnet and how deep they dug in are s
 	const World back = reload(w);
 	CHECK(back.subnets[2].heldFor == 13);
 	CHECK(back.subnets[2].dug == 2);
+}
+
+TEST_CASE("a save at a sortie's summary keeps the cycle due and the part choice")
+{
+	World w = generate(1);
+	w.cycle = 12;
+	w.subnets[2].flownAt = 12;
+	w.sortieEnd = { true, true, 2 };
+	const World back = reload(w);
+	CHECK(back.subnets[2].flownAt == 12);
+	CHECK(back.subnets[3].flownAt == -1);
+	CHECK(back.sortieEnd.cycleDue);
+	CHECK(back.sortieEnd.partDue);
+	CHECK(back.sortieEnd.subnet == 2);
+	// nonsense does not load
+	const auto loads = [](const World& bad) {
+		std::stringstream s;
+		writeSave(bad, s, 0);
+		World out;
+		return readSave(s, out);
+	};
+	World bad = w;
+	bad.subnets[2].flownAt = 13;
+	CHECK_FALSE(loads(bad));
+	bad = w;
+	bad.sortieEnd.subnet = int(w.subnets.size());
+	CHECK_FALSE(loads(bad));
+	bad.sortieEnd = { true, true, -1 };
+	CHECK_FALSE(loads(bad));
+	bad.sortieEnd = { false, true, 2 };	// a part comes with the flight's cycle
+	CHECK_FALSE(loads(bad));
+}
+
+TEST_CASE("a version 19 save loads with every subnet ready to fly")
+{
+	World w = generate(1);
+	w.cycle = 12;
+	w.subnets[2].flownAt = 12;
+	w.sortieEnd = { true, false, 2 };
+	std::stringstream s;
+	detail::writeSaveVersion(w, s, 19);
+	World back;
+	REQUIRE(readSave(s, back));
+	for (const Subnet& n : back.subnets) CHECK(n.flownAt == -1);
+	CHECK_FALSE(back.sortieEnd.cycleDue);
 }

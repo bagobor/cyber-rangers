@@ -226,6 +226,57 @@
 								</Button>
 							</Children>
 						</WindowBase>
+						<WindowBase name="Fly">
+							<Properties>
+								<Width>grow</Width>
+								<Height>fit</Height>
+								<Layout>row</Layout>
+								<Gap>10</Gap>
+								<ChildAlign>left | vcenter</ChildAlign>
+							</Properties>
+							<Children>
+								<Button name="Button" file="gui\cr\hudaccent.xml">
+									<Properties>
+										<Text>FLY IN</Text>
+										<Width>96</Width>
+										<Height>26</Height>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("subnet.fly")</On_Clicked>
+									</Events>
+								</Button>
+								<!-- JACK IN and CAPTURE, for a screen too low for the boxes they sit in -->
+								<Button name="Jack" file="gui\cr\hudaccent.xml">
+									<Properties>
+										<Text>JACK IN</Text>
+										<Width>grow</Width>
+										<Height>26</Height>
+										<Visible>false</Visible>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("subnet.dive")</On_Clicked>
+									</Events>
+								</Button>
+								<Button name="Capture" file="gui\cr\hudaccent.xml">
+									<Properties>
+										<Text>CAPTURE</Text>
+										<Width>grow</Width>
+										<Height>26</Height>
+										<Visible>false</Visible>
+									</Properties>
+									<Events>
+										<On_Clicked>fx.cmd("subnet.recover")</On_Clicked>
+									</Events>
+								</Button>
+								<Label name="Note" file="gui\cr\note.xml">
+									<Properties>
+										<Text> </Text>
+										<Width>grow</Width>
+										<Height>18</Height>
+									</Properties>
+								</Label>
+							</Children>
+						</WindowBase>
 						<!-- rows 6 px apart, as in the packets box: at 2 px the title sat on the risk word -->
 						<WindowBase name="Rift">
 							<Properties>

@@ -81,6 +81,12 @@ void seedPackets(World& w);
 void dropDebris(World& w, int subnet, const Agent& victim);
 /// Once a cycle: recovering rigs pull units in, fields decay, drifts appear.
 void updatePackets(World& w);
+/// How near a subnet lies to the Deep Subnet: 1 next to it, 0 the farthest away or cut off.
+float nearDeep(const World& w, int subnet);
+/// The mix of salvage a new field in this subnet holds, as weights.
+std::array<float, kSalvage> salvageMix(const World& w, int subnet);
+/// A kind of salvage drawn by weight.
+int pickSalvage(Rng& r, const std::array<float, kSalvage>& weights);
 } // namespace detail
 
 } // namespace cr

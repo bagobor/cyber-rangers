@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <vector>
 
 using namespace cr;
 
@@ -454,7 +456,7 @@ TEST_CASE("security scans smugglers in the subnets it guards")
 		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) a.alive = false;
 	const int credits = me.credits;
 	const int reward = w.contracts[size_t(findContract(w, id))].reward;
-	for (int i = 0; i < 30 && findContract(w, id) >= 0; ++i) detail::scanSmugglers(w);
+	for (int i = 0; i < 200 && findContract(w, id) >= 0; ++i) detail::scanSmugglers(w);
 	CHECK(findContract(w, id) < 0);
 	CHECK(me.sealed == 0);
 	CHECK(me.credits == credits - std::min(credits, reward / 2));
@@ -463,6 +465,67 @@ TEST_CASE("security scans smugglers in the subnets it guards")
 	CHECK(w.settled[0].failed.find("seizes the contraband") != std::string::npos);
 	CHECK(w.settled[0].faction == w.subnets[size_t(me.subnet)].owner);
 	CHECK(w.settled[0].standing == (w.settled[0].faction == Faction::None ? 0 : kStandCaught));
+}
+
+namespace {
+
+/// Of `flights` rigs with contraband, how many security catches on the first cycle that brings
+/// them into a guarded subnet: the last stop, or one a plotted route passes through.
+int caughtOnArrival(bool passing, int daemons, int flights)
+{
+	World base = generate(1);
+	chartAll(base);
+	for (Agent& a : base.agents)
+		if (a.kind == AgentKind::Purger || a.kind == AgentKind::Pirate) a.alive = false;
+	const int id = take(base, ContractKind::Smuggle);
+	const Contract job = base.contracts[size_t(findContract(base, id))];
+	const std::vector<int> path = findRoute(base, base.player, base.servers[size_t(job.target)].subnet);
+	REQUIRE(path.size() >= 2);
+	for (Subnet& s : base.subnets) s.fleet = 0;
+	base.subnets[size_t(path[0])].fleet = daemons;
+	REQUIRE(orderRoute(base, base.player, passing ? path[1] : path[0]));
+	base.me().travelLeft = 1;
+	int caught = 0;
+	for (int i = 0; i < flights; ++i) {
+		World w = base;
+		w.rng = Rng(uint64_t(i) + 1);
+		endTurn(w);
+		REQUIRE(w.me().subnet == path[0]);
+		CHECK(w.me().travelling() == passing);
+		caught += findContract(w, id) < 0;
+	}
+	return caught;
+}
+
+} // namespace
+
+TEST_CASE("a plotted route through a guarded subnet faces the scan a stop there does")
+{
+	const int stop = caughtOnArrival(false, 2, 1000), pass = caughtOnArrival(true, 2, 1000);
+	CHECK(stop > 40);
+	CHECK(pass > 40);
+	CHECK(std::abs(stop - pass) < 40);
+}
+
+TEST_CASE("a subnet full of security daemons catches about one smuggler in eight")
+{
+	const int caught = caughtOnArrival(false, 4, 1000);
+	CHECK(caught > 90);
+	CHECK(caught < 150);
+}
+
+TEST_CASE("security does not scan a smuggler between subnets")
+{
+	World w = generate(1);
+	const int id = take(w, ContractKind::Smuggle);
+	Agent& me = w.me();
+	for (Subnet& s : w.subnets) s.fleet = 4;
+	me.docked = -1;
+	me.destination = w.servers[size_t(w.contracts[size_t(findContract(w, id))].target)].subnet;
+	me.travelTotal = 3;
+	me.travelLeft = 2;
+	for (int i = 0; i < 200; ++i) detail::scanSmugglers(w);
+	CHECK(findContract(w, id) >= 0);
 }
 
 TEST_CASE("contract limits: docked at the issuer, three at a time, room in the hold")

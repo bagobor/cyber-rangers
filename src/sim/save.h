@@ -32,7 +32,8 @@
 // crash loses them with the rest of the hold); 15 adds faction standing
 // (World::standing; older saves start the OS faction Friendly, the rest
 // Neutral); 16 adds Carrier rifts and the prototype lab (Rift::kind,
-// Agent::cores and blueprints; older rifts load as standard ones).
+// Agent::cores and blueprints; older rifts load as standard ones);
+// 19 doubles the depth of every market (older ones double on load).
 
 #include "sim/world.h"
 
@@ -41,7 +42,7 @@
 
 namespace cr {
 
-constexpr int kSaveVersion = 18;
+constexpr int kSaveVersion = 20;
 
 /// What the load screen shows of a save.
 struct SaveInfo {

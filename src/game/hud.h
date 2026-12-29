@@ -18,6 +18,7 @@
 #include "sim/contracts.h"
 #include "sim/quest.h"
 #include "sim/save.h"
+#include "sim/sortie.h"
 #include "sim/fitting.h"
 #include "sim/world.h"
 
@@ -101,7 +102,10 @@ public:
 	std::function<void(int contract)> onStartQuest;	///< opens the console for a quest contract
 	std::function<void()> onCloseQuest;		///< settles the quest and closes the console
 	std::function<void()> onDive;			///< dives into the rift in the player's subnet
-	std::function<void()> onLeaveRift;		///< jacks out of a running rift, or closes a finished one
+	std::function<void()> onFly;			///< flies a sortie into the player's subnet
+	std::function<void()> onLeaveRift;		///< jacks out of a running rift or sortie, or closes a finished one
+	std::function<void(PartUse)> onUsePart;	///< a finished foundry's part goes to a hub or into the rig
+	std::function<void()> onCloseSortie;	///< the sortie summary is read: the cycle ends
 	std::function<void()> onHandshake;		///< battle: broadcast the handshake to Warden Prime
 	std::function<void(bool terminate)> onEndWar;	///< after the handshake: reroute home or delete
 	std::function<void()> onNewGame;		///< the war is over: a new network
@@ -194,6 +198,11 @@ public:
 	QuestRun* quest = nullptr;
 	/// Set while the player is inside a Zero-Day Rift.
 	RiftRun* rift = nullptr;
+	/// Set while the player flies a sortie. The two share the rig's panels, keys and sticks.
+	Sortie* sortie = nullptr;
+	float sortieAlertAge = 99.f;			///< seconds since the alert last climbed
+	bool flying() const { return rift || sortie; }
+	const RiftRun* fight() const { return rift ? rift : sortie ? &sortie->fight : nullptr; }
 	const RiftView* riftView = nullptr;
 	bool riftAutopilot = false;
 	std::function<void()> onRiftAutopilot;	///< touch: the rift's autopilot button
@@ -321,6 +330,8 @@ public:
 		m_restoreAge = m_w.restore.pending ? m_restoreAge + dt : 0.f;
 		m_settledAge = m_w.settled.empty() ? 0.f : m_settledAge + dt;
 		m_riftReportAge = m_w.riftReport.pending ? m_riftReportAge + dt : 0.f;
+		m_sortieReportAge = m_w.sortieReport.pending ? m_sortieReportAge + dt : 0.f;
+		sortieAlertAge += dt;
 	}
 	/// The restore alert is up: the player has not dismissed it yet.
 	bool restoreOpen() const { return m_w.restore.pending; }
@@ -330,8 +341,11 @@ public:
 	bool riftReportOpen() const { return m_w.riftReport.pending && !rift && !m_w.restore.pending; }
 	/// Dismisses it.
 	void closeRiftReport() { m_w.riftReport.pending = false; }
+	/// The sortie summary waits on the map after the flight. Closing it ends the cycle.
+	bool sortieReportOpen() const { return m_w.sortieReport.pending && !sortie && !m_w.restore.pending; }
+	void closeSortieReport() { m_w.sortieReport.pending = false; }
 	/// Finished contracts wait for the player to confirm them.
-	bool settledOpen() const { return !m_w.settled.empty() && !m_w.restore.pending && !riftReportOpen(); }
+	bool settledOpen() const { return !m_w.settled.empty() && !m_w.restore.pending && !riftReportOpen() && !sortieReportOpen(); }
 	/// Confirms them: the panel closes.
 	void closeSettled() { m_w.settled.clear(); }
 
@@ -458,6 +472,12 @@ private:
 	void drawScreens(fx::Painter& p, const fx::Box& area, const UiInput& in);
 	void drawRift(fx::Painter& p, const fx::Box& area);	// hud_rift.cpp
 	void drawSticks(fx::Painter& p, const fx::Box& area);
+	void flightBars(fx::Painter& p, const fx::Box& area, const RiftView::Shown& shown = {});
+	void flightRig(fx::Painter& p, const fx::Box& area);
+	void flightControls(fx::Painter& p, const fx::Box& area, const std::string& leave, bool hot);
+	void drawSortie(fx::Painter& p, const fx::Box& area);	// hud_sortie.cpp
+	void sortieMap(fx::Painter& p, const fx::Box& b);
+	void sortieReportPanel(fx::Painter& p, const fx::Box& area);
 
 	World& m_w;
 	MapView& m_map;
@@ -472,6 +492,8 @@ private:
 	bool m_toastBanner = false;	///< the toast did not fit the top bar this frame
 	float m_toastTime = 0.f;
 	float m_restoreAge = 0.f;	///< seconds the restore alert has been up
+	float m_sortieReportAge = 0.f;	///< and the sortie's
+	bool m_sortieReporting = false;
 	float m_riftReportAge = 0.f;	///< seconds the rift summary has been up
 	float m_settledAge = 0.f;		///< seconds the contract confirmation has been up
 	std::string m_tab;			///< the docked panel's tab

@@ -1,4 +1,5 @@
 #include "sim/rift.h"
+#include "sim/flight.h"
 #include "sim/skills.h"
 #include "sim/fitting.h"
 #include "sim/internal.h"
@@ -10,14 +11,10 @@ namespace cr {
 
 namespace {
 
-constexpr float kShipRadius = 0.6f;
+using detail::len;
+using detail::norm;
+constexpr float kShipRadius = detail::kRigRadius;
 
-float len(glm::vec2 v) { return std::sqrt(v.x * v.x + v.y * v.y); }
-glm::vec2 norm(glm::vec2 v)
-{
-	const float l = len(v);
-	return l > 1e-5f ? v / l : glm::vec2(0.f);
-}
 glm::vec2 rotate(glm::vec2 v, float a) { return { v.x * std::cos(a) - v.y * std::sin(a), v.x * std::sin(a) + v.y * std::cos(a) }; }
 
 /// Past B the grades climb steeply: each one multiplies daemon hull by
@@ -31,7 +28,10 @@ float steep(int grade, float per) { return std::pow(per, float(std::max(0, grade
 /// Tougher daemons in higher grades: hull F 1, D 1.4, B 1.8, then A 2.6, S 3.7, SS 5.3,
 /// SSS 7.4; hits F 1, B 1.6, then A 1.89, S 2.2, SS 2.6, SSS 3.
 float hpScale(int grade) { return (1.f + 0.2f * float(grade)) * steep(grade, kSteepHp); }
-float hitScale(int grade) { return (1.f + 0.15f * float(grade)) * steep(grade, kSteepHit); }
+} // namespace
+float detail::hitScale(int grade) { return (1.f + 0.15f * float(grade)) * steep(grade, kSteepHit); }
+namespace {
+using detail::hitScale;
 
 /// A gun's hit in a rift. Rift guns aim anywhere, so the icebreaker and the frag
 /// packet hit as hard as before battles gave them arcs (and more damage for them).
@@ -210,6 +210,7 @@ void hurtRig(RiftRun& r, float damage)
 	const float onWall = std::min(r.firewall, damage);
 	r.firewall -= onWall;
 	r.hull -= damage - onWall;
+	if (damage > onWall) ++r.hullHits;
 	r.sinceHit = 0.f;
 	r.invulnerable = 0.15f;
 	r.events.push_back({ RiftEvent::Type::PlayerHit, r.pos });
@@ -301,7 +302,7 @@ void hurtEnemy(RiftRun& r, RiftEnemy& e, float damage, bool drops = true, float 
 				o.alive = false;
 				r.events.push_back({ RiftEvent::Type::Kill, o.pos, o.kind });
 			}
-	if (!drops || e.summoned) return;
+	if (!drops || !r.drops || e.summoned) return;
 	if (e.boss) dropHoard(r, e);
 	else r.shards.push_back({ e.pos, glm::vec2(0.f), std::max(1, int(std::lround(float(shardValue(r.grade, e.kind)) * r.shardScale))), 10.f });
 }
@@ -414,22 +415,26 @@ void tickShields(RiftEnemy& e, float dt)
 
 void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 {
-	const glm::vec2 toRig = r.pos - e.pos;
+	// its target: the rig, or the lure while there is one
+	const glm::vec2 toRig = (r.lure ? r.lure->pos : r.pos) - e.pos;
+	const glm::vec2 lead = r.lure ? glm::vec2(0.f) : r.vel;
 	const float d = len(toRig);
 	const glm::vec2 dir = norm(toRig);
+	const glm::vec2 way = e.goal ? norm(*e.goal - e.pos) : dir;	// round a wall, if one stands between
+	const bool sees = d <= r.sight && detail::clearLine(r.walls, e.pos, e.pos + toRig);
 	e.phase += dt;
 	e.cooldown -= dt;
 	if (e.shielded()) tickShields(e, dt);
 	switch (e.kind) {
 	case RiftFoe::Drone: {
 		const float speed = 7.8f + 0.4f * float(r.grade);
-		const glm::vec2 wobble = rotate(dir, std::sin(e.phase * 3.f) * 0.6f);
+		const glm::vec2 wobble = rotate(way, std::sin(e.phase * 3.f) * 0.6f);
 		e.vel = glm::mix(e.vel, wobble * speed, std::min(1.f, dt * 3.f));
 		break;
 	}
 	case RiftFoe::Turret:
-		if (e.cooldown <= 0.f) {
-			fireHostile(r, e.pos + dir * e.radius, toRig + r.vel * (d / 15.f) * 0.5f, 15.f, 10.f);
+		if (e.cooldown <= 0.f && sees) {
+			fireHostile(r, e.pos + dir * e.radius, toRig + lead * (d / 15.f) * 0.5f, 15.f, 10.f);
 			e.cooldown = 1.1f;
 		}
 		break;
@@ -437,8 +442,8 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 		// circle the rig at a distance
 		const glm::vec2 tangent{ -dir.y, dir.x };
 		const float radial = (d - 9.f) * 0.8f;
-		e.vel = glm::mix(e.vel, tangent * 4.f + dir * radial, std::min(1.f, dt * 2.f));
-		if (e.cooldown <= 0.f) {
+		e.vel = glm::mix(e.vel, e.goal ? way * 5.f : tangent * 4.f + dir * std::min(radial, r.walls.empty() ? 1e9f : 6.f), std::min(1.f, dt * 2.f));
+		if (e.cooldown <= 0.f && sees) {
 			const int side = r.grade >= 7 ? 3 : r.grade >= 2 ? 2 : 1;
 			for (int k = -side; k <= side; ++k) fireHostile(r, e.pos + dir * e.radius, rotate(toRig, 0.22f * float(k)), 13.f, 9.f);
 			e.cooldown = 1.6f;
@@ -446,9 +451,9 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 		break;
 	}
 	case RiftFoe::Warden: {
-		e.vel = glm::mix(e.vel, norm(-e.pos * 0.3f + toRig * 0.1f) * 1.5f, std::min(1.f, dt));
+		e.vel = glm::mix(e.vel, norm((r.anchor - e.pos) * 0.3f + toRig * 0.1f) * 1.5f, std::min(1.f, dt));
 		const bool angry = e.hp < e.maxHp * 0.5f;
-		if (e.cooldown <= 0.f) {
+		if (e.cooldown <= 0.f && sees) {
 			const int n = r.grade >= 4 ? 12 : 14;
 			for (int k = 0; k < n; ++k) {
 				const float a = e.phase * 0.7f + 6.2832f * float(k) / float(n);
@@ -548,6 +553,7 @@ void thinkEnemy(RiftRun& r, RiftEnemy& e, float dt)
 	const glm::vec2 lim = r.half - glm::vec2(e.radius);
 	if (std::abs(e.pos.x) > lim.x) { e.pos.x = std::clamp(e.pos.x, -lim.x, lim.x); e.vel.x = -e.vel.x; }
 	if (std::abs(e.pos.y) > lim.y) { e.pos.y = std::clamp(e.pos.y, -lim.y, lim.y); e.vel.y = -e.vel.y; }
+	if (!r.walls.empty()) e.pos = detail::pushOut(r.walls, e.pos, e.radius);
 }
 
 } // namespace
@@ -727,6 +733,15 @@ RiftRun startRift(World& w)
 	r.shardScale = others > 0 ? (float(r.shardTotal) - bossPot) / float(others) : 0.f;
 	r.collapseAt = r.kind == RiftKind::Carrier ? 95.f + 12.f * float(r.grade) + (r.waves == 3 ? 10.f : 0.f)
 											   : 70.f + 10.f * float(r.grade) + (r.waves == 5 ? 15.f : 0.f);
+	detail::fitRig(r, w);
+	return r;
+}
+
+namespace detail {
+
+void fitRig(RiftRun& r, const World& w)
+{
+	const Agent& me = w.me();
 	r.chassis = me.chassis;
 	r.corruption = me.corruption;
 	r.hull = r.hullAtStart = float(me.hull);
@@ -744,12 +759,80 @@ RiftRun startRift(World& w)
 		if (!m.armed || m.broken()) continue;
 		r.guns.push_back({ m.weapon, m.tier, i, 0.f, 0 });
 	}
-	return r;
 }
 
-void riftStep(RiftRun& r, const RiftInput& in)
+void applyWear(World& w, const RiftRun& r)
 {
-	if (r.over()) return;
+	Agent& me = w.me();
+	// wear from firing, as in battles
+	for (const RiftGun& g : r.guns)
+		if (g.mount >= 0 && g.mount < int(me.mounts.size()))
+			me.mounts[size_t(g.mount)].wear = std::min(1.f, me.mounts[size_t(g.mount)].wear + float(g.shots) * weaponSpec(g.weapon).wearPerShot * 0.1f * wearFactor(me));
+}
+
+RiftEnemy& spawnDaemon(RiftRun& r, RiftFoe kind, glm::vec2 pos, float spawnIn)
+{
+	addEnemy(r, kind, pos, spawnIn);
+	return r.enemies.back();
+}
+
+int livingDaemons(const RiftRun& r)
+{
+	return int(std::count_if(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; }));
+}
+
+bool clearLine(const std::vector<FlightWall>& walls, glm::vec2 a, glm::vec2 b)
+{
+	const glm::vec2 d = b - a;
+	for (const FlightWall& w : walls) {
+		// the part of the line between each pair of the wall's sides
+		float from = 0.f, to = 1.f;
+		for (int k = 0; k < 2 && from <= to; ++k) {
+			if (std::abs(d[k]) < 1e-6f) {
+				if (a[k] <= w.lo[k] || a[k] >= w.hi[k]) to = -1.f;
+				continue;
+			}
+			const float u = (w.lo[k] - a[k]) / d[k], v = (w.hi[k] - a[k]) / d[k];
+			from = std::max(from, std::min(u, v));
+			to = std::min(to, std::max(u, v));
+		}
+		if (from <= to) return false;
+	}
+	return true;
+}
+
+bool inWall(const std::vector<FlightWall>& walls, glm::vec2 p, float radius)
+{
+	return std::any_of(walls.begin(), walls.end(), [&](const FlightWall& w) {
+		const glm::vec2 off = p - glm::clamp(p, w.lo, w.hi);
+		return off.x * off.x + off.y * off.y <= radius * radius;
+	});
+}
+
+glm::vec2 pushOut(const std::vector<FlightWall>& walls, glm::vec2 p, float radius)
+{
+	for (const FlightWall& w : walls) {
+		const glm::vec2 near = glm::clamp(p, w.lo, w.hi);
+		const float d = len(p - near);
+		if (d >= radius) continue;
+		if (d > 1e-5f) {
+			p = near + (p - near) / d * radius;
+			continue;
+		}
+		// the centre is inside: out by the nearest side
+		const float sides[4] = { p.x - w.lo.x, w.hi.x - p.x, p.y - w.lo.y, w.hi.y - p.y };
+		switch (std::min_element(sides, sides + 4) - sides) {
+		case 0: p.x = w.lo.x - radius; break;
+		case 1: p.x = w.hi.x + radius; break;
+		case 2: p.y = w.lo.y - radius; break;
+		default: p.y = w.hi.y + radius; break;
+		}
+	}
+	return p;
+}
+
+void stepRig(RiftRun& r, const RiftInput& in)
+{
 	const float dt = kRiftStep;
 	r.time += dt;
 	r.sinceHit += dt;
@@ -761,26 +844,16 @@ void riftStep(RiftRun& r, const RiftInput& in)
 	r.vel = glm::mix(r.vel, move * r.speed, 1.f - std::exp(-12.f * dt));
 	r.pos += r.vel * dt;
 	r.pos = glm::clamp(r.pos, -r.half + glm::vec2(kShipRadius), r.half - glm::vec2(kShipRadius));
+	if (!r.walls.empty()) r.pos = pushOut(r.walls, r.pos, kShipRadius);
 	r.hull = std::min(r.maxHull, r.hull + r.patchRate * dt);
 	if (r.sinceHit > 2.f) r.firewall = std::min(r.maxFirewall, r.firewall + r.maxFirewall * 0.15f * dt);
 	for (RiftGun& g : r.guns) g.cooldown -= dt;
 	fireGuns(r, in);
+}
 
-	// waves
-	const bool clear = std::none_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; });
-	if (clear && !r.exitOpen) {
-		if (r.wave >= r.waves) {
-			r.exitOpen = true;
-			r.won = true;
-			r.wonAt = r.time;
-			r.events.push_back({ RiftEvent::Type::ExitOpen, glm::vec2(0.f) });
-		} else if ((r.waveDelay -= dt) <= 0.f) {
-			r.enemies.clear();
-			startWave(r);
-			r.waveDelay = 2.f;
-		}
-	}
-
+void stepDaemons(RiftRun& r)
+{
+	const float dt = kRiftStep;
 	// daemons
 	for (size_t i = 0; i < r.enemies.size(); ++i) {
 		RiftEnemy& e = r.enemies[i];
@@ -792,6 +865,13 @@ void riftStep(RiftRun& r, const RiftInput& in)
 		}
 		thinkEnemy(r, r.enemies[i], dt);
 		RiftEnemy& me = r.enemies[i];
+		if (r.lure && me.kind == RiftFoe::Drone && len(me.pos - r.lure->pos) < me.radius + r.lure->radius) {
+			// it bursts on the lure: nobody's kill
+			r.lure->hull -= 8.f * hitScale(r.grade);
+			me.alive = false;
+			r.events.push_back({ RiftEvent::Type::Kill, me.pos, me.kind });
+			continue;
+		}
 		const float d = len(me.pos - r.pos);
 		if (d < me.radius + kShipRadius) {
 			if (me.kind == RiftFoe::Drone) {
@@ -808,6 +888,7 @@ void riftStep(RiftRun& r, const RiftInput& in)
 	// the drones a Warden called in
 	for (const glm::vec2 at : r.callIns)
 		for (const float side : { 1.f, -1.f }) {
+			if (livingDaemons(r) >= r.maxDaemons) break;
 			addEnemy(r, RiftFoe::Drone, at + glm::vec2(2.5f * side, 0.f), 0.6f);
 			r.enemies.back().summoned = true;
 		}
@@ -834,8 +915,11 @@ void riftStep(RiftRun& r, const RiftInput& in)
 		}
 	}
 	r.shocks.erase(std::remove_if(r.shocks.begin(), r.shocks.end(), [](const RiftShock& s) { return s.radius > kShockReach; }), r.shocks.end());
+}
 
-	// shots
+void stepShots(RiftRun& r)
+{
+	const float dt = kRiftStep;
 	for (RiftBullet& b : r.bullets) {
 		if (b.life <= 0.f) continue;
 		b.life -= dt;
@@ -863,7 +947,16 @@ void riftStep(RiftRun& r, const RiftInput& in)
 			b.life = 0.f;
 			continue;
 		}
+		if (!r.walls.empty() && inWall(r.walls, b.pos, 0.f)) {
+			b.life = 0.f;
+			continue;
+		}
 		if (b.hostile) {
+			if (r.lure && len(b.pos - r.lure->pos) < b.radius + r.lure->radius) {
+				r.lure->hull -= b.damage;
+				b.life = 0.f;
+				continue;
+			}
 			if (len(b.pos - r.pos) < b.radius + kShipRadius) {
 				hurtRig(r, b.damage);
 				b.life = 0.f;
@@ -892,6 +985,48 @@ void riftStep(RiftRun& r, const RiftInput& in)
 		}
 	}
 	r.bullets.erase(std::remove_if(r.bullets.begin(), r.bullets.end(), [](const RiftBullet& b) { return b.life <= 0.f; }), r.bullets.end());
+}
+
+void dodge(const RiftRun& r, glm::vec2& move)
+{
+	// drones close in: get away; hostile shots on the way: step aside
+	for (const RiftEnemy& e : r.enemies)
+		if (e.active() && e.kind == RiftFoe::Drone && len(e.pos - r.pos) < 3.f) move += norm(r.pos - e.pos) * 1.2f;
+	for (const RiftBullet& b : r.bullets) {
+		if (!b.hostile) continue;
+		const glm::vec2 rel = r.pos - b.pos;
+		const float d = len(rel);
+		if (d > 2.5f || glm::dot(b.vel, rel) <= 0.f) continue;
+		const glm::vec2 side = norm(glm::vec2(-b.vel.y, b.vel.x));
+		move += side * (glm::dot(side, rel) >= 0.f ? 1.f : -1.f) * (2.5f - d) * 0.4f;
+	}
+}
+
+} // namespace detail
+
+void riftStep(RiftRun& r, const RiftInput& in)
+{
+	if (r.over()) return;
+	const float dt = kRiftStep;
+	detail::stepRig(r, in);
+
+	// waves
+	const bool clear = std::none_of(r.enemies.begin(), r.enemies.end(), [](const RiftEnemy& e) { return e.alive; });
+	if (clear && !r.exitOpen) {
+		if (r.wave >= r.waves) {
+			r.exitOpen = true;
+			r.won = true;
+			r.wonAt = r.time;
+			r.events.push_back({ RiftEvent::Type::ExitOpen, glm::vec2(0.f) });
+		} else if ((r.waveDelay -= dt) <= 0.f) {
+			r.enemies.clear();
+			startWave(r);
+			r.waveDelay = 2.f;
+		}
+	}
+
+	detail::stepDaemons(r);
+	detail::stepShots(r);
 
 	// shards fly to the rig: when it comes close, and all of them, faster and
 	// faster, once the rift is won
@@ -993,17 +1128,7 @@ RiftInput riftAutopilot(const RiftRun& r)
 				move += norm(s.pos - r.pos) * 0.8f;
 				break;
 			}
-	// drones close in: get away; hostile shots on the way: step aside
-	for (const RiftEnemy& e : r.enemies)
-		if (e.active() && e.kind == RiftFoe::Drone && len(e.pos - r.pos) < 3.f) move += norm(r.pos - e.pos) * 1.2f;
-	for (const RiftBullet& b : r.bullets) {
-		if (!b.hostile) continue;
-		const glm::vec2 rel = r.pos - b.pos;
-		const float d = len(rel);
-		if (d > 2.5f || glm::dot(b.vel, rel) <= 0.f) continue;
-		const glm::vec2 side = norm(glm::vec2(-b.vel.y, b.vel.x));
-		move += side * (glm::dot(side, rel) >= 0.f ? 1.f : -1.f) * (2.5f - d) * 0.4f;
-	}
+	detail::dodge(r, move);
 	// a shockwave charging or on its way: slide round to its nearest gap
 	auto toGap = [&](glm::vec2 centre, float gapAt) {
 		const glm::vec2 rel = r.pos - centre;
@@ -1047,10 +1172,7 @@ void finishRift(World& w, RiftRun& r)
 	// a won rift lost only the shards that faded; any other lost what it still held too
 	rep.leftBehind = r.won && r.outcome != RiftOutcome::Crashed ? r.faded : std::max(0, r.shardTotal - rep.shardCredits);
 	rep.hullLost = std::max(0, int(std::lround(r.hullAtStart - r.hull)));
-	// wear from firing, as in battles
-	for (const RiftGun& g : r.guns)
-		if (g.mount >= 0 && g.mount < int(me.mounts.size()))
-			me.mounts[size_t(g.mount)].wear = std::min(1.f, me.mounts[size_t(g.mount)].wear + float(g.shots) * weaponSpec(g.weapon).wearPerShot * 0.1f * wearFactor(me));
+	detail::applyWear(w, r);
 	if (r.outcome == RiftOutcome::Crashed) {
 		detail::retreat(w, me, "rogue daemons in a Zero-Day Rift");
 		return;

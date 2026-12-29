@@ -357,6 +357,7 @@ template <class A> void io(A& a, Subnet& x)
 		v(a, x.heldFor);
 		v(a, x.dug);
 	}
+	if (a.version >= 20) v(a, x.flownAt);
 	a.line();
 }
 
@@ -468,6 +469,12 @@ template <class A> void io(A& a, World& w)
 	} else if constexpr (A::reading) {
 		w.standing.fill(0);	// readSave() sets an older save's start values once sane() has passed
 	}
+	if (a.version >= 20) {
+		v(a, w.sortieEnd.cycleDue);
+		v(a, w.sortieEnd.partDue);
+		v(a, w.sortieEnd.subnet);
+		a.line();
+	}
 }
 
 template <class A> void io(A& a, SaveInfo& x)
@@ -570,7 +577,9 @@ bool sane(const World& w, std::string* why)
 	for (Chart c : w.charts)
 		if (!enumOk(c, 3)) return fail(why, "bad chart");
 	for (const Subnet& s : w.subnets)
-		if (s.patched < 0 || s.heldFor < 0 || s.dug < 0 || s.dug > kDigMax) return fail(why, "bad subnet");
+		if (s.patched < 0 || s.heldFor < 0 || s.dug < 0 || s.dug > kDigMax || s.flownAt < -1 || s.flownAt > w.cycle) return fail(why, "bad subnet");
+	// a part comes with the flight's cycle, and both with the subnet flown
+	if (!in(w.sortieEnd.subnet, subnets, !w.sortieEnd.cycleDue) || (w.sortieEnd.partDue && !w.sortieEnd.cycleDue)) return fail(why, "bad sortie");
 	for (const Offensive& o : w.offensives) {
 		if (!in(o.from, subnets, false) || !in(o.target, subnets, false) || o.size < 0) return fail(why, "bad offensive");
 		for (int id : o.host)
@@ -684,6 +693,8 @@ bool readSave(std::istream& in, World& w, std::string* why)
 	}
 	// and from before faction standing: the OS faction Friendly, the rest Neutral
 	if (info.version < 15) detail::initStanding(loaded);
+	// and from before deeper markets: twice the stock at the same prices
+	if (info.version < 19) detail::deepenMarkets(loaded);
 	w = std::move(loaded);
 	return true;
 }

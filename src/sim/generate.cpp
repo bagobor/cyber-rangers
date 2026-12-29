@@ -417,6 +417,8 @@ World generate(uint64_t seed, const GenOptions& o)
 	detail::spawnPrime(w);
 	// tech tiers, from their own stream so the rest of the network stays as it was
 	detail::assignTech(w, true);
+	detail::addSpecialties(w);
+	detail::deepenMarkets(w);
 	// the player's charts: home and its neighbours, and the Deep Subnet
 	w.charts.assign(size_t(n), Chart::Hidden);
 	explore(w, w.me().subnet);

@@ -9,6 +9,7 @@
 #include "sim/contracts.h"
 #include "sim/fitting.h"
 #include "sim/rift.h"
+#include "sim/sortie.h"
 #include "sim/salvage.h"
 #include "sim/standing.h"
 #include "sim/strain.h"
@@ -150,6 +151,29 @@ void GameApp::syncSubnet()
 	if (routing) {
 		text("Route.Line", "Route to " + w.subnets[size_t(me.route.back())].name + ": " + count(int(me.route.size()), "jump", "jumps") + " after this");
 		find("Route.Cancel")->setEnabled(!busy);
+	}
+
+	// the live flight through the subnet's own sector: how hard it is, or what stands in the way
+	show("Fly", here);
+	show("Fly.Note", true);
+	if (here) {
+		std::string why;
+		const bool can = canSortie(w, &why);
+		find("Fly.Button")->setEnabled(can && !busy);
+		std::string note = why;
+		glm::vec4 tone = ui::dim;
+		if (can) {
+			const int grade = sortieGrade(w, sel), skill = riftSkill(me);
+			note = riskName(grade, skill);
+			tone = Hud::riskColor(grade, skill);
+			if (me.cargoUsed() >= me.capacity && !fieldIn(w, sel)) {	// with a field here CAPTURE says so
+				note = "Hold full: nothing to bank";
+				tone = ui::warn;
+			}
+		}
+		note[0] = char(std::toupper(static_cast<unsigned char>(note[0])));
+		text("Fly.Note", note);
+		tint("Fly.Note", tone);
 	}
 
 	// a rift: how it measures up against the rig, and what it pays
@@ -411,10 +435,12 @@ void GameApp::syncSubnet()
 	// With the rig here the rift and packets boxes hold JACK IN and CAPTURE and a server row
 	// its Dock button; top down, each sheds what brings it inside the foot. Seen from another
 	// subnet those boxes hold no button, and the column fits as before.
+	bool jackUp = false, captureUp = false;	// their buttons sit beside FLY IN, their boxes are gone
 	if (here) {
 		std::vector<std::string> keep;
-		for (const char* name : { "Rift", "Packets" })
-			if (find(name)->getVisible()) keep.push_back(name);
+		const bool canFly = find("Fly.Button")->isEnabled();
+		for (const char* name : { "Fly", "Rift", "Packets" })
+			if (find(name)->getVisible() && (canFly || std::string(name) != "Fly")) keep.push_back(name);
 		if (find("Servers")->getVisible())
 			for (int i = 0; i < servers; ++i) {
 				// a quarantined subnet's servers are offline: only the one the rig sits in has a live button
@@ -424,26 +450,49 @@ void GameApp::syncSubnet()
 		std::vector<std::string> spare;
 		for (int i = servers - 1; i >= 0; --i) spare.push_back("Servers.S" + std::to_string(i) + ".Dev");
 		spare.insert(spare.end(), { "Packets.Haul", "Rift.Risk", "Rift.Pays", "Servers.Head", "Packets.Top" });
-		// the engage line never costs a button: the two status rows above it go last of all,
-		// and its tip keeps what they said
-		if (engage != Engage::None) spare.insert(spare.end(), { "Status.DugIn", "Status.Infection" });
-		for (const std::string& item : keep) {
-			std::vector<std::string> gone;
-			for (const std::string& row : spare) {
-				const float before = bottom(item);
-				if (before <= body.y1) break;
-				if (!onScreen(find(row))) continue;
-				show(row, false);
+		// a flight that cannot start only says why: that row goes first
+		if (!canFly) spare.insert(spare.begin(), "Fly");
+		// the two status rows go last of all: the map says the infection too, and with
+		// swarms about the engage line's tip keeps what both said
+		spare.insert(spare.end(), { "Status.DugIn", "Status.Infection" });
+		std::vector<std::string> rows;	// the spare ones in view: a second try starts from them all
+		for (const std::string& row : spare)
+			if (find(row)->getVisible()) rows.push_back(row);
+		// the first item that no shedding brings inside the foot, or ""
+		const auto shed = [&]() -> std::string {
+			for (const std::string& item : keep) {
+				std::vector<std::string> gone;
+				for (const std::string& row : spare) {
+					const float before = bottom(item);
+					if (before <= body.y1) break;
+					if (!onScreen(find(row))) continue;
+					show(row, false);
+					content->updateLayout();
+					if (bottom(item) < before) gone.push_back(row);
+					else show(row, true);	// it lies below the item: no room gained
+				}
 				content->updateLayout();
-				if (bottom(item) < before) gone.push_back(row);
-				else show(row, true);	// it lies below the item: no room gained
+				if (bottom(item) <= body.y1) continue;
+				// nothing brings it in: its rows come back, and what lies below has no chance
+				for (const std::string& row : gone) show(row, true);
+				content->updateLayout();
+				return item;
 			}
+			return {};
+		};
+		// a server with no room for its Dock button: CAPTURE moves up beside FLY IN and its box
+		// goes, then the rift's the same way
+		std::string lost = shed();
+		for (const auto& [box, button, moved] : { std::tuple{ "Packets", me.recovering ? "Packets.Act.Stop" : "Packets.Recover.Button", &captureUp },
+				 std::tuple{ "Rift", "Rift.Dive", &jackUp } }) {
+			if (!canFly || lost.rfind("Servers", 0) != 0) break;
+			if (!find(box)->getVisible() || !onScreen(find(button))) continue;
+			*moved = true;
+			show(box, false);
+			keep.erase(std::remove(keep.begin(), keep.end(), std::string(box)), keep.end());
+			for (const std::string& row : rows) show(row, true);
 			content->updateLayout();
-			if (bottom(item) <= body.y1) continue;
-			// nothing brings it in: its rows come back, and what lies below has no chance
-			for (const std::string& row : gone) show(row, true);
-			content->updateLayout();
-			break;
+			lost = shed();
 		}
 		// a title takes over what its shed row said, in the map label's words
 		if (riftIndex >= 0 && find("Rift")->getVisible() && !find("Rift.Risk")->getVisible()) {
@@ -455,8 +504,26 @@ void GameApp::syncSubnet()
 		if (!captureCounted.empty() && !find("Packets.Top")->getVisible()) m_gui.setText(kContent + "Packets.Recover.Face.Text", captureCounted);
 		content->updateLayout();
 	}
+	// where the rift or the packets box has no room, its button moves up beside FLY IN
+	show("Fly.Jack", jackUp);
+	show("Fly.Capture", captureUp);
+	if (jackUp) find("Fly.Jack")->setEnabled(find("Rift.Dive")->isEnabled());
+	if (captureUp) find("Fly.Capture")->setEnabled(find(me.recovering ? "Packets.Act.Stop" : "Packets.Recover.Button")->isEnabled());
+	if (jackUp || captureUp) show("Fly.Note", false);
+	if (here && find("Fly")->getVisible()) {
+		const auto beside = [&](const char* box, const char* button, const char* as) {
+			if (find(as)->getVisible() || !onScreen(find(button)) || bottom(box) <= body.y1) return;
+			show(as, true);
+			find(as)->setEnabled(find(button)->isEnabled());
+			show("Fly.Note", false);
+		};
+		beside("Rift", "Rift.Dive", "Fly.Jack");
+		beside("Packets", me.recovering ? "Packets.Act.Stop" : "Packets.Recover.Button", "Fly.Capture");
+		m_gui.setText(kContent + "Fly.Capture", me.recovering ? "STOP" : "CAPTURE");	// its command does either
+		content->updateLayout();
+	}
 	// a box that still runs past the foot goes whole, and what lies below moves up into its place
-	for (const char* name : { "Go", "Travel", "Route", "Rift", "Packets" }) {
+	for (const char* name : { "Go", "Travel", "Route", "Fly", "Rift", "Packets" }) {
 		if (!find(name)->getVisible() || bottom(name) <= body.y1) continue;
 		show(name, false);
 		content->updateLayout();
@@ -479,7 +546,7 @@ void GameApp::syncSubnet()
 	int contractsShown = contracts;
 	if (contracts > 0) {
 		float above = m_gui.area("Subnet.Content").y0;	// the foot of the lowest section above the scanner
-		for (const char* name : { "Status", "Go", "Travel", "Route", "Rift", "Packets", "Servers" })
+		for (const char* name : { "Status", "Go", "Travel", "Route", "Fly", "Rift", "Packets", "Servers" })
 			if (find(name)->getVisible()) above = std::max(above, bottom(name));
 		// the servers and their Dock buttons come first, and the scanner keeps its heading and
 		// first row: it tells of the subnet in view. The contracts take what is left, the
@@ -514,7 +581,7 @@ void GameApp::syncSubnet()
 	}
 	// the contracts follow the column, and the plate ends with whichever comes last
 	float end = m_gui.area("Subnet.Content").y0;
-	for (const char* name : { "Status", "Go", "Travel", "Route", "Rift", "Packets", "Servers", "Scanner" })
+	for (const char* name : { "Status", "Go", "Travel", "Route", "Fly", "Rift", "Packets", "Servers", "Scanner" })
 		if (find(name)->getVisible()) end = std::max(end, bottom(name));
 	if (foot->getVisible()) {
 		const float h = m_gui.area("Subnet.Contracts").h();
@@ -558,6 +625,11 @@ void GameApp::syncSubnet()
 	}
 	if (visible("Go")) button("Go.Button");
 	if (visible("Route")) button("Route.Cancel");
+	if (visible("Fly")) {
+		button("Fly.Button");
+		button("Fly.Jack");
+		button("Fly.Capture");
+	}
 	if (visible("Rift")) {
 		out.rift = at("Rift");
 		out.riftTop = at("Rift.Top");
@@ -656,6 +728,8 @@ void GameApp::subnetCommand(const std::string& name, const std::vector<std::stri
 		m_hud.toast("Route cancelled. The jump in progress still lands.");
 	} else if (name == "subnet.dive") {
 		if (here && canDive(w, &why) && m_hud.onDive) m_hud.onDive();
+	} else if (name == "subnet.fly") {
+		if (here && canSortie(w, &why) && m_hud.onFly) m_hud.onFly();
 	} else if (name == "subnet.recover") {
 		if (!here) return;
 		if (recoverNeedsUndock(w, w.player)) orderUndock(w, w.player);	// the button says so in its tip

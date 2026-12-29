@@ -1,5 +1,6 @@
 #include "sim/rift.h"
 #include "sim/fitting.h"
+#include "sim/flight.h"
 #include "sim/save.h"
 
 #include <doctest/doctest.h>
@@ -169,7 +170,6 @@ TEST_CASE("rifts open on the map, age out, and draw AI Rangers in")
 			const std::string& s = w.news[i].text;
 			if (s.find("tears open") != std::string::npos) ++opened;
 			if (s.find("collapses.") != std::string::npos) ++collapsed;
-			if (w.news[i].kind == NewsKind::Ranger && s.find("rift") != std::string::npos) ++dived;
 		}
 		CHECK(w.rifts.size() <= 2);
 		for (const Rift& r : w.rifts) {
@@ -177,7 +177,9 @@ TEST_CASE("rifts open on the map, age out, and draw AI Rangers in")
 			CHECK_FALSE(w.subnets[size_t(r.subnet)].deep);
 		}
 	}
-	MESSAGE("opened " << opened << ", collapsed " << collapsed << ", AI dives " << dived);
+	for (const Agent& a : w.agents)
+		if (a.kind == AgentKind::Ranger) dived += a.riftsCleared;
+	MESSAGE("opened " << opened << ", collapsed " << collapsed << ", cleared by AI Rangers " << dived);
 	CHECK(opened > 3);
 	CHECK(collapsed > 0);
 	CHECK(dived > 0);
@@ -923,4 +925,135 @@ TEST_CASE("a logic-bomb that goes off reports a blast where it burst; a plain bo
 	REQUIRE(blasts() == 1);
 	const auto ev = std::find_if(r.events.begin(), r.events.end(), [](const RiftEvent& e) { return e.type == RiftEvent::Type::Blast; });
 	CHECK(glm::length(ev->pos - foe()->pos) < foe()->radius + bomb.radius + 1.f);
+}
+
+// ---------------------------------------------------------------------------
+// the parts of the fight sorties share (flight.h)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// An open floor with a rig on it and nothing else.
+RiftRun openFloor()
+{
+	RiftRun r;
+	r.half = { 60.f, 40.f };
+	r.hull = r.maxHull = 100.f;
+	r.speed = 14.f;
+	return r;
+}
+
+void fight(RiftRun& r, const RiftInput& in, float seconds)
+{
+	for (int i = 0; i < int(seconds * 60.f); ++i) {
+		detail::stepRig(r, in);
+		detail::stepDaemons(r);
+		detail::stepShots(r);
+	}
+}
+
+RiftBullet hostileShot(glm::vec2 pos, glm::vec2 vel, float damage = 10.f)
+{
+	RiftBullet b;
+	b.pos = pos;
+	b.vel = vel;
+	b.damage = damage;
+	b.life = 4.f;
+	b.hostile = true;
+	return b;
+}
+
+} // namespace
+
+TEST_CASE("walls stop the rig and shots")
+{
+	RiftRun r = openFloor();
+	r.walls.push_back({ { 5.f, -4.f }, { 8.f, 4.f } });
+	RiftInput in;
+	in.move = { 1.f, 0.f };
+	fight(r, in, 2.f);
+	CHECK(r.pos.x <= 5.f - detail::kRigRadius + 0.01f);
+	CHECK(r.pos.x > 4.f);
+	r.bullets.push_back(hostileShot({ 12.f, 0.f }, { -15.f, 0.f }));
+	fight(r, {}, 2.f);
+	CHECK(r.hull == 100.f);
+	CHECK(r.bullets.empty());
+	r.walls.clear();
+	r.bullets.push_back(hostileShot({ 12.f, 0.f }, { -15.f, 0.f }));
+	fight(r, {}, 2.f);
+	CHECK(r.hull < 100.f);
+}
+
+TEST_CASE("daemons out of sight or behind a wall hold fire")
+{
+	const auto shotsFrom = [](float x, bool wall) {
+		RiftRun r = openFloor();
+		r.sight = 14.f;
+		if (wall) r.walls.push_back({ { 4.f, -8.f }, { 6.f, 8.f } });
+		detail::spawnDaemon(r, RiftFoe::Turret, { x, 0.f }, 0.f).vel = {};
+		fight(r, {}, 3.f);
+		return r.hull < 100.f || !r.bullets.empty();
+	};
+	CHECK_FALSE(shotsFrom(20.f, false));
+	CHECK(shotsFrom(10.f, false));
+	CHECK_FALSE(shotsFrom(10.f, true));
+}
+
+TEST_CASE("a lure draws daemons and shots")
+{
+	RiftRun r = openFloor();
+	r.pos = { -20.f, 0.f };
+	r.lure = FlightLure{ { 20.f, 0.f }, 2.f, 300.f };
+	detail::spawnDaemon(r, RiftFoe::Drone, { 8.f, 0.f }, 0.f);
+	detail::spawnDaemon(r, RiftFoe::Turret, { 12.f, 4.f }, 0.f).vel = {};
+	fight(r, {}, 4.f);
+	CHECK(r.lure->hull < 300.f - 8.f);
+	CHECK(r.hull == 100.f);
+	CHECK(r.killsBy[size_t(RiftFoe::Drone)] == 0);	// it burst on the lure: nobody's kill
+	CHECK(detail::livingDaemons(r) == 1);
+}
+
+TEST_CASE("a flight without drops leaves no shards")
+{
+	for (const bool drops : { true, false }) {
+		RiftRun r = openFloor();
+		r.drops = drops;
+		r.magnet = 0.f;
+		detail::spawnDaemon(r, RiftFoe::Turret, { 6.f, 0.f }, 0.f).hp = 1.f;
+		RiftBullet b = hostileShot({ 3.f, 0.f }, { 30.f, 0.f });
+		b.hostile = false;
+		r.bullets.push_back(b);
+		fight(r, {}, 0.3f);
+		CHECK(r.kills == 1);
+		CHECK(r.shards.empty() == !drops);
+	}
+}
+
+TEST_CASE("only hits past the firewall count as hull hits")
+{
+	RiftRun r = openFloor();
+	r.firewall = r.maxFirewall = 100.f;
+	r.bullets.push_back(hostileShot({ 1.f, 0.f }, { -15.f, 0.f }));
+	fight(r, {}, 0.2f);
+	CHECK(r.firewall < 100.f);
+	CHECK(r.hullHits == 0);
+	r.firewall = r.maxFirewall = 0.f;
+	r.bullets.push_back(hostileShot({ 1.f, 0.f }, { -15.f, 0.f }));
+	fight(r, {}, 0.2f);
+	CHECK(r.hullHits == 1);
+}
+
+TEST_CASE("a Warden calls no drones past the flight's limit")
+{
+	RiftRun r = openFloor();
+	r.pos = { -50.f, 0.f };
+	r.hull = r.maxHull = 1e6f;
+	r.maxDaemons = 2;
+	detail::spawnDaemon(r, RiftFoe::Warden, { 50.f, 0.f }, 0.f);
+	int most = 0;
+	for (int i = 0; i < 30; ++i) {
+		fight(r, {}, 1.f);
+		most = std::max(most, detail::livingDaemons(r));
+	}
+	CHECK(most == 2);
 }

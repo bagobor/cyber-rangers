@@ -38,6 +38,7 @@
 #include "sim/world.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -175,6 +176,7 @@ struct RiftEnemy {
 	float furyAt = -10.f;	///< RiftRun::time the fury last rose, for the banner
 	bool lashOut = false;	///< a layer just broke: fire the retaliation ring this step
 	bool echo = false;		///< the charging shockwave is the second of a pair
+	std::optional<glm::vec2> goal;	///< the way round a wall; unset: straight for its target
 	bool active() const { return alive && spawnIn <= 0.f; }
 	bool shielded() const { return maxShield[0] > 0.f; }
 	/// The layer a hit lands on: the outermost one up, or -1 with the hull open.
@@ -244,6 +246,17 @@ struct RiftEvent {
 
 enum class RiftOutcome : uint8_t { Running, Cleared, Collapsed, Crashed, JackedOut };
 
+/// A solid block on a sortie's floor: it stops rigs, daemons and shots.
+struct FlightWall {
+	glm::vec2 lo{ 0.f }, hi{ 0.f };
+};
+/// Something daemons go for instead of the rig (a sortie's foundry).
+struct FlightLure {
+	glm::vec2 pos{ 0.f };
+	float radius = 0.f;
+	float hull = 0.f;
+};
+
 struct RiftRun {
 	int subnet = -1;
 	int grade = 0;
@@ -267,6 +280,15 @@ struct RiftRun {
 	float patchRate = 0.f;			///< hull per second from an Auto-Patcher
 	float reloadMul = 1.f;			///< stretches every gun's reload when the energy core cannot keep up (riftFireRate())
 	std::vector<RiftGun> guns;
+
+	// what only sorties set (sortie.h); a rift keeps these defaults
+	std::vector<FlightWall> walls;
+	float sight = 1e9f;				///< daemons shoot no further than this
+	bool drops = true;				///< kills drop shards
+	glm::vec2 anchor{ 0.f };		///< the Warden drifts toward it
+	std::optional<FlightLure> lure;
+	int maxDaemons = 1 << 20;		///< a Warden calls no more in past this many alive
+	int hullHits = 0;				///< hits that went through the firewall
 
 	std::vector<RiftEnemy> enemies;
 	std::vector<glm::vec2> callIns;	///< where Wardens called drones in this step

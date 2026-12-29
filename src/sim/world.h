@@ -245,6 +245,7 @@ struct Subnet {
 	int patched = 0;		///< cycles left in which infection cannot rise here (after a liberation)
 	int heldFor = 0;		///< cycles its Purgers have held it with no Coalition rig or daemon there (strain.h)
 	int dug = 0;			///< marks its swarms have dug in, 0..kDigMax (strain.h)
+	int flownAt = -1;		///< the cycle the player last flew a sortie here (sortie.h); -1: never
 };
 
 /// A Purger offensive (offensive.h): swarms mass in a fallen subnet, then strike a clean neighbour.
@@ -424,6 +425,30 @@ struct RiftReport {
 	int hullLost = 0;
 };
 
+/// What the end of a sortie still owes the player. Saved, so a reload cannot skip it.
+struct SortieEnd {
+	bool cycleDue = false;		///< the flight took a cycle: end it once the summary is read
+	bool partDue = false;		///< the player has a foundry part to give out
+	int subnet = -1;			///< where the player flew
+};
+
+/// The sortie the player just flew, for the screen's summary. Not saved.
+struct SortieReport {
+	bool pending = false;		///< the player has not read it yet
+	int subnet = -1;
+	uint8_t outcome = 0;		///< a RiftOutcome (rift.h): Cleared means out by the gate
+	float seconds = 0.f;
+	int alert = 0;
+	SalvageArray banked{};		///< in the hold now
+	int left = 0;				///< units still on the floor
+	int towLost = 0, bankLost = 0;	///< units in tow at a jack out, banked before a crash
+	int hullLost = 0;
+	int xp = 0;
+	int kills = 0;
+	bool foundryDone = false, foundryLost = false;
+	int cleaned = 0;			///< points of infection the foundry took off
+};
+
 /// What the last restore cost, for the screen's alert. Not saved.
 struct RestoreNotice {
 	bool pending = false;		///< the player has not read it yet
@@ -541,6 +566,9 @@ struct World {
 	std::vector<ContractNotice> settled;
 	/// The last rift the player left, until the summary is read.
 	RiftReport riftReport;
+	/// The last sortie: what is still due, and its summary (sortie.h).
+	SortieEnd sortieEnd;
+	SortieReport sortieReport;
 
 	Agent& me() { return agents[size_t(player)]; }
 	const Agent& me() const { return agents[size_t(player)]; }
@@ -578,6 +606,10 @@ float stockFlow(const Server& s, Good g);
 /// It sells only what it produces and buys only what it does not: the other
 /// price is 0.
 int marketPrice(const Server& s, Good g);
+/// How many times deeper every market is than its first-rolled stock (deepenMarkets): the
+/// stock and the level it is priced against grow together, so prices hold and a big load
+/// moves them less.
+constexpr int kMarketDepth = 2;
 int buyPrice(const Server& s, Good g);
 int sellPrice(const Server& s, Good g);
 /// The same for one rig: its Market-Ops skill moves both (skills.h).
